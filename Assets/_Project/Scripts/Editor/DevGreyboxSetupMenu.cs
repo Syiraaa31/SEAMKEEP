@@ -1,5 +1,6 @@
 using BedroomDoll.Interactions;
 using BedroomDoll.Player;
+using BedroomDoll.Systems;
 using Unity.Cinemachine;
 using Unity.Cinemachine.TargetTracking;
 using UnityEditor;
@@ -22,6 +23,7 @@ namespace BedroomDoll.Editor
         private const string EnvironmentRootName = "Greybox_Environment";
         private const string PlayerRootName = "Player_Doll";
         private const string CameraRigName = "CM_ThirdPersonCamera";
+        private const string GameSystemsRootName = "GameSystems";
 
         private const string InputActionsPath = "Assets/InputSystem_Actions.inputactions";
         private const string ConfigFolderPath = "Assets/_Project/ScriptableObjects";
@@ -79,6 +81,12 @@ namespace BedroomDoll.Editor
             Material anchorIdleMat = GetOrCreateUrpMaterial("Mat_Greybox_AnchorIdle", new Color(0.76f, 0.58f, 0.28f));
             Material anchorTargetedMat = GetOrCreateUrpUnlitMaterial("Mat_Greybox_AnchorTargeted", new Color(0.20f, 0.95f, 0.92f));
             Material threadMat = GetOrCreateUrpUnlitMaterial("Mat_Greybox_Thread", new Color(0.95f, 0.92f, 0.84f));
+            Material lampBaseMat = GetOrCreateUrpMaterial("Mat_Greybox_LampBase", new Color(0.26f, 0.28f, 0.32f));
+            Material lampBulbLitMat = GetOrCreateUrpUnlitMaterial("Mat_Greybox_LampBulbLit", new Color(1.0f, 0.90f, 0.55f));
+            Material lampBulbUnlitMat = GetOrCreateUrpMaterial("Mat_Greybox_LampBulbUnlit", new Color(0.32f, 0.32f, 0.34f));
+            Material noisyCanMat = GetOrCreateUrpMaterial("Mat_Greybox_NoisyCan", new Color(0.76f, 0.34f, 0.28f));
+            Material noisyBlockMat = GetOrCreateUrpMaterial("Mat_Greybox_NoisyBlock", new Color(0.78f, 0.62f, 0.32f));
+            Material noisyMarbleMat = GetOrCreateUrpMaterial("Mat_Greybox_NoisyMarble", new Color(0.30f, 0.68f, 0.78f));
 
             Undo.IncrementCurrentGroup();
             Undo.SetCurrentGroupName("Setup Dev Greybox Prototype");
@@ -87,9 +95,22 @@ namespace BedroomDoll.Editor
             DestroyExistingRootsByName(activeScene, EnvironmentRootName);
             DestroyExistingRootsByName(activeScene, PlayerRootName);
             DestroyExistingRootsByName(activeScene, CameraRigName);
+            DestroyExistingRootsByName(activeScene, GameSystemsRootName);
 
             Camera mainCamera = EnsureMainCameraWithBrain();
-            BuildGreyboxEnvironment(floorMat, blockMat, overhangMat, shelfMat, anchorIdleMat, anchorTargetedMat);
+            BuildGreyboxEnvironment(
+                floorMat,
+                blockMat,
+                overhangMat,
+                shelfMat,
+                anchorIdleMat,
+                anchorTargetedMat,
+                lampBaseMat,
+                lampBulbLitMat,
+                lampBulbUnlitMat,
+                noisyCanMat,
+                noisyBlockMat,
+                noisyMarbleMat);
 
             GameObject playerRoot = BuildPlayerDoll(
                 config,
@@ -100,7 +121,10 @@ namespace BedroomDoll.Editor
                 threadMat,
                 mainCamera.transform,
                 out Transform cameraTarget,
-                out DollInputReader inputReader);
+                out DollInputReader inputReader,
+                out PlayerInteractor playerInteractor);
+
+            BuildGameSystems(playerInteractor, playerRoot.transform);
 
             CinemachineInputAxisController axisController = BuildCinemachineRig(cameraTarget, lookActionRef);
             WireCameraInputController(inputReader, axisController);
@@ -112,7 +136,7 @@ namespace BedroomDoll.Editor
             Debug.Log(
                 "Dev Greybox Prototype setup complete. Press Play, click Game View to lock cursor, " +
                 "and test WASD / Shift (Sprint) / C (Toggle Crouch) / Space (Jump & Mid-Swing Vault) / " +
-                "Hold Right Mouse (Thread Swing) / Esc (Unlock Cursor).",
+                "E (Interact) / Hold Right Mouse (Thread Swing) / Esc (Unlock Cursor).",
                 playerRoot);
         }
 
@@ -159,7 +183,13 @@ namespace BedroomDoll.Editor
             Material overhangMat,
             Material shelfMat,
             Material anchorIdleMat,
-            Material anchorTargetedMat)
+            Material anchorTargetedMat,
+            Material lampBaseMat,
+            Material lampBulbLitMat,
+            Material lampBulbUnlitMat,
+            Material noisyCanMat,
+            Material noisyBlockMat,
+            Material noisyMarbleMat)
         {
             GameObject envRoot = new GameObject(EnvironmentRootName);
 
@@ -231,6 +261,48 @@ namespace BedroomDoll.Editor
             CreateGrappleAnchor("ANCHOR_Grapple_03", swingCourse.transform, new Vector3(-13.0f, 9.0f, 6.0f), anchorIdleMat, anchorTargetedMat);
             CreateGrappleAnchor("ANCHOR_Grapple_04", swingCourse.transform, new Vector3(-13.0f, 10.2f, 12.0f), anchorIdleMat, anchorTargetedMat);
 
+            // Core gameplay test cluster (lamp light zone + noisy physics props) on open right-front floor
+            GameObject gameplayTestArea = new GameObject("Gameplay_TestArea");
+            gameplayTestArea.transform.SetParent(envRoot.transform, false);
+
+            CreateTestLamp(
+                "LIGHT_TestLamp",
+                gameplayTestArea.transform,
+                new Vector3(8.8f, 0f, 2.0f),
+                lampBaseMat,
+                lampBulbLitMat,
+                lampBulbUnlitMat);
+
+            CreateNoisyProp(
+                "PROP_Noisy_Can_01",
+                PrimitiveType.Cylinder,
+                gameplayTestArea.transform,
+                new Vector3(3.0f, 0.32f, 2.0f),
+                new Vector3(0.44f, 0.30f, 0.44f),
+                0.6f,
+                CollisionDetectionMode.Discrete,
+                noisyCanMat);
+
+            CreateNoisyProp(
+                "PROP_Noisy_Block_02",
+                PrimitiveType.Cube,
+                gameplayTestArea.transform,
+                new Vector3(3.8f, 0.30f, 2.6f),
+                new Vector3(0.56f, 0.56f, 0.56f),
+                1.0f,
+                CollisionDetectionMode.Discrete,
+                noisyBlockMat);
+
+            CreateNoisyProp(
+                "PROP_Noisy_Marble_03",
+                PrimitiveType.Sphere,
+                gameplayTestArea.transform,
+                new Vector3(4.4f, 0.25f, 1.2f),
+                new Vector3(0.46f, 0.46f, 0.46f),
+                0.5f,
+                CollisionDetectionMode.Continuous,
+                noisyMarbleMat);
+
             Undo.RegisterCreatedObjectUndo(envRoot, "Create Greybox Environment");
             return envRoot;
         }
@@ -244,7 +316,8 @@ namespace BedroomDoll.Editor
             Material threadMat,
             Transform mainCameraTransform,
             out Transform cameraTarget,
-            out DollInputReader inputReader)
+            out DollInputReader inputReader,
+            out PlayerInteractor playerInteractor)
         {
             GameObject playerRoot = new GameObject(PlayerRootName);
             playerRoot.tag = "Player";
@@ -318,6 +391,7 @@ namespace BedroomDoll.Editor
             DollMotor motor = playerRoot.AddComponent<DollMotor>();
             DollSwingController swingController = playerRoot.AddComponent<DollSwingController>();
             DollThreadVisual threadVisual = playerRoot.AddComponent<DollThreadVisual>();
+            playerInteractor = playerRoot.AddComponent<PlayerInteractor>();
 
             SerializedObject swingSo = new SerializedObject(swingController);
             swingSo.FindProperty("config").objectReferenceValue = swingConfig;
@@ -341,8 +415,30 @@ namespace BedroomDoll.Editor
             threadVisualSo.FindProperty("lineRenderer").objectReferenceValue = threadLine;
             threadVisualSo.ApplyModifiedPropertiesWithoutUndo();
 
+            SerializedObject interactorSo = new SerializedObject(playerInteractor);
+            interactorSo.FindProperty("inputReader").objectReferenceValue = inputReader;
+            interactorSo.ApplyModifiedPropertiesWithoutUndo();
+
             Undo.RegisterCreatedObjectUndo(playerRoot, "Create Player Doll");
             return playerRoot;
+        }
+
+        private static GameObject BuildGameSystems(
+            PlayerInteractor playerInteractor,
+            Transform playerTransform)
+        {
+            GameObject systemsRoot = new GameObject(GameSystemsRootName);
+            ChildSleepSystem sleepSystem = systemsRoot.AddComponent<ChildSleepSystem>();
+            DebugHudOverlay debugHud = systemsRoot.AddComponent<DebugHudOverlay>();
+
+            SerializedObject hudSo = new SerializedObject(debugHud);
+            hudSo.FindProperty("sleepSystem").objectReferenceValue = sleepSystem;
+            hudSo.FindProperty("playerInteractor").objectReferenceValue = playerInteractor;
+            hudSo.FindProperty("playerTransform").objectReferenceValue = playerTransform;
+            hudSo.ApplyModifiedPropertiesWithoutUndo();
+
+            Undo.RegisterCreatedObjectUndo(systemsRoot, "Create Game Systems");
+            return systemsRoot;
         }
 
         private static CinemachineInputAxisController BuildCinemachineRig(
@@ -666,6 +762,96 @@ namespace BedroomDoll.Editor
             anchorSo.ApplyModifiedPropertiesWithoutUndo();
 
             return anchor;
+        }
+
+        private static LampSwitchInteractable CreateTestLamp(
+            string name,
+            Transform parent,
+            Vector3 localPosition,
+            Material baseMaterial,
+            Material bulbLitMaterial,
+            Material bulbUnlitMaterial)
+        {
+            GameObject lampRoot = new GameObject(name);
+            lampRoot.transform.SetParent(parent, false);
+            lampRoot.transform.localPosition = localPosition;
+            lampRoot.transform.localScale = Vector3.one;
+
+            // Collidable base so PlayerInteractor's OverlapSphere cleanly detects the lamp
+            CreateBox("Lamp_Base", lampRoot.transform, new Vector3(0f, 0.14f, 0f), new Vector3(0.75f, 0.28f, 0.75f), baseMaterial);
+
+            GameObject post = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            post.name = "Lamp_Post";
+            post.transform.SetParent(lampRoot.transform, false);
+            post.transform.localPosition = new Vector3(0f, 0.85f, 0f);
+            post.transform.localScale = new Vector3(0.16f, 0.65f, 0.16f);
+            ApplyMaterial(post, baseMaterial);
+
+            GameObject litBulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            litBulb.name = "Lamp_Bulb_Lit";
+            Object.DestroyImmediate(litBulb.GetComponent<Collider>());
+            litBulb.transform.SetParent(lampRoot.transform, false);
+            litBulb.transform.localPosition = new Vector3(0f, 1.55f, 0f);
+            litBulb.transform.localScale = Vector3.one * 0.44f;
+            ApplyMaterial(litBulb, bulbLitMaterial);
+
+            GameObject unlitBulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            unlitBulb.name = "Lamp_Bulb_Unlit";
+            Object.DestroyImmediate(unlitBulb.GetComponent<Collider>());
+            unlitBulb.transform.SetParent(lampRoot.transform, false);
+            unlitBulb.transform.localPosition = new Vector3(0f, 1.55f, 0f);
+            unlitBulb.transform.localScale = Vector3.one * 0.42f;
+            ApplyMaterial(unlitBulb, bulbUnlitMaterial);
+            unlitBulb.SetActive(false);
+
+            GameObject lightGo = new GameObject("Lamp_PointLight");
+            lightGo.transform.SetParent(lampRoot.transform, false);
+            lightGo.transform.localPosition = new Vector3(0f, 1.65f, 0f);
+
+            Light pointLight = lightGo.AddComponent<Light>();
+            pointLight.type = LightType.Point;
+            pointLight.color = new Color(1f, 0.88f, 0.66f);
+            pointLight.intensity = 30f;
+            pointLight.range = 8f;
+            pointLight.shadows = LightShadows.Soft;
+            pointLight.enabled = true;
+
+            LampSwitchInteractable lampSwitch = lampRoot.AddComponent<LampSwitchInteractable>();
+            SerializedObject lampSo = new SerializedObject(lampSwitch);
+            lampSo.FindProperty("targetLight").objectReferenceValue = pointLight;
+            lampSo.FindProperty("startLit").boolValue = true;
+            lampSo.FindProperty("lightZoneOrigin").objectReferenceValue = lightGo.transform;
+            lampSo.FindProperty("litVisual").objectReferenceValue = litBulb;
+            lampSo.FindProperty("unlitVisual").objectReferenceValue = unlitBulb;
+            lampSo.ApplyModifiedPropertiesWithoutUndo();
+
+            return lampSwitch;
+        }
+
+        private static NoisyProp CreateNoisyProp(
+            string name,
+            PrimitiveType primitiveType,
+            Transform parent,
+            Vector3 localPosition,
+            Vector3 localScale,
+            float mass,
+            CollisionDetectionMode collisionDetectionMode,
+            Material material)
+        {
+            GameObject propGo = GameObject.CreatePrimitive(primitiveType);
+            propGo.name = name;
+            propGo.transform.SetParent(parent, false);
+            propGo.transform.localPosition = localPosition;
+            propGo.transform.localScale = localScale;
+            ApplyMaterial(propGo, material);
+
+            Rigidbody rb = propGo.AddComponent<Rigidbody>();
+            rb.mass = mass;
+            rb.linearDamping = 0.2f;
+            rb.angularDamping = 0.4f;
+            rb.collisionDetectionMode = collisionDetectionMode;
+
+            return propGo.AddComponent<NoisyProp>();
         }
 
         private static void ApplyMaterial(GameObject target, Material material)

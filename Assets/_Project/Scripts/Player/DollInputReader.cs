@@ -17,6 +17,7 @@ namespace BedroomDoll.Player
         private const string JumpActionName = "Jump";
         private const string SprintActionName = "Sprint";
         private const string CrouchActionName = "Crouch";
+        private const string InteractActionName = "Interact";
 
         [Header("Input Asset")]
         [SerializeField] private InputActionAsset inputActions;
@@ -37,11 +38,13 @@ namespace BedroomDoll.Player
         private InputAction m_JumpAction;
         private InputAction m_SprintAction;
         private InputAction m_CrouchAction;
+        private InputAction m_InteractAction;
         private InputAction m_SwingAction;
 
         public Vector2 MoveInput => m_MoveAction != null ? m_MoveAction.ReadValue<Vector2>() : Vector2.zero;
         public bool IsSprintHeld { get; private set; }
         public bool IsCrouchHeld { get; private set; }
+        public bool IsInteractHeld => m_InteractAction != null && m_InteractAction.IsPressed();
         public bool IsSwingHeld { get; private set; }
         public bool CrouchToggle => crouchToggle;
         public bool IsCursorLocked => Cursor.lockState == CursorLockMode.Locked;
@@ -50,6 +53,9 @@ namespace BedroomDoll.Player
         public event Action JumpReleased;
         public event Action CrouchToggled;
         public event Action SprintPressed;
+        public event Action InteractPressed;
+        public event Action InteractHeld;
+        public event Action InteractReleased;
         public event Action SwingPressed;
         public event Action SwingReleased;
 
@@ -161,6 +167,7 @@ namespace BedroomDoll.Player
             m_JumpAction = playerMap.FindAction(JumpActionName, throwIfNotFound: false);
             m_SprintAction = playerMap.FindAction(SprintActionName, throwIfNotFound: false);
             m_CrouchAction = playerMap.FindAction(CrouchActionName, throwIfNotFound: false);
+            m_InteractAction = playerMap.FindAction(InteractActionName, throwIfNotFound: false);
 
             // Enable only the locomotion actions this component owns; never disable the map or Player/Look.
             m_MoveAction?.Enable();
@@ -184,6 +191,16 @@ namespace BedroomDoll.Player
                 m_CrouchAction.performed += HandleCrouchPerformed;
                 m_CrouchAction.canceled += HandleCrouchCanceled;
                 m_CrouchAction.Enable();
+            }
+
+            if (m_InteractAction != null)
+            {
+                // Player/Interact has a Hold interaction in InputSystem_Actions:
+                // started fires immediately on press (clean tap), performed fires when Hold completes.
+                m_InteractAction.started += HandleInteractStarted;
+                m_InteractAction.performed += HandleInteractPerformed;
+                m_InteractAction.canceled += HandleInteractCanceled;
+                m_InteractAction.Enable();
             }
         }
 
@@ -212,10 +229,19 @@ namespace BedroomDoll.Player
                 m_CrouchAction.Disable();
             }
 
+            if (m_InteractAction != null)
+            {
+                m_InteractAction.started -= HandleInteractStarted;
+                m_InteractAction.performed -= HandleInteractPerformed;
+                m_InteractAction.canceled -= HandleInteractCanceled;
+                m_InteractAction.Disable();
+            }
+
             m_MoveAction = null;
             m_JumpAction = null;
             m_SprintAction = null;
             m_CrouchAction = null;
+            m_InteractAction = null;
         }
 
         private void BindSwingAction()
@@ -328,6 +354,21 @@ namespace BedroomDoll.Player
         private void HandleCrouchCanceled(InputAction.CallbackContext _)
         {
             IsCrouchHeld = false;
+        }
+
+        private void HandleInteractStarted(InputAction.CallbackContext _)
+        {
+            InteractPressed?.Invoke();
+        }
+
+        private void HandleInteractPerformed(InputAction.CallbackContext _)
+        {
+            InteractHeld?.Invoke();
+        }
+
+        private void HandleInteractCanceled(InputAction.CallbackContext _)
+        {
+            InteractReleased?.Invoke();
         }
 
         private void HandleSwingPerformed(InputAction.CallbackContext _)

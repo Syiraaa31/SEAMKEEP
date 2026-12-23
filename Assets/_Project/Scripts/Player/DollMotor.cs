@@ -1,3 +1,4 @@
+using BedroomDoll.Systems;
 using UnityEngine;
 
 namespace BedroomDoll.Player
@@ -26,6 +27,24 @@ namespace BedroomDoll.Player
         [Tooltip("Optional override for camera-relative movement. Defaults to Camera.main.")]
         [SerializeField] private Transform cameraTransform;
 
+        [Header("Noise Emission (10x Scale)")]
+        [Min(0.1f)] [SerializeField] private float sprintNoiseMinSpeed = 5.5f;
+        [Min(0.05f)] [SerializeField] private float sprintStepInterval = 0.34f;
+        [Min(0f)] [SerializeField] private float sprintNoiseRadius = 10f;
+        [Min(0f)] [SerializeField] private float sprintNoiseIntensity = 6f;
+        [Min(0.1f)] [SerializeField] private float hardLandingSpeedThreshold = 14f;
+        [Min(0.1f)] [SerializeField] private float maxLandingNoiseSpeed = 24f;
+        [Min(0f)] [SerializeField] private float minLandingNoiseRadius = 8f;
+        [Min(0f)] [SerializeField] private float maxLandingNoiseRadius = 18f;
+        [Min(0f)] [SerializeField] private float minLandingNoiseIntensity = 10f;
+        [Min(0f)] [SerializeField] private float maxLandingNoiseIntensity = 28f;
+
+        [Header("Prop Interaction")]
+        [Tooltip("Target horizontal prop speed relative to doll planar speed on contact.")]
+        [Min(0f)] [SerializeField] private float propPushSpeedScale = 0.85f;
+        [Tooltip("Maximum horizontal impulse applied per contact to non-kinematic Rigidbody props.")]
+        [Min(0f)] [SerializeField] private float maxPropPushImpulse = 4.5f;
+
         private readonly Collider[] m_OverlapBuffer = new Collider[OverlapBufferSize];
 
         private CharacterController m_Controller;
@@ -35,6 +54,8 @@ namespace BedroomDoll.Player
         private float m_CoyoteTimer;
         private float m_JumpBufferTimer;
         private float m_GroundCheckLockoutTimer;
+        private float m_SprintStepTimer;
+        private float m_PeakDownwardSpeed;
         private bool m_IsGrounded;
         private bool m_WantsCrouch;
         private bool m_IsCrouching;
@@ -109,6 +130,9 @@ namespace BedroomDoll.Player
                 inputReader.CrouchToggled -= HandleCrouchToggled;
                 inputReader.SprintPressed -= HandleSprintPressed;
             }
+
+            m_SprintStepTimer = 0f;
+            m_PeakDownwardSpeed = 0f;
         }
 
         private void Update()
@@ -144,6 +168,7 @@ namespace BedroomDoll.Player
             UpdatePlanarMovementAndRotation(dt);
             UpdateJumpAndGravity(dt);
             MoveController(dt);
+            UpdateSprintFootstepNoise(dt);
         }
 
         public void NotifySwingEntered()
@@ -151,6 +176,8 @@ namespace BedroomDoll.Player
             m_IsGrounded = false;
             m_CoyoteTimer = 0f;
             m_JumpBufferTimer = 0f;
+            m_SprintStepTimer = 0f;
+            m_PeakDownwardSpeed = 0f;
             if (m_Controller != null)
             {
                 m_Controller.stepOffset = 0f;
@@ -181,6 +208,8 @@ namespace BedroomDoll.Player
             m_IsGrounded = false;
             m_CoyoteTimer = 0f;
             m_JumpBufferTimer = 0f;
+            m_SprintStepTimer = 0f;
+            m_PeakDownwardSpeed = launchVelocity.y < 0f ? -launchVelocity.y : 0f;
 
             if (m_Controller != null)
             {
@@ -218,6 +247,8 @@ namespace BedroomDoll.Player
 
         private void UpdateGrounding(float dt)
         {
+            bool wasGrounded = m_IsGrounded;
+
             if (m_GroundCheckLockoutTimer > 0f)
             {
                 m_IsGrounded = false;
@@ -225,11 +256,22 @@ namespace BedroomDoll.Player
                 return;
             }
 
+            if (!wasGrounded)
+            {
+                TrackAirborneDownwardSpeed();
+            }
+
             bool sphereGrounded = CheckGroundedSphere();
             m_IsGrounded = (m_Controller.isGrounded || sphereGrounded) && m_VerticalVelocity <= 0.1f;
 
             if (m_IsGrounded)
             {
+                if (!wasGrounded)
+                {
+                    TryEmitHardLandingNoise(m_PeakDownwardSpeed);
+                    m_PeakDownwardSpeed = 0f;
+                }
+
                 m_CoyoteTimer = config.CoyoteTime;
                 if (m_VerticalVelocity < 0f)
                 {
@@ -239,6 +281,7 @@ namespace BedroomDoll.Player
             else
             {
                 m_CoyoteTimer = Mathf.Max(0f, m_CoyoteTimer - dt);
+                TrackAirborneDownwardSpeed();
             }
         }
 
@@ -421,6 +464,7 @@ namespace BedroomDoll.Player
                 m_CoyoteTimer = 0f;
                 m_GroundCheckLockoutTimer = config.JumpGroundLockout;
                 m_IsGrounded = false;
+                m_PeakDownwardSpeed = 0f;
                 m_Controller.stepOffset = 0f;
                 return;
             }
@@ -431,6 +475,112 @@ namespace BedroomDoll.Player
                     ? config.Gravity * config.FallGravityMultiplier
                     : config.Gravity;
                 m_VerticalVelocity = Mathf.Max(m_VerticalVelocity + gravity * dt, -config.MaxFallSpeed);
+                TrackAirborneDownwardSpeed();
+            }
+        }
+
+        private void TrackAirborneDownwardSpeed()
+        {
+            if (m_VerticalVelocity < 0f)
+            {
+                float downwardSpeed = -m_VerticalVelocity;
+                if (downwardSpeed > m_PeakDownwardSpeed)
+                {
+                    m_PeakDownwardSpeed = downwardSpeed;
+                }
+            }
+        }
+
+        private void UpdateSprintFootstepNoise(float dt)
+        {
+            if (!m_IsGrounded
+                || m_IsCrouching
+                || !inputReader.IsSprintHeld
+                || m_PlanarVelocity.magnitude < sprintNoiseMinSpeed)
+            {
+                m_SprintStepTimer = 0f;
+                return;
+            }
+
+            m_SprintStepTimer += dt;
+            if (m_SprintStepTimer >= sprintStepInterval)
+            {
+                m_SprintStepTimer -= sprintStepInterval;
+                NoiseSystem.Emit(
+                    GetFeetWorldPosition(),
+                    sprintNoiseRadius,
+                    sprintNoiseIntensity,
+                    NoiseSourceType.Footstep,
+                    gameObject);
+            }
+        }
+
+        private void TryEmitHardLandingNoise(float impactSpeed)
+        {
+            if (m_IsCrouching || impactSpeed < hardLandingSpeedThreshold)
+            {
+                return;
+            }
+
+            float t = maxLandingNoiseSpeed > hardLandingSpeedThreshold
+                ? Mathf.InverseLerp(hardLandingSpeedThreshold, maxLandingNoiseSpeed, impactSpeed)
+                : 1f;
+
+            float radius = Mathf.Lerp(minLandingNoiseRadius, maxLandingNoiseRadius, t);
+            float intensity = Mathf.Lerp(minLandingNoiseIntensity, maxLandingNoiseIntensity, t);
+
+            NoiseSystem.Emit(
+                GetFeetWorldPosition(),
+                radius,
+                intensity,
+                NoiseSourceType.Landing,
+                gameObject);
+        }
+
+        private void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            if (IsSwinging || m_IsCrouching || propPushSpeedScale <= 0f || maxPropPushImpulse <= 0f)
+            {
+                return;
+            }
+
+            if (hit.moveDirection.y < -0.3f)
+            {
+                return;
+            }
+
+            Rigidbody rb = hit.collider != null ? hit.collider.attachedRigidbody : null;
+            if (rb == null || rb.isKinematic)
+            {
+                return;
+            }
+
+            float planarSpeed = m_PlanarVelocity.magnitude;
+            if (planarSpeed < 0.25f)
+            {
+                return;
+            }
+
+            Vector3 pushDir = new Vector3(hit.moveDirection.x, 0f, hit.moveDirection.z);
+            if (pushDir.sqrMagnitude < 0.0001f)
+            {
+                return;
+            }
+
+            pushDir.Normalize();
+
+            float targetSpeed = planarSpeed * propPushSpeedScale;
+            float currentAlong = Vector3.Dot(rb.linearVelocity, pushDir);
+            float neededDeltaSpeed = targetSpeed - currentAlong;
+            if (neededDeltaSpeed <= 0.05f)
+            {
+                return;
+            }
+
+            float impulseMagnitude = Mathf.Min(neededDeltaSpeed * rb.mass, maxPropPushImpulse);
+            if (impulseMagnitude > 0.001f)
+            {
+                rb.AddForce(pushDir * impulseMagnitude, ForceMode.Impulse);
             }
         }
 
