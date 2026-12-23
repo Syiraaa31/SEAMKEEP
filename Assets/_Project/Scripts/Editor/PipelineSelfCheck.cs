@@ -6,6 +6,7 @@ using BedroomDoll.Interactions;
 using BedroomDoll.Player;
 using BedroomDoll.Systems;
 using Unity.AI.Navigation;
+using Unity.Cinemachine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -930,7 +931,7 @@ namespace BedroomDoll.Editor
             // 5. Verify Player_Doll spawn is inside LIGHT_DeskLamp's ILightZone & not clipping ENV_Desk.
             VerifyPlayerSpawnAndLamps(activeScene, report);
 
-            // 6. Verify ShadowEntityAI and GameSystems presence.
+            // 6. Verify ShadowEntityAI, GameSystems, and ALL required serialized references (no None configs/targets).
             ShadowEntityAI entity = UnityEngine.Object.FindFirstObjectByType<ShadowEntityAI>();
             ChildSleepSystem sleepSystem = UnityEngine.Object.FindFirstObjectByType<ChildSleepSystem>();
             DebugHudOverlay debugHud = UnityEngine.Object.FindFirstObjectByType<DebugHudOverlay>();
@@ -942,6 +943,8 @@ namespace BedroomDoll.Editor
                 "ShadowEntityAI, ChildSleepSystem, and DebugHudOverlay present",
                 $"entity={entity != null}, sleep={sleepSystem != null}, hud={debugHud != null}",
                 string.Empty);
+
+            VerifyBedroomSerializedReferences(activeScene, report);
 
             // 7. Capture 3 wide/low-angle night interior PNGs (using HideAndDontSave temp camera — zero scene dirt!).
             CaptureBedroomSceneViews(activeScene, reportsDir, report);
@@ -1117,6 +1120,241 @@ namespace BedroomDoll.Editor
                     $"clippingCount={clippingHits.Count}, support={(hasFloorSupport ? $"{supportHit.collider.name} at Y={supportHit.point.y:F3}" : "NONE")}",
                     clippingHits.Count > 0 ? $"Overlapping: {string.Join(", ", clippingHits)}" : string.Empty);
             }
+        }
+
+        private static void VerifyBedroomSerializedReferences(Scene scene, BatchQaReport report)
+        {
+            // 1. Player_Doll serialized wiring
+            GameObject playerGo = FindRootObjectByName(scene, "Player_Doll");
+            if (playerGo != null)
+            {
+                AssertNonNullSerializedFields(
+                    report,
+                    "wired_player_doll_motor",
+                    "Player_Doll/DollMotor",
+                    playerGo.GetComponent<DollMotor>(),
+                    "config", "inputReader", "swingController", "visualRoot", "cameraTarget", "cameraTransform");
+
+                AssertNonNullSerializedFields(
+                    report,
+                    "wired_player_doll_input",
+                    "Player_Doll/DollInputReader",
+                    playerGo.GetComponent<DollInputReader>(),
+                    "inputActions", "cameraInputController");
+
+                AssertNonNullSerializedFields(
+                    report,
+                    "wired_player_doll_swing",
+                    "Player_Doll/DollSwingController",
+                    playerGo.GetComponent<DollSwingController>(),
+                    "config", "inputReader", "motor", "cameraTransform");
+
+                AssertNonNullSerializedFields(
+                    report,
+                    "wired_player_doll_thread",
+                    "Player_Doll/DollThreadVisual",
+                    playerGo.GetComponent<DollThreadVisual>(),
+                    "swingController", "threadOrigin", "lineRenderer");
+
+                AssertNonNullSerializedFields(
+                    report,
+                    "wired_player_doll_interactor",
+                    "Player_Doll/PlayerInteractor",
+                    playerGo.GetComponent<PlayerInteractor>(),
+                    "inputReader");
+            }
+
+            // 2. ENTITY_Shadow_Test serialized wiring (including patrolPoints & stateTintRenderers arrays)
+            GameObject entityGo = FindRootObjectByName(scene, "ENTITY_Shadow_Test");
+            ShadowEntityAI entityAi = entityGo != null ? entityGo.GetComponent<ShadowEntityAI>() : null;
+            AssertNonNullSerializedFields(
+                report,
+                "wired_entity_shadow_ai",
+                "ENTITY_Shadow_Test/ShadowEntityAI",
+                entityAi,
+                "config", "playerTransform", "playerMotor", "sleepSystem",
+                "patrolMaterial", "investigateMaterial", "chaseMaterial", "lightRecoilMaterial", "caughtMaterial");
+
+            AssertNonEmptyObjectReferenceArray(
+                report,
+                "wired_entity_patrol_points",
+                "ENTITY_Shadow_Test/ShadowEntityAI",
+                entityAi,
+                "patrolPoints",
+                minCount: 5);
+
+            AssertNonEmptyObjectReferenceArray(
+                report,
+                "wired_entity_tint_renderers",
+                "ENTITY_Shadow_Test/ShadowEntityAI",
+                entityAi,
+                "stateTintRenderers",
+                minCount: 1);
+
+            // 3. CM_ThirdPersonCamera serialized wiring
+            GameObject camRigGo = FindRootObjectByName(scene, "CM_ThirdPersonCamera");
+            CinemachineCamera vcam = camRigGo != null ? camRigGo.GetComponent<CinemachineCamera>() : null;
+            CinemachineInputAxisController axisCtrl = camRigGo != null ? camRigGo.GetComponent<CinemachineInputAxisController>() : null;
+            bool vcamTargetsOk = vcam != null && vcam.Target.TrackingTarget != null && vcam.Target.LookAtTarget != null;
+
+            bool lookXOk = false;
+            bool lookYOk = false;
+            if (axisCtrl != null && axisCtrl.Controllers != null)
+            {
+                for (int i = 0; i < axisCtrl.Controllers.Count; i++)
+                {
+                    CinemachineInputAxisController.Controller ctrl = axisCtrl.Controllers[i];
+                    if (ctrl.Name == "Look Orbit X" && ctrl.Enabled && ctrl.Input.InputAction != null)
+                    {
+                        lookXOk = true;
+                    }
+                    else if (ctrl.Name == "Look Orbit Y" && ctrl.Enabled && ctrl.Input.InputAction != null)
+                    {
+                        lookYOk = true;
+                    }
+                }
+            }
+
+            AddAssertion(
+                report,
+                "wired_cm_third_person_camera",
+                "CM_ThirdPersonCamera",
+                vcamTargetsOk && lookXOk && lookYOk,
+                "CinemachineCamera TrackingTarget/LookAtTarget assigned; Look Orbit X & Y enabled with InputAction",
+                $"vcamTargetsOk={vcamTargetsOk}, lookX={lookXOk}, lookY={lookYOk}",
+                string.Empty);
+
+            // 4. GameSystems / DebugHudOverlay serialized wiring
+            GameObject systemsGo = FindRootObjectByName(scene, "GameSystems");
+            AssertNonNullSerializedFields(
+                report,
+                "wired_game_systems_hud",
+                "GameSystems/DebugHudOverlay",
+                systemsGo != null ? systemsGo.GetComponent<DebugHudOverlay>() : null,
+                "sleepSystem", "playerInteractor", "playerTransform", "shadowEntity");
+
+            // 5. Practical Lamps serialized wiring (light, origin, bulbs, backlit shade materials)
+            LampSwitchInteractable[] lamps = UnityEngine.Object.FindObjectsByType<LampSwitchInteractable>(FindObjectsSortMode.None);
+            for (int i = 0; i < lamps.Length; i++)
+            {
+                AssertNonNullSerializedFields(
+                    report,
+                    $"wired_lamp_{lamps[i].name}",
+                    $"{lamps[i].name}/LampSwitchInteractable",
+                    lamps[i],
+                    "targetLight", "lightZoneOrigin", "litVisual", "unlitVisual",
+                    "shadeRenderer", "shadeLitMaterial", "shadeUnlitMaterial");
+            }
+        }
+
+        private static void AssertNonNullSerializedFields(
+            BatchQaReport report,
+            string assertionId,
+            string targetLabel,
+            UnityEngine.Object component,
+            params string[] propertyNames)
+        {
+            if (component == null)
+            {
+                AddAssertion(
+                    report,
+                    assertionId,
+                    targetLabel,
+                    false,
+                    $"Component present with non-null [{string.Join(", ", propertyNames)}]",
+                    "Component is missing/null",
+                    string.Empty);
+                return;
+            }
+
+            SerializedObject so = new SerializedObject(component);
+            List<string> missingProps = new List<string>();
+            List<string> nullFields = new List<string>();
+
+            for (int i = 0; i < propertyNames.Length; i++)
+            {
+                string propName = propertyNames[i];
+                SerializedProperty prop = so.FindProperty(propName);
+                if (prop == null)
+                {
+                    missingProps.Add(propName);
+                }
+                else if (prop.propertyType != SerializedPropertyType.ObjectReference || prop.objectReferenceValue == null)
+                {
+                    nullFields.Add(propName);
+                }
+            }
+
+            bool ok = missingProps.Count == 0 && nullFields.Count == 0;
+            string actual = ok
+                ? $"All {propertyNames.Length} field(s) non-null"
+                : $"missingProps=[{string.Join(", ", missingProps)}], nullFields=[{string.Join(", ", nullFields)}]";
+
+            AddAssertion(
+                report,
+                assertionId,
+                targetLabel,
+                ok,
+                $"Non-null serialized references: [{string.Join(", ", propertyNames)}]",
+                actual,
+                string.Empty);
+        }
+
+        private static void AssertNonEmptyObjectReferenceArray(
+            BatchQaReport report,
+            string assertionId,
+            string targetLabel,
+            UnityEngine.Object component,
+            string arrayPropertyName,
+            int minCount)
+        {
+            if (component == null)
+            {
+                AddAssertion(
+                    report,
+                    assertionId,
+                    targetLabel,
+                    false,
+                    $"Array '{arrayPropertyName}' with >= {minCount} non-null elements",
+                    "Component is missing/null",
+                    string.Empty);
+                return;
+            }
+
+            SerializedObject so = new SerializedObject(component);
+            SerializedProperty arr = so.FindProperty(arrayPropertyName);
+            if (arr == null || !arr.isArray)
+            {
+                AddAssertion(
+                    report,
+                    assertionId,
+                    targetLabel,
+                    false,
+                    $"Array '{arrayPropertyName}' with >= {minCount} non-null elements",
+                    arr == null ? "Property not found" : "Property is not an array",
+                    string.Empty);
+                return;
+            }
+
+            int nullCount = 0;
+            for (int i = 0; i < arr.arraySize; i++)
+            {
+                SerializedProperty elem = arr.GetArrayElementAtIndex(i);
+                if (elem.propertyType != SerializedPropertyType.ObjectReference || elem.objectReferenceValue == null)
+                {
+                    nullCount++;
+                }
+            }
+
+            bool ok = arr.arraySize >= minCount && nullCount == 0;
+            AddAssertion(
+                report,
+                assertionId,
+                targetLabel,
+                ok,
+                $"Array '{arrayPropertyName}' size >= {minCount} with 0 null elements",
+                $"size={arr.arraySize}, nullElements={nullCount}",
+                string.Empty);
         }
 
         private static void CaptureBedroomSceneViews(Scene scene, string reportsDir, BatchQaReport report)

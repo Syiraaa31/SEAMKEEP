@@ -528,19 +528,17 @@ namespace BedroomDoll.Editor
 
         private static void BuildAndSaveBedroomBlockoutSceneInternal()
         {
-            InputActionAsset inputActions = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputActionsPath);
-            if (inputActions == null)
+            // Verify required assets exist BEFORE opening a new empty scene (do not keep references across NewScene,
+            // because EditorSceneManager.NewScene(NewSceneMode.Single) runs Resources.UnloadUnusedAssets()).
+            if (string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(InputActionsPath)))
             {
-                Debug.LogError($"[Phase 3B] Could not load InputActionAsset at '{InputActionsPath}'.");
+                Debug.LogError($"[Phase 3B] Could not find InputActionAsset at '{InputActionsPath}'.");
                 return;
             }
 
-            InputActionReference lookActionRef = FindInputActionReference(InputActionsPath, "Player", "Look");
-            DollMovementConfig movementConfig = AssetDatabase.LoadAssetAtPath<DollMovementConfig>(MovementConfigPath);
-            DollSwingConfig swingConfig = AssetDatabase.LoadAssetAtPath<DollSwingConfig>(SwingConfigPath);
-            EntityAIConfig entityConfig = AssetDatabase.LoadAssetAtPath<EntityAIConfig>(EntityConfigPath);
-
-            if (movementConfig == null || swingConfig == null || entityConfig == null)
+            if (string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(MovementConfigPath))
+                || string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(SwingConfigPath))
+                || string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(EntityConfigPath)))
             {
                 Debug.LogError(
                     "[Phase 3B] Missing required ScriptableObject config(s) under Assets/_Project/ScriptableObjects/. " +
@@ -630,6 +628,23 @@ namespace BedroomDoll.Editor
 
             // Bake deterministic NavMeshSurface persisted to Bedroom_Blockout_NavMesh.asset.
             BakeBedroomNavMesh(envRoot);
+
+            // Load InputActions and ScriptableObject configs AFTER NewScene & AssetDatabase.SaveAssets()
+            // so native asset pointers stay live when assigned via SerializedObject.
+            InputActionAsset inputActions = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputActionsPath);
+            InputActionReference lookActionRef = FindInputActionReference(InputActionsPath, "Player", "Look");
+            DollMovementConfig movementConfig = AssetDatabase.LoadAssetAtPath<DollMovementConfig>(MovementConfigPath);
+            DollSwingConfig swingConfig = AssetDatabase.LoadAssetAtPath<DollSwingConfig>(SwingConfigPath);
+            EntityAIConfig entityConfig = AssetDatabase.LoadAssetAtPath<EntityAIConfig>(EntityConfigPath);
+
+            if (inputActions == null || lookActionRef == null || movementConfig == null || swingConfig == null || entityConfig == null)
+            {
+                Debug.LogError(
+                    $"[Phase 3B] Failed to load required runtime assets after NewScene: " +
+                    $"inputActions={inputActions != null}, lookActionRef={lookActionRef != null}, " +
+                    $"movementConfig={movementConfig != null}, swingConfig={swingConfig != null}, entityConfig={entityConfig != null}.");
+                return;
+            }
 
             // Build Main Camera + CinemachineBrain, Player_Doll atop ENV_Desk, GameSystems, Patrol Waypoints, and ShadowEntityAI.
             Camera mainCamera = CreateMainCameraWithBrain();
@@ -946,10 +961,11 @@ namespace BedroomDoll.Editor
 
             inputReader = playerRoot.AddComponent<DollInputReader>();
             SerializedObject inputSo = new SerializedObject(inputReader);
-            inputSo.FindProperty("inputActions").objectReferenceValue = inputActions;
-            inputSo.FindProperty("crouchToggle").boolValue = true;
-            inputSo.FindProperty("lockCursorOnPlay").boolValue = true;
+            SetRequiredObjectReference(inputSo, "inputActions", inputActions, "Player_Doll/DollInputReader");
+            SetRequiredBool(inputSo, "crouchToggle", true, "Player_Doll/DollInputReader");
+            SetRequiredBool(inputSo, "lockCursorOnPlay", true, "Player_Doll/DollInputReader");
             inputSo.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(inputReader);
 
             DollMotor motor = playerRoot.AddComponent<DollMotor>();
             DollSwingController swingController = playerRoot.AddComponent<DollSwingController>();
@@ -957,30 +973,34 @@ namespace BedroomDoll.Editor
             playerInteractor = playerRoot.AddComponent<PlayerInteractor>();
 
             SerializedObject swingSo = new SerializedObject(swingController);
-            swingSo.FindProperty("config").objectReferenceValue = swingConfig;
-            swingSo.FindProperty("inputReader").objectReferenceValue = inputReader;
-            swingSo.FindProperty("motor").objectReferenceValue = motor;
-            swingSo.FindProperty("cameraTransform").objectReferenceValue = mainCameraTransform;
+            SetRequiredObjectReference(swingSo, "config", swingConfig, "Player_Doll/DollSwingController");
+            SetRequiredObjectReference(swingSo, "inputReader", inputReader, "Player_Doll/DollSwingController");
+            SetRequiredObjectReference(swingSo, "motor", motor, "Player_Doll/DollSwingController");
+            SetRequiredObjectReference(swingSo, "cameraTransform", mainCameraTransform, "Player_Doll/DollSwingController");
             swingSo.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(swingController);
 
             SerializedObject motorSo = new SerializedObject(motor);
-            motorSo.FindProperty("config").objectReferenceValue = config;
-            motorSo.FindProperty("inputReader").objectReferenceValue = inputReader;
-            motorSo.FindProperty("swingController").objectReferenceValue = swingController;
-            motorSo.FindProperty("visualRoot").objectReferenceValue = visualPivot.transform;
-            motorSo.FindProperty("cameraTarget").objectReferenceValue = cameraTarget;
-            motorSo.FindProperty("cameraTransform").objectReferenceValue = mainCameraTransform;
+            SetRequiredObjectReference(motorSo, "config", config, "Player_Doll/DollMotor");
+            SetRequiredObjectReference(motorSo, "inputReader", inputReader, "Player_Doll/DollMotor");
+            SetRequiredObjectReference(motorSo, "swingController", swingController, "Player_Doll/DollMotor");
+            SetRequiredObjectReference(motorSo, "visualRoot", visualPivot.transform, "Player_Doll/DollMotor");
+            SetRequiredObjectReference(motorSo, "cameraTarget", cameraTarget, "Player_Doll/DollMotor");
+            SetRequiredObjectReference(motorSo, "cameraTransform", mainCameraTransform, "Player_Doll/DollMotor");
             motorSo.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(motor);
 
             SerializedObject threadVisualSo = new SerializedObject(threadVisual);
-            threadVisualSo.FindProperty("swingController").objectReferenceValue = swingController;
-            threadVisualSo.FindProperty("threadOrigin").objectReferenceValue = threadOriginGo.transform;
-            threadVisualSo.FindProperty("lineRenderer").objectReferenceValue = threadLine;
+            SetRequiredObjectReference(threadVisualSo, "swingController", swingController, "Player_Doll/DollThreadVisual");
+            SetRequiredObjectReference(threadVisualSo, "threadOrigin", threadOriginGo.transform, "Player_Doll/DollThreadVisual");
+            SetRequiredObjectReference(threadVisualSo, "lineRenderer", threadLine, "Player_Doll/DollThreadVisual");
             threadVisualSo.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(threadVisual);
 
             SerializedObject interactorSo = new SerializedObject(playerInteractor);
-            interactorSo.FindProperty("inputReader").objectReferenceValue = inputReader;
+            SetRequiredObjectReference(interactorSo, "inputReader", inputReader, "Player_Doll/PlayerInteractor");
             interactorSo.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(playerInteractor);
 
             return playerRoot;
         }
@@ -996,10 +1016,11 @@ namespace BedroomDoll.Editor
             debugHud = systemsRoot.AddComponent<DebugHudOverlay>();
 
             SerializedObject hudSo = new SerializedObject(debugHud);
-            hudSo.FindProperty("sleepSystem").objectReferenceValue = sleepSystem;
-            hudSo.FindProperty("playerInteractor").objectReferenceValue = playerInteractor;
-            hudSo.FindProperty("playerTransform").objectReferenceValue = playerTransform;
+            SetRequiredObjectReference(hudSo, "sleepSystem", sleepSystem, "GameSystems/DebugHudOverlay");
+            SetRequiredObjectReference(hudSo, "playerInteractor", playerInteractor, "GameSystems/DebugHudOverlay");
+            SetRequiredObjectReference(hudSo, "playerTransform", playerTransform, "GameSystems/DebugHudOverlay");
             hudSo.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(debugHud);
 
             return systemsRoot;
         }
@@ -1012,7 +1033,7 @@ namespace BedroomDoll.Editor
             }
 
             SerializedObject hudSo = new SerializedObject(debugHud);
-            hudSo.FindProperty("shadowEntity").objectReferenceValue = shadowEntity;
+            SetRequiredObjectReference(hudSo, "shadowEntity", shadowEntity, "GameSystems/DebugHudOverlay");
             hudSo.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(debugHud);
         }
@@ -1108,16 +1129,19 @@ namespace BedroomDoll.Editor
 
             ShadowEntityAI entityAI = entityRoot.AddComponent<ShadowEntityAI>();
             SerializedObject entitySo = new SerializedObject(entityAI);
-            entitySo.FindProperty("config").objectReferenceValue = entityConfig;
-            entitySo.FindProperty("playerTransform").objectReferenceValue = playerTransform;
-            entitySo.FindProperty("playerMotor").objectReferenceValue = playerMotor;
-            entitySo.FindProperty("sleepSystem").objectReferenceValue = sleepSystem;
+            SetRequiredObjectReference(entitySo, "config", entityConfig, "ENTITY_Shadow_Test/ShadowEntityAI");
+            SetRequiredObjectReference(entitySo, "playerTransform", playerTransform, "ENTITY_Shadow_Test/ShadowEntityAI");
+            SetRequiredObjectReference(entitySo, "playerMotor", playerMotor, "ENTITY_Shadow_Test/ShadowEntityAI");
+            SetRequiredObjectReference(entitySo, "sleepSystem", sleepSystem, "ENTITY_Shadow_Test/ShadowEntityAI");
 
-            SerializedProperty patrolProp = entitySo.FindProperty("patrolPoints");
-            patrolProp.arraySize = patrolPoints.Length;
-            for (int i = 0; i < patrolPoints.Length; i++)
+            SerializedProperty patrolProp = RequireProperty(entitySo, "patrolPoints", "ENTITY_Shadow_Test/ShadowEntityAI");
+            if (patrolProp != null)
             {
-                patrolProp.GetArrayElementAtIndex(i).objectReferenceValue = patrolPoints[i];
+                patrolProp.arraySize = patrolPoints.Length;
+                for (int i = 0; i < patrolPoints.Length; i++)
+                {
+                    patrolProp.GetArrayElementAtIndex(i).objectReferenceValue = patrolPoints[i];
+                }
             }
 
             Renderer[] tintRenderers =
@@ -1126,18 +1150,21 @@ namespace BedroomDoll.Editor
                 shoulders.GetComponent<Renderer>(),
                 headPrism.GetComponent<Renderer>()
             };
-            SerializedProperty tintProp = entitySo.FindProperty("stateTintRenderers");
-            tintProp.arraySize = tintRenderers.Length;
-            for (int i = 0; i < tintRenderers.Length; i++)
+            SerializedProperty tintProp = RequireProperty(entitySo, "stateTintRenderers", "ENTITY_Shadow_Test/ShadowEntityAI");
+            if (tintProp != null)
             {
-                tintProp.GetArrayElementAtIndex(i).objectReferenceValue = tintRenderers[i];
+                tintProp.arraySize = tintRenderers.Length;
+                for (int i = 0; i < tintRenderers.Length; i++)
+                {
+                    tintProp.GetArrayElementAtIndex(i).objectReferenceValue = tintRenderers[i];
+                }
             }
 
-            entitySo.FindProperty("patrolMaterial").objectReferenceValue = patrolMat;
-            entitySo.FindProperty("investigateMaterial").objectReferenceValue = investigateMat;
-            entitySo.FindProperty("chaseMaterial").objectReferenceValue = chaseMat;
-            entitySo.FindProperty("lightRecoilMaterial").objectReferenceValue = recoilMat;
-            entitySo.FindProperty("caughtMaterial").objectReferenceValue = caughtMat;
+            SetRequiredObjectReference(entitySo, "patrolMaterial", patrolMat, "ENTITY_Shadow_Test/ShadowEntityAI");
+            SetRequiredObjectReference(entitySo, "investigateMaterial", investigateMat, "ENTITY_Shadow_Test/ShadowEntityAI");
+            SetRequiredObjectReference(entitySo, "chaseMaterial", chaseMat, "ENTITY_Shadow_Test/ShadowEntityAI");
+            SetRequiredObjectReference(entitySo, "lightRecoilMaterial", recoilMat, "ENTITY_Shadow_Test/ShadowEntityAI");
+            SetRequiredObjectReference(entitySo, "caughtMaterial", caughtMat, "ENTITY_Shadow_Test/ShadowEntityAI");
             entitySo.ApplyModifiedPropertiesWithoutUndo();
 
             EditorUtility.SetDirty(entityAI);
@@ -1272,9 +1299,55 @@ namespace BedroomDoll.Editor
             CinemachineInputAxisController axisController)
         {
             SerializedObject inputSo = new SerializedObject(inputReader);
-            inputSo.FindProperty("cameraInputController").objectReferenceValue = axisController;
+            SetRequiredObjectReference(inputSo, "cameraInputController", axisController, "Player_Doll/DollInputReader");
             inputSo.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(inputReader);
+        }
+
+        private static SerializedProperty RequireProperty(SerializedObject so, string propertyName, string context)
+        {
+            SerializedProperty prop = so.FindProperty(propertyName);
+            if (prop == null)
+            {
+                Debug.LogError($"[Phase 3B] Missing SerializedProperty '{propertyName}' on {context}.");
+            }
+
+            return prop;
+        }
+
+        private static void SetRequiredObjectReference(
+            SerializedObject so,
+            string propertyName,
+            UnityEngine.Object value,
+            string context)
+        {
+            SerializedProperty prop = RequireProperty(so, propertyName, context);
+            if (prop == null)
+            {
+                return;
+            }
+
+            if (value == null)
+            {
+                Debug.LogError($"[Phase 3B] Refusing to assign null/unloaded Object to '{propertyName}' on {context}.");
+                return;
+            }
+
+            prop.objectReferenceValue = value;
+            if (prop.objectReferenceValue == null)
+            {
+                Debug.LogError(
+                    $"[Phase 3B] SerializedProperty '{propertyName}' on {context} rejected value '{value.name}' ({value.GetType().Name}).");
+            }
+        }
+
+        private static void SetRequiredBool(SerializedObject so, string propertyName, bool value, string context)
+        {
+            SerializedProperty prop = RequireProperty(so, propertyName, context);
+            if (prop != null)
+            {
+                prop.boolValue = value;
+            }
         }
 
         // =========================================================================
