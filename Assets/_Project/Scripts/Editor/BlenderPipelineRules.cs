@@ -42,10 +42,10 @@ namespace BedroomDoll.Editor
         private const string ItemTagName = "Item";
         private const string DefaultPointLightChildName = "Lamp_PointLight";
 
-        // 10x scale lamp defaults matching DevGreyboxSetupMenu.
+        // 10x scale warm cozy night-lamp defaults (soft enough to avoid blowing out lamp bases).
         private const float DefaultLampRange = 8f;
-        private const float DefaultLampIntensity = 30f;
-        private static readonly Color DefaultLampColor = new Color(1f, 0.88f, 0.66f);
+        private const float DefaultLampIntensity = 20f;
+        private static readonly Color DefaultLampColor = new Color(1f, 0.84f, 0.56f);
 
         // Convex hull safety thresholds for PROP_Noisy_ meshes.
         private const int MinConvexVertexCount = 4;
@@ -780,6 +780,17 @@ namespace BedroomDoll.Editor
                 modified = true;
             }
 
+            SerializedProperty shadeRendererProp = lampSo.FindProperty("shadeRenderer");
+            if (shadeRendererProp != null && shadeRendererProp.objectReferenceValue == null)
+            {
+                Renderer shadeCandidate = FindLampShadeRenderer(ownedNodes, lightRoot);
+                if (shadeCandidate != null)
+                {
+                    shadeRendererProp.objectReferenceValue = shadeCandidate;
+                    modified = true;
+                }
+            }
+
             if (modified)
             {
                 lampSo.ApplyModifiedPropertiesWithoutUndo();
@@ -795,6 +806,13 @@ namespace BedroomDoll.Editor
             if (activeTargetLight != null)
             {
                 GameObjectUtility.SetStaticEditorFlags(activeTargetLight.gameObject, 0);
+            }
+
+            // Non-destructively disable shadow casting on lamp shade/bulb/glow child renderers on new prefabs
+            // so the shade does not block its own realtime Point Light while solid base/stem parts still cast shadows.
+            if (isNewPrefab)
+            {
+                DisableShadowCastingOnLampDiffusers(lightRoot, visualNodes);
             }
 
             // Ensure at least one collider exists so PlayerInteractor's OverlapSphere can detect IInteractable.
@@ -1377,6 +1395,55 @@ namespace BedroomDoll.Editor
             }
 
             return null;
+        }
+
+        private static Renderer FindLampShadeRenderer(List<GameObject> ownedNodes, Transform lightRoot)
+        {
+            for (int i = 0; i < ownedNodes.Count; i++)
+            {
+                GameObject go = ownedNodes[i];
+                if (go.transform == lightRoot || IsColliderProxyName(go.name))
+                {
+                    continue;
+                }
+
+                if (go.name.IndexOf("Shade", StringComparison.OrdinalIgnoreCase) >= 0
+                    && go.TryGetComponent(out Renderer renderer))
+                {
+                    return renderer;
+                }
+            }
+
+            return null;
+        }
+
+        private static bool IsLampDiffuserNodeName(string objectName)
+        {
+            if (string.IsNullOrEmpty(objectName))
+            {
+                return false;
+            }
+
+            return objectName.IndexOf("Shade", StringComparison.OrdinalIgnoreCase) >= 0
+                || objectName.IndexOf("Bulb", StringComparison.OrdinalIgnoreCase) >= 0
+                || objectName.IndexOf("Glow", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static void DisableShadowCastingOnLampDiffusers(Transform lightRoot, List<GameObject> visualNodes)
+        {
+            for (int i = 0; i < visualNodes.Count; i++)
+            {
+                GameObject go = visualNodes[i];
+                if (go.transform == lightRoot || !IsLampDiffuserNodeName(go.name))
+                {
+                    continue;
+                }
+
+                if (go.TryGetComponent(out Renderer renderer))
+                {
+                    renderer.shadowCastingMode = ShadowCastingMode.Off;
+                }
+            }
         }
 
         private static bool ContainsDelimitedToken(string name, string token)

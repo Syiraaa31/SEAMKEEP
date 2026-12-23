@@ -42,3 +42,6 @@ sysinfo.txt
 crashlytics-build.properties
 .DS_Store
 Thumbs.db
+
+# Self-QA renders and audit reports
+/QA_Reports/

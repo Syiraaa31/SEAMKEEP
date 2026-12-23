@@ -24,6 +24,9 @@ namespace BedroomDoll.Interactions
         [Header("Switchable Visuals (Optional)")]
         [SerializeField] private GameObject litVisual;
         [SerializeField] private GameObject unlitVisual;
+        [SerializeField] private Renderer shadeRenderer;
+        [SerializeField] private Material shadeLitMaterial;
+        [SerializeField] private Material shadeUnlitMaterial;
 
         [Header("Interaction & Switch Noise")]
         [SerializeField] private string turnOffPrompt = "Turn Off Lamp";
@@ -135,6 +138,15 @@ namespace BedroomDoll.Interactions
             if (unlitVisual != null)
             {
                 unlitVisual.SetActive(!m_IsLit);
+            }
+
+            if (shadeRenderer != null)
+            {
+                Material targetShadeMaterial = m_IsLit ? shadeLitMaterial : shadeUnlitMaterial;
+                if (targetShadeMaterial != null && shadeRenderer.sharedMaterial != targetShadeMaterial)
+                {
+                    shadeRenderer.sharedMaterial = targetShadeMaterial;
+                }
             }
         }
 
