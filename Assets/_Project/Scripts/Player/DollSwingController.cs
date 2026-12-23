@@ -160,6 +160,24 @@ namespace BedroomDoll.Player
         }
 
         /// <summary>
+        /// Immediately cancels any active swing and clears swing buffers without launching the player.
+        /// Used when freezing or resetting an encounter.
+        /// </summary>
+        public void CancelSwingImmediate()
+        {
+            m_IsSwinging = false;
+            m_ActiveAnchor = null;
+            m_SwingVelocity = Vector3.zero;
+            m_SwingElapsed = 0f;
+            m_CooldownTimer = 0f;
+            m_GrabBufferTimer = 0f;
+            m_RequireSwingReleaseBeforeRegrab = false;
+            m_IsCollectingContacts = false;
+            m_ContactNormalCount = 0;
+            SetTargetedAnchor(null);
+        }
+
+        /// <summary>
         /// Advances the kinematic pendulum by one frame directly on CharacterController.
         /// </summary>
         public void StepSwing(float dt)
@@ -620,6 +638,7 @@ namespace BedroomDoll.Player
         {
             if (config == null
                 || inputReader == null
+                || (motor != null && motor.IsEncounterFrozen)
                 || !inputReader.IsCursorLocked
                 || m_IsSwinging
                 || m_RequireSwingReleaseBeforeRegrab)

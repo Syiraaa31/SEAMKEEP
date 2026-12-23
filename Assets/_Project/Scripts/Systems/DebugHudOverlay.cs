@@ -1,3 +1,4 @@
+using BedroomDoll.AI;
 using BedroomDoll.Player;
 using UnityEngine;
 
@@ -5,7 +6,7 @@ namespace BedroomDoll.Systems
 {
     /// <summary>
     /// Minimal IMGUI debug readout showing the Sleep Meter, active [E] interact prompt,
-    /// player light-zone exposure, and last emitted noise event.
+    /// player light-zone exposure, last emitted noise event, and ShadowEntityAI state.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DebugHudOverlay : MonoBehaviour
@@ -14,6 +15,7 @@ namespace BedroomDoll.Systems
         [SerializeField] private ChildSleepSystem sleepSystem;
         [SerializeField] private PlayerInteractor playerInteractor;
         [SerializeField] private Transform playerTransform;
+        [SerializeField] private ShadowEntityAI shadowEntity;
 
         [Header("Display")]
         [SerializeField] private bool showOverlay = true;
@@ -24,6 +26,7 @@ namespace BedroomDoll.Systems
         private GUIStyle m_LabelStyle;
         private GUIStyle m_StatusStyle;
         private GUIStyle m_PromptStyle;
+        private GUIStyle m_CaughtBannerStyle;
         private bool m_HasLastNoise;
         private NoiseEvent m_LastNoise;
 
@@ -72,14 +75,15 @@ namespace BedroomDoll.Systems
             EnsureGuiResources();
             DrawStatusPanel();
             DrawInteractPrompt();
+            DrawCaughtNotice();
         }
 
         private void DrawStatusPanel()
         {
             const float panelX = 16f;
             const float panelY = 16f;
-            const float panelWidth = 340f;
-            const float panelHeight = 128f;
+            const float panelWidth = 356f;
+            const float panelHeight = 152f;
             const float pad = 12f;
 
             DrawSolidRect(new Rect(panelX, panelY, panelWidth, panelHeight), new Color(0.08f, 0.09f, 0.12f, 0.82f));
@@ -157,6 +161,57 @@ namespace BedroomDoll.Systems
             }
 
             GUI.Label(new Rect(innerX, y, innerWidth, 20f), noiseText, m_LabelStyle);
+
+            y += 22f;
+
+            // Shadow Entity AI status
+            if (shadowEntity != null)
+            {
+                EntityAIState aiState = shadowEntity.CurrentState;
+                float dist = shadowEntity.DistanceToPlayer;
+                string distText = (!float.IsInfinity(dist) && !float.IsNaN(dist)) ? $"{dist:0.0}u" : "N/A";
+                string wakeSuffix = shadowEntity.IsWakeBoostActive ? " [WAKE]" : string.Empty;
+
+                m_StatusStyle.normal.textColor = aiState switch
+                {
+                    EntityAIState.Patrol => new Color(0.70f, 0.78f, 0.90f),
+                    EntityAIState.Investigate => new Color(0.98f, 0.76f, 0.28f),
+                    EntityAIState.Chase => new Color(1.00f, 0.34f, 0.28f),
+                    EntityAIState.LightRecoil => new Color(0.45f, 0.92f, 0.98f),
+                    EntityAIState.Caught => new Color(1.00f, 0.22f, 0.22f),
+                    _ => new Color(0.85f, 0.85f, 0.88f)
+                };
+
+                GUI.Label(
+                    new Rect(innerX, y, innerWidth, 20f),
+                    $"Entity AI: {aiState} | Dist {distText}{wakeSuffix}",
+                    m_StatusStyle);
+            }
+            else
+            {
+                m_LabelStyle.normal.textColor = new Color(0.70f, 0.72f, 0.76f);
+                GUI.Label(new Rect(innerX, y, innerWidth, 20f), "Entity AI: None", m_LabelStyle);
+                m_LabelStyle.normal.textColor = new Color(0.86f, 0.88f, 0.92f);
+            }
+        }
+
+        private void DrawCaughtNotice()
+        {
+            if (shadowEntity == null || shadowEntity.CurrentState != EntityAIState.Caught)
+            {
+                return;
+            }
+
+            const float bannerWidth = 420f;
+            const float bannerHeight = 56f;
+            Rect bannerRect = new Rect(
+                (Screen.width - bannerWidth) * 0.5f,
+                (Screen.height - bannerHeight) * 0.5f - 40f,
+                bannerWidth,
+                bannerHeight);
+
+            DrawSolidRect(bannerRect, new Color(0.24f, 0.04f, 0.05f, 0.92f));
+            GUI.Label(bannerRect, "CAUGHT! Press [R] to Reset", m_CaughtBannerStyle);
         }
 
         private void DrawInteractPrompt()
@@ -221,6 +276,11 @@ namespace BedroomDoll.Systems
                     }
                 }
             }
+
+            if (shadowEntity == null)
+            {
+                shadowEntity = FindFirstObjectByType<ShadowEntityAI>();
+            }
         }
 
         private void EnsureGuiResources()
@@ -274,6 +334,17 @@ namespace BedroomDoll.Systems
                     alignment = TextAnchor.MiddleCenter
                 };
                 m_PromptStyle.normal.textColor = new Color(0.98f, 0.96f, 0.86f);
+            }
+
+            if (m_CaughtBannerStyle == null)
+            {
+                m_CaughtBannerStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 20,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                m_CaughtBannerStyle.normal.textColor = new Color(1f, 0.90f, 0.86f);
             }
         }
 

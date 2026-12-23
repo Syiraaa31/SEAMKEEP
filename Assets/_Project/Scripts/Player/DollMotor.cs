@@ -59,6 +59,7 @@ namespace BedroomDoll.Player
         private bool m_IsGrounded;
         private bool m_WantsCrouch;
         private bool m_IsCrouching;
+        private bool m_IsEncounterFrozen;
 
         private Vector3 m_InitialVisualScale = Vector3.one;
         private Vector3 m_InitialVisualLocalPosition = Vector3.zero;
@@ -66,6 +67,7 @@ namespace BedroomDoll.Player
 
         public bool IsGrounded => m_IsGrounded;
         public bool IsCrouching => m_IsCrouching;
+        public bool IsEncounterFrozen => m_IsEncounterFrozen;
         public bool IsSwinging => swingController != null && swingController.IsSwinging;
         public float PlanarSpeed => IsSwinging
             ? new Vector2(swingController.SwingVelocity.x, swingController.SwingVelocity.z).magnitude
@@ -143,7 +145,7 @@ namespace BedroomDoll.Player
             }
 
             float dt = Time.deltaTime;
-            if (dt <= 0f)
+            if (dt <= 0f || m_IsEncounterFrozen)
             {
                 return;
             }
@@ -219,6 +221,84 @@ namespace BedroomDoll.Player
             if (triggerGroundLockout && config != null)
             {
                 m_GroundCheckLockoutTimer = config.JumpGroundLockout;
+            }
+        }
+
+        public void SetEncounterFrozen(bool frozen)
+        {
+            m_IsEncounterFrozen = frozen;
+            if (!frozen)
+            {
+                return;
+            }
+
+            if (swingController != null)
+            {
+                swingController.CancelSwingImmediate();
+            }
+
+            m_PlanarVelocity = Vector3.zero;
+            m_VerticalVelocity = 0f;
+            m_CoyoteTimer = 0f;
+            m_JumpBufferTimer = 0f;
+            m_SprintStepTimer = 0f;
+            m_PeakDownwardSpeed = 0f;
+        }
+
+        public void ResetToPose(Vector3 worldPosition, Quaternion worldRotation)
+        {
+            if (swingController != null)
+            {
+                swingController.CancelSwingImmediate();
+            }
+
+            m_IsEncounterFrozen = false;
+            m_PlanarVelocity = Vector3.zero;
+            m_VerticalVelocity = 0f;
+            m_CoyoteTimer = 0f;
+            m_JumpBufferTimer = 0f;
+            m_GroundCheckLockoutTimer = 0f;
+            m_SprintStepTimer = 0f;
+            m_PeakDownwardSpeed = 0f;
+            m_WantsCrouch = false;
+            m_IsCrouching = false;
+
+            if (config != null)
+            {
+                m_CurrentHeight = config.StandingHeight;
+            }
+
+            if (m_Controller != null)
+            {
+                bool wasEnabled = m_Controller.enabled;
+                m_Controller.enabled = false;
+                transform.SetPositionAndRotation(worldPosition, worldRotation);
+                if (config != null)
+                {
+                    ApplyControllerConfig();
+                }
+                m_Controller.enabled = wasEnabled;
+            }
+            else
+            {
+                transform.SetPositionAndRotation(worldPosition, worldRotation);
+            }
+
+            if (visualRoot != null)
+            {
+                visualRoot.localScale = m_InitialVisualScale;
+                visualRoot.localPosition = m_InitialVisualLocalPosition;
+            }
+
+            if (cameraTarget != null)
+            {
+                float standingCameraY = config != null
+                    ? config.StandingCameraTargetHeight
+                    : m_InitialCameraTargetLocalPosition.y;
+                cameraTarget.localPosition = new Vector3(
+                    m_InitialCameraTargetLocalPosition.x,
+                    standingCameraY,
+                    m_InitialCameraTargetLocalPosition.z);
             }
         }
 
@@ -689,6 +769,11 @@ namespace BedroomDoll.Player
 
         private void HandleJumpPressed()
         {
+            if (m_IsEncounterFrozen)
+            {
+                return;
+            }
+
             if (swingController != null && swingController.TryConsumeJumpForVault())
             {
                 return;
@@ -702,7 +787,7 @@ namespace BedroomDoll.Player
 
         private void HandleJumpReleased()
         {
-            if (IsSwinging)
+            if (m_IsEncounterFrozen || IsSwinging)
             {
                 return;
             }
@@ -715,7 +800,7 @@ namespace BedroomDoll.Player
 
         private void HandleCrouchToggled()
         {
-            if (IsSwinging)
+            if (m_IsEncounterFrozen || IsSwinging)
             {
                 return;
             }
@@ -725,6 +810,11 @@ namespace BedroomDoll.Player
 
         private void HandleSprintPressed()
         {
+            if (m_IsEncounterFrozen)
+            {
+                return;
+            }
+
             if (config != null && m_IsCrouching && CanStandUp())
             {
                 m_WantsCrouch = false;

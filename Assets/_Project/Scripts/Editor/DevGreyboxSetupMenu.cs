@@ -1,11 +1,15 @@
+using System.IO;
+using BedroomDoll.AI;
 using BedroomDoll.Interactions;
 using BedroomDoll.Player;
 using BedroomDoll.Systems;
+using Unity.AI.Navigation;
 using Unity.Cinemachine;
 using Unity.Cinemachine.TargetTracking;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
@@ -14,22 +18,40 @@ namespace BedroomDoll.Editor
 {
     /// <summary>
     /// Idempotent Editor menu helper that builds the 10x-scale greybox floor, climbable blocks,
-    /// 1.05-unit crouch overhang, 1.4-unit cloth-doll rig, and Cinemachine 3.1.8 third-person camera
-    /// inside the active scene using Unity Editor APIs and Undo.
+    /// 1.05-unit crouch overhang, 1.4-unit cloth-doll rig, Cinemachine 3.1.8 third-person camera,
+    /// baked NavMeshSurface, and ShadowEntityAI test encounter inside the active scene using
+    /// Unity Editor APIs and Undo.
     /// </summary>
     public static class DevGreyboxSetupMenu
     {
         private const string ExpectedSceneName = "Dev_Greybox";
         private const string EnvironmentRootName = "Greybox_Environment";
+        private const string GameplayTestAreaName = "Gameplay_TestArea";
+        private const string WestLampName = "LIGHT_TestLamp_West";
         private const string PlayerRootName = "Player_Doll";
         private const string CameraRigName = "CM_ThirdPersonCamera";
         private const string GameSystemsRootName = "GameSystems";
+        private const string PatrolRootName = "AI_Patrol_Points";
+        private const string EntityRootName = "ENTITY_Shadow_Test";
 
         private const string InputActionsPath = "Assets/InputSystem_Actions.inputactions";
         private const string ConfigFolderPath = "Assets/_Project/ScriptableObjects";
         private const string ConfigAssetPath = ConfigFolderPath + "/DefaultDollMovementConfig.asset";
         private const string SwingConfigAssetPath = ConfigFolderPath + "/DefaultDollSwingConfig.asset";
+        private const string EntityConfigAssetPath = ConfigFolderPath + "/DefaultEntityAIConfig.asset";
+        private const string ScenesFolderPath = "Assets/_Project/Scenes";
         private const string MaterialsFolderPath = "Assets/_Project/Art/Materials";
+
+        private static readonly Vector3 WestLampPosition = new Vector3(-8.2f, 0f, 1.5f);
+
+        private static readonly Vector3[] PatrolWaypointPositions =
+        {
+            new Vector3(14.5f, 0f, 14.0f),   // Patrol_Point_01 (NE shadow; entity spawn)
+            new Vector3(-1.0f, 0f, 14.5f),   // Patrol_Point_02 (N shadow, behind overhang)
+            new Vector3(-10.0f, 0f, 5.5f),   // Patrol_Point_03 (W shadow, north of west lamp)
+            new Vector3(-9.0f, 0f, -9.5f),   // Patrol_Point_04 (SW shadow, south of west lamp)
+            new Vector3(11.5f, 0f, -12.5f)   // Patrol_Point_05 (SE shadow, behind deoccluder wall)
+        };
 
         [MenuItem("Tools/Bedroom Doll/Setup Dev Greybox Prototype")]
         public static void SetupDevGreyboxPrototype()
@@ -71,6 +93,7 @@ namespace BedroomDoll.Editor
 
             DollMovementConfig config = GetOrCreateMovementConfig();
             DollSwingConfig swingConfig = GetOrCreateSwingConfig();
+            EntityAIConfig entityConfig = GetOrCreateEntityAIConfig();
 
             Material floorMat = GetOrCreateUrpMaterial("Mat_Greybox_Floor", new Color(0.24f, 0.25f, 0.28f));
             Material blockMat = GetOrCreateUrpMaterial("Mat_Greybox_Block", new Color(0.55f, 0.50f, 0.44f));
@@ -92,13 +115,16 @@ namespace BedroomDoll.Editor
             Undo.SetCurrentGroupName("Setup Dev Greybox Prototype");
             int undoGroup = Undo.GetCurrentGroup();
 
+            ClearExistingNavMeshSurfaces(activeScene, EnvironmentRootName);
             DestroyExistingRootsByName(activeScene, EnvironmentRootName);
             DestroyExistingRootsByName(activeScene, PlayerRootName);
             DestroyExistingRootsByName(activeScene, CameraRigName);
             DestroyExistingRootsByName(activeScene, GameSystemsRootName);
+            DestroyExistingRootsByName(activeScene, PatrolRootName);
+            DestroyExistingRootsByName(activeScene, EntityRootName);
 
             Camera mainCamera = EnsureMainCameraWithBrain();
-            BuildGreyboxEnvironment(
+            GameObject envRoot = BuildGreyboxEnvironment(
                 floorMat,
                 blockMat,
                 overhangMat,
@@ -112,6 +138,9 @@ namespace BedroomDoll.Editor
                 noisyBlockMat,
                 noisyMarbleMat);
 
+            EnsureNoisyPropsExcludedFromNavMesh(envRoot);
+            BakeGreyboxNavMesh(envRoot, activeScene);
+
             GameObject playerRoot = BuildPlayerDoll(
                 config,
                 swingConfig,
@@ -124,7 +153,21 @@ namespace BedroomDoll.Editor
                 out DollInputReader inputReader,
                 out PlayerInteractor playerInteractor);
 
-            BuildGameSystems(playerInteractor, playerRoot.transform);
+            GameObject systemsRoot = BuildGameSystems(
+                playerInteractor,
+                playerRoot.transform,
+                out ChildSleepSystem sleepSystem,
+                out DebugHudOverlay debugHud);
+
+            Transform[] patrolPoints = BuildPatrolWaypoints();
+            ShadowEntityAI shadowEntity = BuildShadowEntity(
+                entityConfig,
+                playerRoot.transform,
+                playerRoot.GetComponent<DollMotor>(),
+                sleepSystem,
+                patrolPoints);
+
+            WireEntityIntoDebugHud(debugHud, shadowEntity);
 
             CinemachineInputAxisController axisController = BuildCinemachineRig(cameraTarget, lookActionRef);
             WireCameraInputController(inputReader, axisController);
@@ -134,10 +177,108 @@ namespace BedroomDoll.Editor
             Selection.activeGameObject = playerRoot;
 
             Debug.Log(
-                "Dev Greybox Prototype setup complete. Press Play, click Game View to lock cursor, " +
-                "and test WASD / Shift (Sprint) / C (Toggle Crouch) / Space (Jump & Mid-Swing Vault) / " +
-                "E (Interact) / Hold Right Mouse (Thread Swing) / Esc (Unlock Cursor).",
-                playerRoot);
+                "Dev Greybox Prototype setup complete (including baked NavMesh, west test lamp, and ENTITY_Shadow_Test). " +
+                "Press Play, click Game View to lock cursor, and test WASD / Shift (Sprint) / C (Toggle Crouch) / " +
+                "Space (Jump & Mid-Swing Vault) / E (Interact) / Hold Right Mouse (Thread Swing) / R (Reset if Caught) / Esc (Unlock Cursor).",
+                systemsRoot);
+        }
+
+        [MenuItem("Tools/Bedroom Doll/Setup AI Test & Bake NavMesh")]
+        public static void SetupAITestAndBakeNavMesh()
+        {
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (!activeScene.IsValid())
+            {
+                Debug.LogError("No valid active scene is open.");
+                return;
+            }
+
+            GameObject envRoot = FindRootByName(activeScene, EnvironmentRootName);
+            if (envRoot == null)
+            {
+                Debug.LogError(
+                    $"Could not find '{EnvironmentRootName}' in scene '{activeScene.name}'. " +
+                    "Run 'Tools/Bedroom Doll/Setup Dev Greybox Prototype' first.");
+                return;
+            }
+
+            EntityAIConfig entityConfig = GetOrCreateEntityAIConfig();
+            Material lampBaseMat = GetOrCreateUrpMaterial("Mat_Greybox_LampBase", new Color(0.26f, 0.28f, 0.32f));
+            Material lampBulbLitMat = GetOrCreateUrpUnlitMaterial("Mat_Greybox_LampBulbLit", new Color(1.0f, 0.90f, 0.55f));
+            Material lampBulbUnlitMat = GetOrCreateUrpMaterial("Mat_Greybox_LampBulbUnlit", new Color(0.32f, 0.32f, 0.34f));
+
+            Undo.IncrementCurrentGroup();
+            Undo.SetCurrentGroupName("Setup AI Test & Bake NavMesh");
+            int undoGroup = Undo.GetCurrentGroup();
+
+            EnsureWestTestLamp(envRoot, lampBaseMat, lampBulbLitMat, lampBulbUnlitMat);
+            EnsureNoisyPropsExcludedFromNavMesh(envRoot);
+            BakeGreyboxNavMesh(envRoot, activeScene);
+
+            DestroyExistingRootsByName(activeScene, PatrolRootName);
+            DestroyExistingRootsByName(activeScene, EntityRootName);
+
+            GameObject playerRoot = FindRootByName(activeScene, PlayerRootName);
+            DollMotor playerMotor = playerRoot != null
+                ? playerRoot.GetComponent<DollMotor>()
+                : Object.FindFirstObjectByType<DollMotor>();
+            Transform playerTransform = playerMotor != null
+                ? playerMotor.transform
+                : (playerRoot != null ? playerRoot.transform : null);
+
+            ChildSleepSystem sleepSystem = Object.FindFirstObjectByType<ChildSleepSystem>();
+            DebugHudOverlay debugHud = Object.FindFirstObjectByType<DebugHudOverlay>();
+
+            Transform[] patrolPoints = BuildPatrolWaypoints();
+            ShadowEntityAI shadowEntity = BuildShadowEntity(
+                entityConfig,
+                playerTransform,
+                playerMotor,
+                sleepSystem,
+                patrolPoints);
+
+            WireEntityIntoDebugHud(debugHud, shadowEntity);
+
+            EditorSceneManager.MarkSceneDirty(activeScene);
+            Undo.CollapseUndoOperations(undoGroup);
+            Selection.activeGameObject = shadowEntity.gameObject;
+
+            Debug.Log(
+                $"AI Test setup & NavMesh bake complete in '{activeScene.name}'. " +
+                $"NavMesh asset saved to '{GetNavMeshAssetPath(activeScene)}'.",
+                shadowEntity.gameObject);
+        }
+
+        private static GameObject FindRootByName(Scene scene, string rootName)
+        {
+            GameObject[] roots = scene.GetRootGameObjects();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i].name == rootName)
+                {
+                    return roots[i];
+                }
+            }
+
+            return null;
+        }
+
+        private static void ClearExistingNavMeshSurfaces(Scene scene, string rootName)
+        {
+            GameObject[] roots = scene.GetRootGameObjects();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i].name != rootName)
+                {
+                    continue;
+                }
+
+                NavMeshSurface[] surfaces = roots[i].GetComponentsInChildren<NavMeshSurface>(includeInactive: true);
+                for (int s = 0; s < surfaces.Length; s++)
+                {
+                    surfaces[s].RemoveData();
+                }
+            }
         }
 
         private static void DestroyExistingRootsByName(Scene scene, string rootName)
@@ -261,8 +402,8 @@ namespace BedroomDoll.Editor
             CreateGrappleAnchor("ANCHOR_Grapple_03", swingCourse.transform, new Vector3(-13.0f, 9.0f, 6.0f), anchorIdleMat, anchorTargetedMat);
             CreateGrappleAnchor("ANCHOR_Grapple_04", swingCourse.transform, new Vector3(-13.0f, 10.2f, 12.0f), anchorIdleMat, anchorTargetedMat);
 
-            // Core gameplay test cluster (lamp light zone + noisy physics props) on open right-front floor
-            GameObject gameplayTestArea = new GameObject("Gameplay_TestArea");
+            // Core gameplay test cluster (lamp light zones + noisy physics props)
+            GameObject gameplayTestArea = new GameObject(GameplayTestAreaName);
             gameplayTestArea.transform.SetParent(envRoot.transform, false);
 
             CreateTestLamp(
@@ -271,7 +412,17 @@ namespace BedroomDoll.Editor
                 new Vector3(8.8f, 0f, 2.0f),
                 lampBaseMat,
                 lampBulbLitMat,
-                lampBulbUnlitMat);
+                lampBulbUnlitMat,
+                startLit: true);
+
+            CreateTestLamp(
+                WestLampName,
+                gameplayTestArea.transform,
+                WestLampPosition,
+                lampBaseMat,
+                lampBulbLitMat,
+                lampBulbUnlitMat,
+                startLit: false);
 
             CreateNoisyProp(
                 "PROP_Noisy_Can_01",
@@ -425,11 +576,13 @@ namespace BedroomDoll.Editor
 
         private static GameObject BuildGameSystems(
             PlayerInteractor playerInteractor,
-            Transform playerTransform)
+            Transform playerTransform,
+            out ChildSleepSystem sleepSystem,
+            out DebugHudOverlay debugHud)
         {
             GameObject systemsRoot = new GameObject(GameSystemsRootName);
-            ChildSleepSystem sleepSystem = systemsRoot.AddComponent<ChildSleepSystem>();
-            DebugHudOverlay debugHud = systemsRoot.AddComponent<DebugHudOverlay>();
+            sleepSystem = systemsRoot.AddComponent<ChildSleepSystem>();
+            debugHud = systemsRoot.AddComponent<DebugHudOverlay>();
 
             SerializedObject hudSo = new SerializedObject(debugHud);
             hudSo.FindProperty("sleepSystem").objectReferenceValue = sleepSystem;
@@ -439,6 +592,268 @@ namespace BedroomDoll.Editor
 
             Undo.RegisterCreatedObjectUndo(systemsRoot, "Create Game Systems");
             return systemsRoot;
+        }
+
+        private static void WireEntityIntoDebugHud(DebugHudOverlay debugHud, ShadowEntityAI shadowEntity)
+        {
+            if (debugHud == null)
+            {
+                return;
+            }
+
+            SerializedObject hudSo = new SerializedObject(debugHud);
+            hudSo.FindProperty("shadowEntity").objectReferenceValue = shadowEntity;
+            hudSo.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(debugHud);
+        }
+
+        private static void EnsureWestTestLamp(
+            GameObject envRoot,
+            Material lampBaseMat,
+            Material lampBulbLitMat,
+            Material lampBulbUnlitMat)
+        {
+            Transform gameplayArea = envRoot.transform.Find(GameplayTestAreaName);
+            if (gameplayArea == null)
+            {
+                GameObject areaGo = new GameObject(GameplayTestAreaName);
+                areaGo.transform.SetParent(envRoot.transform, false);
+                Undo.RegisterCreatedObjectUndo(areaGo, "Create Gameplay Test Area");
+                gameplayArea = areaGo.transform;
+            }
+
+            Transform existingWestLamp = gameplayArea.Find(WestLampName);
+            if (existingWestLamp != null)
+            {
+                Undo.DestroyObjectImmediate(existingWestLamp.gameObject);
+            }
+
+            LampSwitchInteractable westLamp = CreateTestLamp(
+                WestLampName,
+                gameplayArea,
+                WestLampPosition,
+                lampBaseMat,
+                lampBulbLitMat,
+                lampBulbUnlitMat,
+                startLit: false);
+
+            Undo.RegisterCreatedObjectUndo(westLamp.gameObject, "Create West Test Lamp");
+        }
+
+        private static void EnsureNoisyPropsExcludedFromNavMesh(GameObject envRoot)
+        {
+            NoisyProp[] noisyProps = envRoot.GetComponentsInChildren<NoisyProp>(includeInactive: true);
+            for (int i = 0; i < noisyProps.Length; i++)
+            {
+                GameObject propGo = noisyProps[i].gameObject;
+                NavMeshModifier modifier = propGo.GetComponent<NavMeshModifier>();
+                if (modifier == null)
+                {
+                    modifier = Undo.AddComponent<NavMeshModifier>(propGo);
+                }
+
+                modifier.ignoreFromBuild = true;
+                modifier.applyToChildren = true;
+                EditorUtility.SetDirty(modifier);
+            }
+        }
+
+        private static void BakeGreyboxNavMesh(GameObject envRoot, Scene activeScene)
+        {
+            NavMeshSurface surface = envRoot.GetComponent<NavMeshSurface>();
+            if (surface == null)
+            {
+                surface = Undo.AddComponent<NavMeshSurface>(envRoot);
+            }
+
+            surface.RemoveData();
+            surface.agentTypeID = 0; // Built-in Humanoid (height 2.0u, radius 0.5u)
+            surface.collectObjects = CollectObjects.Children;
+            surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+            surface.layerMask = ~0;
+            surface.defaultArea = 0;
+            surface.ignoreNavMeshAgent = true;
+            surface.ignoreNavMeshObstacle = true;
+
+            SerializedObject preBakeSo = new SerializedObject(surface);
+            SerializedProperty generateLinksProp = preBakeSo.FindProperty("m_GenerateLinks");
+            if (generateLinksProp != null)
+            {
+                generateLinksProp.boolValue = false;
+            }
+            preBakeSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // Sync newly created/moved collider transforms before baking with PhysicsColliders.
+            Physics.SyncTransforms();
+
+            string navMeshAssetPath = GetNavMeshAssetPath(activeScene);
+            EnsureAssetFolder(ScenesFolderPath);
+
+            if (AssetDatabase.LoadAssetAtPath<NavMeshData>(navMeshAssetPath) != null)
+            {
+                AssetDatabase.DeleteAsset(navMeshAssetPath);
+            }
+
+            surface.BuildNavMesh();
+
+            NavMeshData builtData = surface.navMeshData;
+            if (builtData == null)
+            {
+                Debug.LogError("NavMeshSurface.BuildNavMesh() failed to produce NavMeshData.", surface);
+                return;
+            }
+
+            builtData.name = Path.GetFileNameWithoutExtension(navMeshAssetPath);
+            surface.RemoveData();
+
+            AssetDatabase.CreateAsset(builtData, navMeshAssetPath);
+            AssetDatabase.SaveAssets();
+
+            NavMeshData persistedData = AssetDatabase.LoadAssetAtPath<NavMeshData>(navMeshAssetPath);
+            surface.navMeshData = persistedData;
+
+            SerializedObject postBakeSo = new SerializedObject(surface);
+            postBakeSo.FindProperty("m_NavMeshData").objectReferenceValue = persistedData;
+            postBakeSo.ApplyModifiedPropertiesWithoutUndo();
+
+            surface.AddData();
+            EditorUtility.SetDirty(surface);
+        }
+
+        private static Transform[] BuildPatrolWaypoints()
+        {
+            GameObject patrolRoot = new GameObject(PatrolRootName);
+            Transform[] waypoints = new Transform[PatrolWaypointPositions.Length];
+
+            for (int i = 0; i < PatrolWaypointPositions.Length; i++)
+            {
+                GameObject wp = new GameObject($"Patrol_Point_{i + 1:00}");
+                wp.transform.SetParent(patrolRoot.transform, false);
+                wp.transform.position = PatrolWaypointPositions[i];
+                wp.transform.rotation = Quaternion.identity;
+                waypoints[i] = wp.transform;
+            }
+
+            Undo.RegisterCreatedObjectUndo(patrolRoot, "Create AI Patrol Points");
+            return waypoints;
+        }
+
+        private static ShadowEntityAI BuildShadowEntity(
+            EntityAIConfig entityConfig,
+            Transform playerTransform,
+            DollMotor playerMotor,
+            ChildSleepSystem sleepSystem,
+            Transform[] patrolPoints)
+        {
+            Material patrolMat = GetOrCreateUrpMaterial("Mat_Greybox_Entity_Patrol", new Color(0.12f, 0.13f, 0.19f));
+            Material investigateMat = GetOrCreateUrpMaterial("Mat_Greybox_Entity_Investigate", new Color(0.64f, 0.44f, 0.10f));
+            Material chaseMat = GetOrCreateUrpMaterial("Mat_Greybox_Entity_Chase", new Color(0.78f, 0.12f, 0.14f));
+            Material recoilMat = GetOrCreateUrpMaterial("Mat_Greybox_Entity_LightRecoil", new Color(0.55f, 0.86f, 0.96f));
+            Material caughtMat = GetOrCreateUrpMaterial("Mat_Greybox_Entity_Caught", new Color(0.96f, 0.16f, 0.16f));
+            Material eyesMat = GetOrCreateUrpUnlitMaterial("Mat_Greybox_Entity_Eyes", new Color(1.0f, 0.92f, 0.65f));
+
+            Vector3 spawnPos = PatrolWaypointPositions[0];
+            Vector3 initialFacing = (PatrolWaypointPositions[1] - PatrolWaypointPositions[0]);
+            initialFacing.y = 0f;
+            Quaternion spawnRot = initialFacing.sqrMagnitude > 0.001f
+                ? Quaternion.LookRotation(initialFacing.normalized, Vector3.up)
+                : Quaternion.identity;
+
+            GameObject entityRoot = new GameObject(EntityRootName);
+            entityRoot.transform.position = spawnPos;
+            entityRoot.transform.rotation = spawnRot;
+
+            NavMeshAgent agent = entityRoot.AddComponent<NavMeshAgent>();
+            agent.agentTypeID = 0; // Built-in Humanoid
+            agent.baseOffset = 0f;
+            agent.height = entityConfig.AgentHeight;
+            agent.radius = entityConfig.AgentRadius;
+            agent.speed = entityConfig.PatrolSpeed;
+            agent.angularSpeed = entityConfig.AngularSpeed;
+            agent.acceleration = entityConfig.Acceleration;
+            agent.stoppingDistance = entityConfig.StoppingDistance;
+            agent.autoBraking = entityConfig.PatrolWaitTime > 0.01f;
+            agent.autoRepath = true;
+
+            // Looming ~2.8u tall placeholder silhouette (colliders stripped from visual primitives)
+            GameObject visualRoot = new GameObject("Visual");
+            visualRoot.transform.SetParent(entityRoot.transform, false);
+
+            GameObject bodyCapsule = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            bodyCapsule.name = "BodySilhouette";
+            Object.DestroyImmediate(bodyCapsule.GetComponent<Collider>());
+            bodyCapsule.transform.SetParent(visualRoot.transform, false);
+            bodyCapsule.transform.localPosition = new Vector3(0f, 1.35f, 0f);
+            bodyCapsule.transform.localScale = new Vector3(0.84f, 1.35f, 0.84f);
+            ApplyMaterial(bodyCapsule, patrolMat);
+
+            GameObject shoulders = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            shoulders.name = "Shoulders";
+            Object.DestroyImmediate(shoulders.GetComponent<Collider>());
+            shoulders.transform.SetParent(visualRoot.transform, false);
+            shoulders.transform.localPosition = new Vector3(0f, 2.06f, 0f);
+            shoulders.transform.localScale = new Vector3(1.04f, 0.34f, 0.48f);
+            ApplyMaterial(shoulders, patrolMat);
+
+            GameObject headPrism = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            headPrism.name = "HeadPrism";
+            Object.DestroyImmediate(headPrism.GetComponent<Collider>());
+            headPrism.transform.SetParent(visualRoot.transform, false);
+            headPrism.transform.localPosition = new Vector3(0f, 2.52f, 0.04f);
+            headPrism.transform.localScale = new Vector3(0.42f, 0.56f, 0.42f);
+            ApplyMaterial(headPrism, patrolMat);
+
+            GameObject eyesStrip = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            eyesStrip.name = "FacingEyes";
+            Object.DestroyImmediate(eyesStrip.GetComponent<Collider>());
+            eyesStrip.transform.SetParent(visualRoot.transform, false);
+            eyesStrip.transform.localPosition = new Vector3(0f, 2.55f, 0.24f);
+            eyesStrip.transform.localScale = new Vector3(0.32f, 0.09f, 0.08f);
+            ApplyMaterial(eyesStrip, eyesMat);
+
+            ShadowEntityAI entityAI = entityRoot.AddComponent<ShadowEntityAI>();
+            SerializedObject entitySo = new SerializedObject(entityAI);
+            entitySo.FindProperty("config").objectReferenceValue = entityConfig;
+            entitySo.FindProperty("playerTransform").objectReferenceValue = playerTransform;
+            entitySo.FindProperty("playerMotor").objectReferenceValue = playerMotor;
+            entitySo.FindProperty("sleepSystem").objectReferenceValue = sleepSystem;
+
+            SerializedProperty patrolProp = entitySo.FindProperty("patrolPoints");
+            patrolProp.arraySize = patrolPoints.Length;
+            for (int i = 0; i < patrolPoints.Length; i++)
+            {
+                patrolProp.GetArrayElementAtIndex(i).objectReferenceValue = patrolPoints[i];
+            }
+
+            Renderer[] tintRenderers =
+            {
+                bodyCapsule.GetComponent<Renderer>(),
+                shoulders.GetComponent<Renderer>(),
+                headPrism.GetComponent<Renderer>()
+            };
+            SerializedProperty tintProp = entitySo.FindProperty("stateTintRenderers");
+            tintProp.arraySize = tintRenderers.Length;
+            for (int i = 0; i < tintRenderers.Length; i++)
+            {
+                tintProp.GetArrayElementAtIndex(i).objectReferenceValue = tintRenderers[i];
+            }
+
+            entitySo.FindProperty("patrolMaterial").objectReferenceValue = patrolMat;
+            entitySo.FindProperty("investigateMaterial").objectReferenceValue = investigateMat;
+            entitySo.FindProperty("chaseMaterial").objectReferenceValue = chaseMat;
+            entitySo.FindProperty("lightRecoilMaterial").objectReferenceValue = recoilMat;
+            entitySo.FindProperty("caughtMaterial").objectReferenceValue = caughtMat;
+            entitySo.ApplyModifiedPropertiesWithoutUndo();
+
+            EditorUtility.SetDirty(entityAI);
+            Undo.RegisterCreatedObjectUndo(entityRoot, "Create Shadow Entity Test");
+            return entityAI;
+        }
+
+        private static string GetNavMeshAssetPath(Scene scene)
+        {
+            string sceneName = string.IsNullOrEmpty(scene.name) ? ExpectedSceneName : scene.name;
+            return $"{ScenesFolderPath}/{sceneName}_NavMesh.asset";
         }
 
         private static CinemachineInputAxisController BuildCinemachineRig(
@@ -607,6 +1022,22 @@ namespace BedroomDoll.Editor
             return created;
         }
 
+        private static EntityAIConfig GetOrCreateEntityAIConfig()
+        {
+            EntityAIConfig existing = AssetDatabase.LoadAssetAtPath<EntityAIConfig>(EntityConfigAssetPath);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            EnsureAssetFolder(ConfigFolderPath);
+
+            EntityAIConfig created = ScriptableObject.CreateInstance<EntityAIConfig>();
+            AssetDatabase.CreateAsset(created, EntityConfigAssetPath);
+            AssetDatabase.SaveAssets();
+            return created;
+        }
+
         private static Material GetOrCreateUrpMaterial(string assetName, Color baseColor)
         {
             string matPath = $"{MaterialsFolderPath}/{assetName}.mat";
@@ -770,7 +1201,8 @@ namespace BedroomDoll.Editor
             Vector3 localPosition,
             Material baseMaterial,
             Material bulbLitMaterial,
-            Material bulbUnlitMaterial)
+            Material bulbUnlitMaterial,
+            bool startLit = true)
         {
             GameObject lampRoot = new GameObject(name);
             lampRoot.transform.SetParent(parent, false);
@@ -794,6 +1226,7 @@ namespace BedroomDoll.Editor
             litBulb.transform.localPosition = new Vector3(0f, 1.55f, 0f);
             litBulb.transform.localScale = Vector3.one * 0.44f;
             ApplyMaterial(litBulb, bulbLitMaterial);
+            litBulb.SetActive(startLit);
 
             GameObject unlitBulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             unlitBulb.name = "Lamp_Bulb_Unlit";
@@ -802,7 +1235,7 @@ namespace BedroomDoll.Editor
             unlitBulb.transform.localPosition = new Vector3(0f, 1.55f, 0f);
             unlitBulb.transform.localScale = Vector3.one * 0.42f;
             ApplyMaterial(unlitBulb, bulbUnlitMaterial);
-            unlitBulb.SetActive(false);
+            unlitBulb.SetActive(!startLit);
 
             GameObject lightGo = new GameObject("Lamp_PointLight");
             lightGo.transform.SetParent(lampRoot.transform, false);
@@ -814,12 +1247,12 @@ namespace BedroomDoll.Editor
             pointLight.intensity = 30f;
             pointLight.range = 8f;
             pointLight.shadows = LightShadows.Soft;
-            pointLight.enabled = true;
+            pointLight.enabled = startLit;
 
             LampSwitchInteractable lampSwitch = lampRoot.AddComponent<LampSwitchInteractable>();
             SerializedObject lampSo = new SerializedObject(lampSwitch);
             lampSo.FindProperty("targetLight").objectReferenceValue = pointLight;
-            lampSo.FindProperty("startLit").boolValue = true;
+            lampSo.FindProperty("startLit").boolValue = startLit;
             lampSo.FindProperty("lightZoneOrigin").objectReferenceValue = lightGo.transform;
             lampSo.FindProperty("litVisual").objectReferenceValue = litBulb;
             lampSo.FindProperty("unlitVisual").objectReferenceValue = unlitBulb;
@@ -850,6 +1283,10 @@ namespace BedroomDoll.Editor
             rb.linearDamping = 0.2f;
             rb.angularDamping = 0.4f;
             rb.collisionDetectionMode = collisionDetectionMode;
+
+            NavMeshModifier navModifier = propGo.AddComponent<NavMeshModifier>();
+            navModifier.ignoreFromBuild = true;
+            navModifier.applyToChildren = true;
 
             return propGo.AddComponent<NoisyProp>();
         }
