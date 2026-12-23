@@ -1,0 +1,11 @@
+# Project Rules — Bedroom Doll Game (Unity 6 URP, PC)
+- World scale: 10x real-world scale. Player cloth doll height is ~1.2–1.5 Unity units.
+- Project layout: Custom assets live under `Assets/_Project/`.
+  - Script folders: `Core/`, `Player/`, `AI/`, `Interactions/`, `Systems/`, `Editor/`.
+- Allowed edit zones: Create or edit files inside `Assets/_Project/Scripts/` (including `Editor/`).
+- Restricted zones: Do not manually edit `.meta`, `.unity`, `.prefab`, `Library/`, `Logs/`, `Temp/`, `Builds/`, or `Packages/manifest.json` unless explicitly approved.
+- Context hygiene: Exclude `Library/`, `Temp/`, `Logs/`, `Builds/`, and binary art files from broad context scans.
+- Installed packages baseline: URP `17.0.4`, Shader Graph `17.0.4`, Input System `1.20.0`, AI Navigation `2.0.14`, Cinemachine (verify exact installed version/API before writing camera scripts).
+- Architecture: Keep scripts modular and single-responsibility using interfaces (`IInteractable`, `ILightZone`), centralized events (`NoiseSystem`), and ScriptableObjects for data/config.
+- API safety: Target Unity 6 URP and verify installed package namespaces before generating code.
+- Workflow: Present a brief plan before multi-file changes. Fix compile errors surgically without rewriting unrelated working scripts.
