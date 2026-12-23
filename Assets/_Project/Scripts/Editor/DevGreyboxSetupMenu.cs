@@ -1,3 +1,4 @@
+using BedroomDoll.Interactions;
 using BedroomDoll.Player;
 using Unity.Cinemachine;
 using Unity.Cinemachine.TargetTracking;
@@ -5,6 +6,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace BedroomDoll.Editor
@@ -24,6 +26,7 @@ namespace BedroomDoll.Editor
         private const string InputActionsPath = "Assets/InputSystem_Actions.inputactions";
         private const string ConfigFolderPath = "Assets/_Project/ScriptableObjects";
         private const string ConfigAssetPath = ConfigFolderPath + "/DefaultDollMovementConfig.asset";
+        private const string SwingConfigAssetPath = ConfigFolderPath + "/DefaultDollSwingConfig.asset";
         private const string MaterialsFolderPath = "Assets/_Project/Art/Materials";
 
         [MenuItem("Tools/Bedroom Doll/Setup Dev Greybox Prototype")]
@@ -65,12 +68,17 @@ namespace BedroomDoll.Editor
             }
 
             DollMovementConfig config = GetOrCreateMovementConfig();
+            DollSwingConfig swingConfig = GetOrCreateSwingConfig();
 
             Material floorMat = GetOrCreateUrpMaterial("Mat_Greybox_Floor", new Color(0.24f, 0.25f, 0.28f));
             Material blockMat = GetOrCreateUrpMaterial("Mat_Greybox_Block", new Color(0.55f, 0.50f, 0.44f));
             Material overhangMat = GetOrCreateUrpMaterial("Mat_Greybox_Overhang", new Color(0.42f, 0.49f, 0.56f));
+            Material shelfMat = GetOrCreateUrpMaterial("Mat_Greybox_Shelf", new Color(0.58f, 0.39f, 0.28f));
             Material dollMat = GetOrCreateUrpMaterial("Mat_Greybox_Doll", new Color(0.86f, 0.78f, 0.68f));
             Material visorMat = GetOrCreateUrpMaterial("Mat_Greybox_Visor", new Color(0.18f, 0.22f, 0.28f));
+            Material anchorIdleMat = GetOrCreateUrpMaterial("Mat_Greybox_AnchorIdle", new Color(0.76f, 0.58f, 0.28f));
+            Material anchorTargetedMat = GetOrCreateUrpUnlitMaterial("Mat_Greybox_AnchorTargeted", new Color(0.20f, 0.95f, 0.92f));
+            Material threadMat = GetOrCreateUrpUnlitMaterial("Mat_Greybox_Thread", new Color(0.95f, 0.92f, 0.84f));
 
             Undo.IncrementCurrentGroup();
             Undo.SetCurrentGroupName("Setup Dev Greybox Prototype");
@@ -81,13 +89,15 @@ namespace BedroomDoll.Editor
             DestroyExistingRootsByName(activeScene, CameraRigName);
 
             Camera mainCamera = EnsureMainCameraWithBrain();
-            BuildGreyboxEnvironment(floorMat, blockMat, overhangMat);
+            BuildGreyboxEnvironment(floorMat, blockMat, overhangMat, shelfMat, anchorIdleMat, anchorTargetedMat);
 
             GameObject playerRoot = BuildPlayerDoll(
                 config,
+                swingConfig,
                 inputActions,
                 dollMat,
                 visorMat,
+                threadMat,
                 mainCamera.transform,
                 out Transform cameraTarget,
                 out DollInputReader inputReader);
@@ -101,7 +111,8 @@ namespace BedroomDoll.Editor
 
             Debug.Log(
                 "Dev Greybox Prototype setup complete. Press Play, click Game View to lock cursor, " +
-                "and test WASD / Shift (Sprint) / C (Toggle Crouch) / Space (Jump) / Esc (Unlock Cursor).",
+                "and test WASD / Shift (Sprint) / C (Toggle Crouch) / Space (Jump & Mid-Swing Vault) / " +
+                "Hold Right Mouse (Thread Swing) / Esc (Unlock Cursor).",
                 playerRoot);
         }
 
@@ -142,7 +153,13 @@ namespace BedroomDoll.Editor
             return mainCam;
         }
 
-        private static GameObject BuildGreyboxEnvironment(Material floorMat, Material blockMat, Material overhangMat)
+        private static GameObject BuildGreyboxEnvironment(
+            Material floorMat,
+            Material blockMat,
+            Material overhangMat,
+            Material shelfMat,
+            Material anchorIdleMat,
+            Material anchorTargetedMat)
         {
             GameObject envRoot = new GameObject(EnvironmentRootName);
 
@@ -171,15 +188,60 @@ namespace BedroomDoll.Editor
             // Back wall to verify CinemachineDeoccluder obstacle avoidance
             CreateBox("Deoccluder_TestWall", envRoot.transform, new Vector3(0f, 2.5f, -6f), new Vector3(8f, 5f, 0.6f), overhangMat);
 
+            // Thread-swinging playground along the open left corridor (X = -13)
+            GameObject swingCourse = new GameObject("Swing_Course");
+            swingCourse.transform.SetParent(envRoot.transform, false);
+
+            CreateBox(
+                "Swing_Start_Platform",
+                swingCourse.transform,
+                new Vector3(-13.0f, 0.75f, -15.5f),
+                new Vector3(4.0f, 1.5f, 4.0f),
+                blockMat);
+
+            // High shelf (top Y = 4.2u): unreachable by normal 2.3u jump, reachable via swing-release Space vault
+            CreateBox(
+                "High_Shelf_Platform",
+                swingCourse.transform,
+                new Vector3(-13.0f, 4.0f, 17.8f),
+                new Vector3(5.0f, 0.4f, 3.6f),
+                shelfMat);
+            CreateBox(
+                "High_Shelf_BackWall",
+                swingCourse.transform,
+                new Vector3(-13.0f, 4.0f, 19.8f),
+                new Vector3(6.0f, 8.0f, 0.4f),
+                overhangMat);
+            CreateBox(
+                "Shelf_Bracket_L",
+                swingCourse.transform,
+                new Vector3(-15.0f, 3.4f, 19.0f),
+                new Vector3(0.3f, 0.8f, 1.4f),
+                overhangMat);
+            CreateBox(
+                "Shelf_Bracket_R",
+                swingCourse.transform,
+                new Vector3(-11.0f, 3.4f, 19.0f),
+                new Vector3(0.3f, 0.8f, 1.4f),
+                overhangMat);
+
+            // 4 elevated anchors spaced for continuous back-to-back swinging across the room
+            CreateGrappleAnchor("ANCHOR_Grapple_01", swingCourse.transform, new Vector3(-13.0f, 9.0f, -10.0f), anchorIdleMat, anchorTargetedMat);
+            CreateGrappleAnchor("ANCHOR_Grapple_02", swingCourse.transform, new Vector3(-13.0f, 9.0f, -2.0f), anchorIdleMat, anchorTargetedMat);
+            CreateGrappleAnchor("ANCHOR_Grapple_03", swingCourse.transform, new Vector3(-13.0f, 9.0f, 6.0f), anchorIdleMat, anchorTargetedMat);
+            CreateGrappleAnchor("ANCHOR_Grapple_04", swingCourse.transform, new Vector3(-13.0f, 10.2f, 12.0f), anchorIdleMat, anchorTargetedMat);
+
             Undo.RegisterCreatedObjectUndo(envRoot, "Create Greybox Environment");
             return envRoot;
         }
 
         private static GameObject BuildPlayerDoll(
             DollMovementConfig config,
+            DollSwingConfig swingConfig,
             InputActionAsset inputActions,
             Material dollMat,
             Material visorMat,
+            Material threadMat,
             Transform mainCameraTransform,
             out Transform cameraTarget,
             out DollInputReader inputReader)
@@ -226,6 +288,26 @@ namespace BedroomDoll.Editor
             camTargetGo.transform.localScale = Vector3.one;
             cameraTarget = camTargetGo.transform;
 
+            GameObject threadOriginGo = new GameObject("ThreadOrigin");
+            threadOriginGo.transform.SetParent(playerRoot.transform, false);
+            threadOriginGo.transform.localPosition = new Vector3(0.18f, 0.95f, 0.24f);
+            threadOriginGo.transform.localScale = Vector3.one;
+
+            LineRenderer threadLine = threadOriginGo.AddComponent<LineRenderer>();
+            threadLine.useWorldSpace = true;
+            threadLine.positionCount = 12;
+            threadLine.startWidth = 0.045f;
+            threadLine.endWidth = 0.03f;
+            threadLine.numCapVertices = 4;
+            threadLine.numCornerVertices = 4;
+            threadLine.shadowCastingMode = ShadowCastingMode.Off;
+            threadLine.receiveShadows = false;
+            if (threadMat != null)
+            {
+                threadLine.sharedMaterial = threadMat;
+            }
+            threadLine.enabled = false;
+
             inputReader = playerRoot.AddComponent<DollInputReader>();
             SerializedObject inputSo = new SerializedObject(inputReader);
             inputSo.FindProperty("inputActions").objectReferenceValue = inputActions;
@@ -234,13 +316,30 @@ namespace BedroomDoll.Editor
             inputSo.ApplyModifiedPropertiesWithoutUndo();
 
             DollMotor motor = playerRoot.AddComponent<DollMotor>();
+            DollSwingController swingController = playerRoot.AddComponent<DollSwingController>();
+            DollThreadVisual threadVisual = playerRoot.AddComponent<DollThreadVisual>();
+
+            SerializedObject swingSo = new SerializedObject(swingController);
+            swingSo.FindProperty("config").objectReferenceValue = swingConfig;
+            swingSo.FindProperty("inputReader").objectReferenceValue = inputReader;
+            swingSo.FindProperty("motor").objectReferenceValue = motor;
+            swingSo.FindProperty("cameraTransform").objectReferenceValue = mainCameraTransform;
+            swingSo.ApplyModifiedPropertiesWithoutUndo();
+
             SerializedObject motorSo = new SerializedObject(motor);
             motorSo.FindProperty("config").objectReferenceValue = config;
             motorSo.FindProperty("inputReader").objectReferenceValue = inputReader;
+            motorSo.FindProperty("swingController").objectReferenceValue = swingController;
             motorSo.FindProperty("visualRoot").objectReferenceValue = visualPivot.transform;
             motorSo.FindProperty("cameraTarget").objectReferenceValue = cameraTarget;
             motorSo.FindProperty("cameraTransform").objectReferenceValue = mainCameraTransform;
             motorSo.ApplyModifiedPropertiesWithoutUndo();
+
+            SerializedObject threadVisualSo = new SerializedObject(threadVisual);
+            threadVisualSo.FindProperty("swingController").objectReferenceValue = swingController;
+            threadVisualSo.FindProperty("threadOrigin").objectReferenceValue = threadOriginGo.transform;
+            threadVisualSo.FindProperty("lineRenderer").objectReferenceValue = threadLine;
+            threadVisualSo.ApplyModifiedPropertiesWithoutUndo();
 
             Undo.RegisterCreatedObjectUndo(playerRoot, "Create Player Doll");
             return playerRoot;
@@ -396,6 +495,22 @@ namespace BedroomDoll.Editor
             return created;
         }
 
+        private static DollSwingConfig GetOrCreateSwingConfig()
+        {
+            DollSwingConfig existing = AssetDatabase.LoadAssetAtPath<DollSwingConfig>(SwingConfigAssetPath);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            EnsureAssetFolder(ConfigFolderPath);
+
+            DollSwingConfig created = ScriptableObject.CreateInstance<DollSwingConfig>();
+            AssetDatabase.CreateAsset(created, SwingConfigAssetPath);
+            AssetDatabase.SaveAssets();
+            return created;
+        }
+
         private static Material GetOrCreateUrpMaterial(string assetName, Color baseColor)
         {
             string matPath = $"{MaterialsFolderPath}/{assetName}.mat";
@@ -415,6 +530,43 @@ namespace BedroomDoll.Editor
 
             Material mat = new Material(urpLit);
             mat.SetColor("_BaseColor", baseColor);
+            AssetDatabase.CreateAsset(mat, matPath);
+            AssetDatabase.SaveAssets();
+            return mat;
+        }
+
+        private static Material GetOrCreateUrpUnlitMaterial(string assetName, Color baseColor)
+        {
+            string matPath = $"{MaterialsFolderPath}/{assetName}.mat";
+            Material existing = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            Shader urpUnlit = Shader.Find("Universal Render Pipeline/Unlit");
+            if (urpUnlit == null)
+            {
+                urpUnlit = Shader.Find("Sprites/Default");
+            }
+
+            if (urpUnlit == null)
+            {
+                return null;
+            }
+
+            EnsureAssetFolder(MaterialsFolderPath);
+
+            Material mat = new Material(urpUnlit);
+            if (mat.HasProperty("_BaseColor"))
+            {
+                mat.SetColor("_BaseColor", baseColor);
+            }
+            else if (mat.HasProperty("_Color"))
+            {
+                mat.SetColor("_Color", baseColor);
+            }
+
             AssetDatabase.CreateAsset(mat, matPath);
             AssetDatabase.SaveAssets();
             return mat;
@@ -476,6 +628,44 @@ namespace BedroomDoll.Editor
             box.transform.localScale = localScale;
             ApplyMaterial(box, material);
             return box;
+        }
+
+        private static GrappleAnchor CreateGrappleAnchor(
+            string name,
+            Transform parent,
+            Vector3 localPosition,
+            Material idleMaterial,
+            Material targetedMaterial)
+        {
+            GameObject anchorGo = new GameObject(name);
+            anchorGo.transform.SetParent(parent, false);
+            anchorGo.transform.localPosition = localPosition;
+            anchorGo.transform.localScale = Vector3.one;
+
+            GameObject idleMarker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            idleMarker.name = "Marker_Idle";
+            Object.DestroyImmediate(idleMarker.GetComponent<Collider>());
+            idleMarker.transform.SetParent(anchorGo.transform, false);
+            idleMarker.transform.localPosition = Vector3.zero;
+            idleMarker.transform.localScale = Vector3.one * 0.38f;
+            ApplyMaterial(idleMarker, idleMaterial);
+
+            GameObject targetedMarker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            targetedMarker.name = "Marker_Targeted";
+            Object.DestroyImmediate(targetedMarker.GetComponent<Collider>());
+            targetedMarker.transform.SetParent(anchorGo.transform, false);
+            targetedMarker.transform.localPosition = Vector3.zero;
+            targetedMarker.transform.localScale = Vector3.one * 0.62f;
+            ApplyMaterial(targetedMarker, targetedMaterial);
+            targetedMarker.SetActive(false);
+
+            GrappleAnchor anchor = anchorGo.AddComponent<GrappleAnchor>();
+            SerializedObject anchorSo = new SerializedObject(anchor);
+            anchorSo.FindProperty("idleVisual").objectReferenceValue = idleMarker;
+            anchorSo.FindProperty("targetedVisual").objectReferenceValue = targetedMarker;
+            anchorSo.ApplyModifiedPropertiesWithoutUndo();
+
+            return anchor;
         }
 
         private static void ApplyMaterial(GameObject target, Material material)

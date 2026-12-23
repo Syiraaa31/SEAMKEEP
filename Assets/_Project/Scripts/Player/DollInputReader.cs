@@ -37,10 +37,12 @@ namespace BedroomDoll.Player
         private InputAction m_JumpAction;
         private InputAction m_SprintAction;
         private InputAction m_CrouchAction;
+        private InputAction m_SwingAction;
 
         public Vector2 MoveInput => m_MoveAction != null ? m_MoveAction.ReadValue<Vector2>() : Vector2.zero;
         public bool IsSprintHeld { get; private set; }
         public bool IsCrouchHeld { get; private set; }
+        public bool IsSwingHeld { get; private set; }
         public bool CrouchToggle => crouchToggle;
         public bool IsCursorLocked => Cursor.lockState == CursorLockMode.Locked;
 
@@ -48,10 +50,13 @@ namespace BedroomDoll.Player
         public event Action JumpReleased;
         public event Action CrouchToggled;
         public event Action SprintPressed;
+        public event Action SwingPressed;
+        public event Action SwingReleased;
 
         private void OnEnable()
         {
             BindPlayerActions();
+            BindSwingAction();
             BindCameraLookGate();
         }
 
@@ -66,9 +71,18 @@ namespace BedroomDoll.Player
         private void Update()
         {
             // Keep cursor visibility synced if the Editor's own Esc shortcut unlocked the cursor.
-            if (!IsCursorLocked && !Cursor.visible)
+            if (!IsCursorLocked)
             {
-                Cursor.visible = true;
+                if (!Cursor.visible)
+                {
+                    Cursor.visible = true;
+                }
+
+                if (IsSwingHeld)
+                {
+                    IsSwingHeld = false;
+                    SwingReleased?.Invoke();
+                }
             }
 
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
@@ -98,17 +112,34 @@ namespace BedroomDoll.Player
         private void OnDisable()
         {
             UnbindPlayerActions();
+            UnbindSwingAction();
             UnbindCameraLookGate();
 
             IsSprintHeld = false;
             IsCrouchHeld = false;
+            IsSwingHeld = false;
             SetCursorLocked(false);
+        }
+
+        private void OnDestroy()
+        {
+            if (m_SwingAction != null)
+            {
+                m_SwingAction.Dispose();
+                m_SwingAction = null;
+            }
         }
 
         public void SetCursorLocked(bool locked)
         {
             Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !locked;
+
+            if (!locked && IsSwingHeld)
+            {
+                IsSwingHeld = false;
+                SwingReleased?.Invoke();
+            }
         }
 
         private void BindPlayerActions()
@@ -185,6 +216,30 @@ namespace BedroomDoll.Player
             m_JumpAction = null;
             m_SprintAction = null;
             m_CrouchAction = null;
+        }
+
+        private void BindSwingAction()
+        {
+            if (m_SwingAction == null)
+            {
+                m_SwingAction = new InputAction("Swing", InputActionType.Button);
+                m_SwingAction.AddBinding("<Mouse>/rightButton");
+                m_SwingAction.AddBinding("<Gamepad>/rightTrigger");
+            }
+
+            m_SwingAction.performed += HandleSwingPerformed;
+            m_SwingAction.canceled += HandleSwingCanceled;
+            m_SwingAction.Enable();
+        }
+
+        private void UnbindSwingAction()
+        {
+            if (m_SwingAction != null)
+            {
+                m_SwingAction.performed -= HandleSwingPerformed;
+                m_SwingAction.canceled -= HandleSwingCanceled;
+                m_SwingAction.Disable();
+            }
         }
 
         private void BindCameraLookGate()
@@ -273,6 +328,28 @@ namespace BedroomDoll.Player
         private void HandleCrouchCanceled(InputAction.CallbackContext _)
         {
             IsCrouchHeld = false;
+        }
+
+        private void HandleSwingPerformed(InputAction.CallbackContext _)
+        {
+            if (!IsCursorLocked)
+            {
+                return;
+            }
+
+            IsSwingHeld = true;
+            SwingPressed?.Invoke();
+        }
+
+        private void HandleSwingCanceled(InputAction.CallbackContext _)
+        {
+            if (!IsSwingHeld)
+            {
+                return;
+            }
+
+            IsSwingHeld = false;
+            SwingReleased?.Invoke();
         }
 
         private static bool IsPointerInsideGameView()

@@ -17,6 +17,8 @@ namespace BedroomDoll.Player
         [Header("References")]
         [SerializeField] private DollMovementConfig config;
         [SerializeField] private DollInputReader inputReader;
+        [Tooltip("Optional sibling swing controller for kinematic pendulum thread swinging.")]
+        [SerializeField] private DollSwingController swingController;
         [Tooltip("Placeholder visual child scaled on crouch while keeping its bottom planted at local Y = 0.")]
         [SerializeField] private Transform visualRoot;
         [Tooltip("Camera follow/look target whose local Y shifts smoothly on crouch without being scaled.")]
@@ -43,7 +45,13 @@ namespace BedroomDoll.Player
 
         public bool IsGrounded => m_IsGrounded;
         public bool IsCrouching => m_IsCrouching;
-        public float PlanarSpeed => m_PlanarVelocity.magnitude;
+        public bool IsSwinging => swingController != null && swingController.IsSwinging;
+        public float PlanarSpeed => IsSwinging
+            ? new Vector2(swingController.SwingVelocity.x, swingController.SwingVelocity.z).magnitude
+            : m_PlanarVelocity.magnitude;
+        public Vector3 Velocity => IsSwinging
+            ? swingController.SwingVelocity
+            : (m_PlanarVelocity + Vector3.up * m_VerticalVelocity);
 
         private void Awake()
         {
@@ -52,6 +60,11 @@ namespace BedroomDoll.Player
             if (inputReader == null)
             {
                 inputReader = GetComponent<DollInputReader>();
+            }
+
+            if (swingController == null)
+            {
+                swingController = GetComponent<DollSwingController>();
             }
 
             if (visualRoot != null)
@@ -112,12 +125,72 @@ namespace BedroomDoll.Player
             }
 
             UpdateTimers(dt);
+
+            if (swingController != null)
+            {
+                swingController.TickPreMove(dt);
+            }
+
+            if (IsSwinging)
+            {
+                UpdatePosture(dt);
+                swingController.StepSwing(dt);
+                return;
+            }
+
             UpdateGrounding(dt);
             UpdateCrouchState();
             UpdatePosture(dt);
             UpdatePlanarMovementAndRotation(dt);
             UpdateJumpAndGravity(dt);
             MoveController(dt);
+        }
+
+        public void NotifySwingEntered()
+        {
+            m_IsGrounded = false;
+            m_CoyoteTimer = 0f;
+            m_JumpBufferTimer = 0f;
+            if (m_Controller != null)
+            {
+                m_Controller.stepOffset = 0f;
+            }
+        }
+
+        public bool TryExitCrouchForSwing()
+        {
+            if (!m_IsCrouching && !m_WantsCrouch)
+            {
+                return true;
+            }
+
+            if (CanStandUp())
+            {
+                m_WantsCrouch = false;
+                m_IsCrouching = false;
+                return true;
+            }
+
+            return false;
+        }
+
+        public void ApplyExternalLaunch(Vector3 launchVelocity, bool triggerGroundLockout)
+        {
+            m_PlanarVelocity = new Vector3(launchVelocity.x, 0f, launchVelocity.z);
+            m_VerticalVelocity = launchVelocity.y;
+            m_IsGrounded = false;
+            m_CoyoteTimer = 0f;
+            m_JumpBufferTimer = 0f;
+
+            if (m_Controller != null)
+            {
+                m_Controller.stepOffset = 0f;
+            }
+
+            if (triggerGroundLockout && config != null)
+            {
+                m_GroundCheckLockoutTimer = config.JumpGroundLockout;
+            }
         }
 
         private void ApplyControllerConfig()
@@ -274,12 +347,16 @@ namespace BedroomDoll.Player
                 ? config.CrouchSpeed
                 : (inputReader.IsSprintHeld ? config.SprintSpeed : config.WalkSpeed);
 
-            Vector3 targetVelocity = desiredDirection * targetSpeed;
-            float rate = hasMoveInput
-                ? (m_IsGrounded ? config.GroundAcceleration : config.AirAcceleration)
-                : (m_IsGrounded ? config.GroundDeceleration : config.AirDeceleration);
-
-            m_PlanarVelocity = Vector3.MoveTowards(m_PlanarVelocity, targetVelocity, rate * dt);
+            if (m_IsGrounded)
+            {
+                Vector3 targetVelocity = desiredDirection * targetSpeed;
+                float rate = hasMoveInput ? config.GroundAcceleration : config.GroundDeceleration;
+                m_PlanarVelocity = Vector3.MoveTowards(m_PlanarVelocity, targetVelocity, rate * dt);
+            }
+            else
+            {
+                UpdateAirPlanarVelocity(desiredDirection, hasMoveInput, targetSpeed, dt);
+            }
 
             if (hasMoveInput && desiredDirection.sqrMagnitude > 0.0001f)
             {
@@ -288,6 +365,50 @@ namespace BedroomDoll.Player
                     transform.rotation,
                     targetRotation,
                     config.RotationSpeedDegrees * dt);
+            }
+        }
+
+        private void UpdateAirPlanarVelocity(Vector3 desiredDirection, bool hasMoveInput, float targetSpeed, float dt)
+        {
+            float currentSpeed = m_PlanarVelocity.magnitude;
+            if (currentSpeed <= targetSpeed + 0.01f)
+            {
+                Vector3 targetVelocity = desiredDirection * targetSpeed;
+                float rate = hasMoveInput ? config.AirAcceleration : config.AirDeceleration;
+                m_PlanarVelocity = Vector3.MoveTowards(m_PlanarVelocity, targetVelocity, rate * dt);
+                return;
+            }
+
+            // Preserve tangential launch momentum with light air drag rather than clamping back to walk/sprint speed.
+            float postDragSpeed = currentSpeed * Mathf.Exp(-config.AirMomentumDrag * dt);
+            Vector3 velDir = m_PlanarVelocity / currentSpeed;
+            m_PlanarVelocity = velDir * postDragSpeed;
+
+            if (!hasMoveInput)
+            {
+                return;
+            }
+
+            float inputAlignment = Vector3.Dot(desiredDirection, velDir);
+            Vector3 lateralInput = desiredDirection - velDir * inputAlignment;
+
+            if (lateralInput.sqrMagnitude > 0.0001f)
+            {
+                m_PlanarVelocity += lateralInput * (config.AirOverspeedSteerAcceleration * dt);
+            }
+
+            if (inputAlignment < -0.1f)
+            {
+                float brakeAmount = (-inputAlignment) * config.AirOverspeedBrakeDeceleration * dt;
+                float nextSpeed = Mathf.Max(targetSpeed, m_PlanarVelocity.magnitude - brakeAmount);
+                if (m_PlanarVelocity.sqrMagnitude > 0.0001f)
+                {
+                    m_PlanarVelocity = m_PlanarVelocity.normalized * nextSpeed;
+                }
+            }
+            else
+            {
+                m_PlanarVelocity = Vector3.ClampMagnitude(m_PlanarVelocity, postDragSpeed);
             }
         }
 
@@ -418,6 +539,11 @@ namespace BedroomDoll.Player
 
         private void HandleJumpPressed()
         {
+            if (swingController != null && swingController.TryConsumeJumpForVault())
+            {
+                return;
+            }
+
             if (config != null)
             {
                 m_JumpBufferTimer = config.JumpBufferTime;
@@ -426,6 +552,11 @@ namespace BedroomDoll.Player
 
         private void HandleJumpReleased()
         {
+            if (IsSwinging)
+            {
+                return;
+            }
+
             if (config != null && m_VerticalVelocity > 0f && config.JumpCutMultiplier < 1f)
             {
                 m_VerticalVelocity *= config.JumpCutMultiplier;
@@ -434,6 +565,11 @@ namespace BedroomDoll.Player
 
         private void HandleCrouchToggled()
         {
+            if (IsSwinging)
+            {
+                return;
+            }
+
             m_WantsCrouch = !m_WantsCrouch;
         }
 

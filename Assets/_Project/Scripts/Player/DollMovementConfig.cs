@@ -18,6 +18,12 @@ namespace BedroomDoll.Player
         [Min(1f)] public float GroundDeceleration = 40f;
         [Min(0f)] public float AirAcceleration = 16f;
         [Min(0f)] public float AirDeceleration = 6f;
+        [Tooltip("Light exponential air drag when airborne planar speed exceeds walk/sprint speed (e.g., post-swing launch).")]
+        [Min(0f)] public float AirMomentumDrag = 0.35f;
+        [Tooltip("Lateral steering acceleration while carrying overspeed airborne momentum.")]
+        [Min(0f)] public float AirOverspeedSteerAcceleration = 12f;
+        [Tooltip("Deliberate braking deceleration when pulling opposite to overspeed airborne momentum.")]
+        [Min(0f)] public float AirOverspeedBrakeDeceleration = 14f;
         [Min(60f)] public float RotationSpeedDegrees = 720f;
 
         [Header("Jump & Gravity")]
