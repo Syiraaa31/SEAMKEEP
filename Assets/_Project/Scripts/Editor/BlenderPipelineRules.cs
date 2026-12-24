@@ -17,7 +17,8 @@ namespace BedroomDoll.Editor
         GrappleAnchor,
         NoisyProp,
         Light,
-        Item
+        Item,
+        Character
     }
 
     /// <summary>
@@ -35,6 +36,7 @@ namespace BedroomDoll.Editor
         public const string NoisyPropPrefix = "PROP_Noisy_";
         public const string LightPrefix = "LIGHT_";
         public const string ItemPrefix = "ITEM_";
+        public const string CharacterPrefix = "CHAR_";
 
         public const string ColliderProxyColPrefix = "COL_";
         public const string ColliderProxyUcxPrefix = "UCX_";
@@ -73,6 +75,7 @@ namespace BedroomDoll.Editor
             public int NoisyPropsConfigured;
             public int LightsConfigured;
             public int ItemsConfigured;
+            public int CharactersConfigured;
             public readonly List<string> Warnings = new List<string>();
             public readonly List<string> Notes = new List<string>();
         }
@@ -128,6 +131,11 @@ namespace BedroomDoll.Editor
                 return BlenderAssetPrefix.Item;
             }
 
+            if (objectName.StartsWith(CharacterPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return BlenderAssetPrefix.Character;
+            }
+
             return BlenderAssetPrefix.None;
         }
 
@@ -165,6 +173,9 @@ namespace BedroomDoll.Editor
                     break;
                 case BlenderAssetPrefix.Item:
                     folder = PrefabsRoot + "/Items";
+                    break;
+                case BlenderAssetPrefix.Character:
+                    folder = PrefabsRoot + "/Characters";
                     break;
                 default:
                 {
@@ -219,6 +230,7 @@ namespace BedroomDoll.Editor
                 case BlenderAssetPrefix.NoisyProp:
                 case BlenderAssetPrefix.Light:
                 case BlenderAssetPrefix.Item:
+                case BlenderAssetPrefix.Character:
                     importer.generateSecondaryUV = false;
                     importer.importAnimation = false;
                     importer.animationType = ModelImporterAnimationType.None;
@@ -333,6 +345,9 @@ namespace BedroomDoll.Editor
                 case BlenderAssetPrefix.Item:
                     ConfigureItemSubtree(node, ownedNodes, isNewPrefab, report);
                     break;
+                case BlenderAssetPrefix.Character:
+                    ConfigureCharacterSubtree(node, ownedNodes, report);
+                    break;
             }
 
             for (int i = 0; i < nestedPrefixRoots.Count; i++)
@@ -390,6 +405,28 @@ namespace BedroomDoll.Editor
             for (int i = 0; i < current.childCount; i++)
             {
                 CollectOwnedChildrenRecursive(current.GetChild(i), ownedNodes, nestedPrefixRoots);
+            }
+        }
+
+        private static void ConfigureCharacterSubtree(
+            Transform charRoot,
+            List<GameObject> ownedNodes,
+            HierarchySetupReport report)
+        {
+            report.CharactersConfigured++;
+
+            // Character rigs (e.g., CHAR_PlayerDoll) are driven dynamically by CharacterController
+            // + DollProceduralAnimator: never assign static flags or MeshColliders to character nodes.
+            for (int i = 0; i < ownedNodes.Count; i++)
+            {
+                GameObject go = ownedNodes[i];
+                GameObjectUtility.SetStaticEditorFlags(go, 0);
+
+                Collider[] colliders = go.GetComponents<Collider>();
+                for (int c = 0; c < colliders.Length; c++)
+                {
+                    UnityEngine.Object.DestroyImmediate(colliders[c]);
+                }
             }
         }
 

@@ -9,3 +9,6 @@
 - Architecture: Keep scripts modular and single-responsibility using interfaces (`IInteractable`, `ILightZone`), centralized events (`NoiseSystem`), and ScriptableObjects for data/config.
 - API safety: Target Unity 6 URP and verify installed package namespaces before generating code.
 - Workflow: Present a brief plan before multi-file changes. Fix compile errors surgically without rewriting unrelated working scripts.
+- Unity MCP fallback: If native `unityMCP` tools are not attached in a session, use `Tools/Python/unity_cmd.py` (connects directly via stdio to Unity's `StdioBridgeHost` on port `6400`).
+  - List tools: `python Tools/Python/unity_cmd.py list`
+  - Call tool: `python Tools/Python/unity_cmd.py call <tool_name> '<json_args>'`

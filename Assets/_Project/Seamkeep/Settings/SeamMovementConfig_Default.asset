@@ -1,0 +1,87 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 87d1981ad1b4d514ead01bc4f683f012, type: 3}
+  m_Name: SeamMovementConfig_Default
+  m_EditorClassIdentifier: 
+  walkSpeed: 2.4
+  runSpeed: 4.65
+  crouchSpeed: 1.6
+  groundAcceleration: 26
+  groundDeceleration: 22
+  airAcceleration: 14
+  airDrag: 1.6
+  brakeEntrySpeedThreshold: 3.65
+  brakeDeceleration: 18
+  brakeDuration: 0.36
+  groundTurnSmoothTime: 0.085
+  airTurnSmoothTime: 0.16
+  jumpHeight: 2.05
+  gravity: -24
+  fallGravityMultiplier: 1.35
+  jumpCutMultiplier: 0.48
+  maxFallSpeed: 24
+  coyoteTime: 0.12
+  jumpBufferTime: 0.14
+  landSettleDuration: 0.28
+  landImpactMinSpeed: 4.5
+  fallGraceDuration: 0.16
+  fallMinVerticalVelocity: -1.8
+  fallMinGroundClearance: 0.55
+  controllerHeight: 1.4
+  crouchHeight: 0.88
+  crouchStepOffset: 0.1
+  controllerRadius: 0.25
+  skinWidth: 0.03
+  stepOffset: 0.46
+  slopeLimit: 45
+  groundProbeDistance: 0.14
+  groundedStickVelocity: -3
+  stairDownSnapDistance: 0.5
+  visualStepSmoothSpeed: 14
+  toggleCrouch: 0
+  standingCameraTargetHeight: 1.15
+  crouchCameraTargetHeight: 0.74
+  lowHopMinHeight: 0.46
+  lowHopMaxHeight: 1.05
+  lowHopDuration: 0.3
+  lowHopArcClearance: 0.24
+  ledgeGroundMinHeight: 1.06
+  ledgeAirMinHeight: 0.7
+  ledgeMaxReachHeight: 1.92
+  ledgeWallCheckDistance: 0.62
+  ledgeTopCheckForwardOffset: 0.34
+  ledgeMinSurfaceNormalY: 0.8
+  ledgeApproachDuration: 0.08
+  ledgeClimbDuration: 0.8
+  ledgeStandForwardInset: 0.38
+  ledgeStandClearanceRadius: 0.23
+  pushSpeed: 1.75
+  pushGraceDuration: 0.12
+  pushYawAlignSpeed: 12
+  pushProbeDistance: 0.44
+  mouseLookSensitivityX: 0.34
+  mouseLookSensitivityY: 0.24
+  gamepadLookSpeedX: 185
+  gamepadLookSpeedY: 125
+  invertLookY: 0
+  cameraBaseRadius: 3.85
+  cameraRunRadiusBoost: 0.3
+  cameraBaseFov: 52
+  cameraRunFovBoost: 2
+  cameraBreathSmoothSpeed: 4.5
+  cameraShoulderOffsetX: 0
+  blinkMinInterval: 3
+  blinkMaxInterval: 6
+  blinkDuration: 0.12
+  doubleBlinkChance: 0.25
+  boredIdleMinWait: 6
+  boredIdleMaxWait: 9.5

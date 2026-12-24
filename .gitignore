@@ -45,3 +45,9 @@ Thumbs.db
 
 # Self-QA renders and audit reports
 /QA_Reports/
+
+# Python bytecode & local CC0 download cache
+__pycache__/
+*.pyc
+Tools/Blender/Seamkeep/_cc0_glb_cache/
+

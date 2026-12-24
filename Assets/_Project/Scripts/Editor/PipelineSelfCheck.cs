@@ -28,6 +28,7 @@ namespace BedroomDoll.Editor
 
         private const string SmokeTestModelsFolder = "Assets/_Project/Art/Models/SmokeTest";
         private const string BedroomModelsFolder = "Assets/_Project/Art/Models/Bedroom";
+        private const string PlayerDollFbxPath = "Assets/_Project/Art/Models/Characters/CHAR_PlayerDoll.fbx";
         private const string BedroomScenePath = "Assets/_Project/Scenes/Bedroom_Blockout.unity";
         private const string BedroomNavMeshAssetPath = "Assets/_Project/Scenes/Bedroom_Blockout_NavMesh.asset";
         private const string DevGreyboxScenePath = "Assets/_Project/Scenes/Dev_Greybox.unity";
@@ -38,7 +39,7 @@ namespace BedroomDoll.Editor
         private const string BedroomReportFileName = "unity_bedroom_report.json";
         private const int DefaultSnapshotResolution = 768;
         private const int SceneCaptureWidth = 1280;
-        private const int SceneCaptureHeight = 768;
+        private const int SceneCaptureHeight = 720;
 
         // List dependent Prefab Variants BEFORE their parent FBX folder so AssetDatabase.DeleteAsset
         // never triggers transient "Missing Prefab Variant parent" errors during cleanup.
@@ -185,7 +186,7 @@ namespace BedroomDoll.Editor
 
             BatchQaReport report = new BatchQaReport
             {
-                reportKind = "BedroomBlockoutPhase3B",
+                reportKind = "BedroomShowcasePhase4A",
                 timestampUtc = DateTime.UtcNow.ToString("O"),
                 unityVersion = Application.unityVersion
             };
@@ -251,7 +252,10 @@ namespace BedroomDoll.Editor
                     AuditBedroomPrefabsInPreviewScene(bedroomFbxPaths, reportsDir, report);
                 }
 
-                // 4. Audit assembled Bedroom_Blockout.unity scene & capture hero/under-bed night PNGs.
+                // 3b. Audit hero stylized CHAR_PlayerDoll Prefab Variant (bounds, 0 colliders, 0 static flags, clean joint axes).
+                AuditPlayerDollPrefabInPreviewScene(report);
+
+                // 4. Audit assembled cozy Bedroom_Blockout.unity scene, performance budgets & capture 5 HDR look-dev PNGs.
                 AuditAndCaptureBedroomScene(reportsDir, report);
             }
             finally
@@ -808,6 +812,142 @@ namespace BedroomDoll.Editor
                 string.Empty);
         }
 
+        private static void AuditPlayerDollPrefabInPreviewScene(BatchQaReport report)
+        {
+            string dollPrefabPath = BlenderPipelineRules.GetTargetPrefabPath(PlayerDollFbxPath);
+            GameObject dollPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(dollPrefabPath);
+            if (dollPrefab == null)
+            {
+                AddAssertion(
+                    report,
+                    "doll_prefab_exists",
+                    "CHAR_PlayerDoll",
+                    false,
+                    $"CHAR_PlayerDoll Prefab Variant at '{dollPrefabPath}'",
+                    "Missing prefab asset",
+                    string.Empty);
+                return;
+            }
+
+            PrefabAssetType assetType = PrefabUtility.GetPrefabAssetType(dollPrefab);
+            AddAssertion(
+                report,
+                "doll_prefab_is_variant",
+                "CHAR_PlayerDoll",
+                assetType == PrefabAssetType.Variant,
+                "PrefabAssetType.Variant",
+                assetType.ToString(),
+                dollPrefabPath);
+
+            Scene previewScene = EditorSceneManager.NewPreviewScene();
+            GameObject instance = null;
+            try
+            {
+                instance = PrefabUtility.InstantiatePrefab(dollPrefab, previewScene) as GameObject;
+                if (instance == null)
+                {
+                    AddAssertion(report, "doll_prefab_instantiate", "CHAR_PlayerDoll", false, "Instantiates cleanly", "null", string.Empty);
+                    return;
+                }
+
+                instance.transform.position = Vector3.zero;
+                instance.transform.rotation = Quaternion.identity;
+                instance.transform.localScale = Vector3.one;
+                Physics.SyncTransforms();
+
+                PrefabAuditRecord record = BuildBasePrefabAuditRecord(PlayerDollFbxPath, dollPrefabPath, dollPrefab, instance);
+                report.totalMissingScripts += record.missingScriptCount;
+
+                // Height ~1.40 UU, feet bottom flush at Y = 0.00.
+                bool heightOk = Mathf.Abs(record.boundsSize.y - 1.40f) <= 0.04f && Mathf.Abs(record.boundsMin.y) <= 0.025f;
+                AddAssertion(
+                    report,
+                    "doll_bounds_height_and_grounding",
+                    "CHAR_PlayerDoll",
+                    heightOk,
+                    "height 1.40u (±0.04), feet bottom Y = 0.00 (±0.025)",
+                    $"size={FormatVec(record.boundsSize)}, minY={record.boundsMin.y:F4}, maxY={record.boundsMax.y:F4}",
+                    string.Empty);
+
+                // Zero static flags and zero colliders anywhere inside CHAR_PlayerDoll.
+                Transform[] allNodes = instance.GetComponentsInChildren<Transform>(includeInactive: true);
+                int colliderCount = 0;
+                int staticNodeCount = 0;
+                for (int i = 0; i < allNodes.Length; i++)
+                {
+                    colliderCount += allNodes[i].GetComponents<Collider>().Length;
+                    if (GameObjectUtility.GetStaticEditorFlags(allNodes[i].gameObject) != 0)
+                    {
+                        staticNodeCount++;
+                    }
+                }
+
+                AddAssertion(
+                    report,
+                    "doll_no_static_no_colliders",
+                    "CHAR_PlayerDoll",
+                    colliderCount == 0 && staticNodeCount == 0,
+                    "0 Colliders and 0 static-flagged nodes inside CHAR_PlayerDoll",
+                    $"colliders={colliderCount}, staticNodes={staticNodeCount}",
+                    string.Empty);
+
+                // Verify all 15 child articulated joints exist with clean (0,0,0) localRotation and (1,1,1) localScale.
+                string[] expectedJoints =
+                {
+                    "Hips",
+                    "UpperLeg_L", "LowerLeg_L",
+                    "UpperLeg_R", "LowerLeg_R",
+                    "Torso",
+                    "Head", "BeaniePomPom",
+                    "UpperArm_L", "LowerArm_L",
+                    "UpperArm_R", "LowerArm_R",
+                    "ScarfTail_01", "ScarfTail_02",
+                    "ThreadSpoolAnchor"
+                };
+                List<string> missingJoints = new List<string>();
+                List<string> badAxisJoints = new List<string>();
+
+                for (int j = 0; j < expectedJoints.Length; j++)
+                {
+                    Transform joint = FindChildByNameRecursive(instance.transform, expectedJoints[j]);
+                    if (joint == null)
+                    {
+                        missingJoints.Add(expectedJoints[j]);
+                        continue;
+                    }
+
+                    bool rotClean = Quaternion.Angle(joint.localRotation, Quaternion.identity) <= 0.1f;
+                    bool scaleClean = (joint.localScale - Vector3.one).magnitude <= 0.005f;
+                    if (!rotClean || !scaleClean)
+                    {
+                        badAxisJoints.Add($"{expectedJoints[j]}(rot={FormatVec(joint.localEulerAngles)},scl={FormatVec(joint.localScale)})");
+                    }
+                }
+
+                AddAssertion(
+                    report,
+                    "doll_articulated_joints_clean",
+                    "CHAR_PlayerDoll",
+                    missingJoints.Count == 0 && badAxisJoints.Count == 0,
+                    $"All {expectedJoints.Length} 2-bone articulated joints present with localRot=(0,0,0) and localScale=(1,1,1)",
+                    missingJoints.Count == 0 && badAxisJoints.Count == 0
+                        ? $"{expectedJoints.Length}/{expectedJoints.Length} clean true-joint pivots"
+                        : $"missing=[{string.Join(", ", missingJoints)}], badAxes=[{string.Join(", ", badAxisJoints)}]",
+                    string.Empty);
+
+                report.prefabs.Add(record);
+            }
+            finally
+            {
+                if (instance != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(instance);
+                }
+
+                EditorSceneManager.ClosePreviewScene(previewScene);
+            }
+        }
+
         private static void AuditAndCaptureBedroomScene(string reportsDir, BatchQaReport report)
         {
             Scene activeScene = SceneManager.GetActiveScene();
@@ -825,7 +965,7 @@ namespace BedroomDoll.Editor
                         false,
                         $"Scene saved at '{BedroomScenePath}'",
                         "Scene asset not found",
-                        "Run 'Tools > Bedroom Doll > Build Bedroom Blockout Scene' first.");
+                        "Run 'Tools > Bedroom Doll > Phase 4A - Rebuild Cozy Bedroom & Run QA' first.");
                     return;
                 }
 
@@ -844,7 +984,6 @@ namespace BedroomDoll.Editor
                 activeScene.path,
                 string.Empty);
 
-            // Count missing scripts across the entire Bedroom_Blockout scene.
             int sceneMissingScripts = 0;
             GameObject[] roots = activeScene.GetRootGameObjects();
             for (int i = 0; i < roots.Length; i++)
@@ -864,7 +1003,7 @@ namespace BedroomDoll.Editor
 
             Physics.SyncTransforms();
 
-            // 1. Verify NavMeshSurface points to Bedroom_Blockout_NavMesh.asset.
+            // 1. Verify NavMeshSurface points to Bedroom_Blockout_NavMesh.asset & under-bed clearance holds.
             NavMeshSurface surface = UnityEngine.Object.FindFirstObjectByType<NavMeshSurface>();
             string navMeshPath = surface != null && surface.navMeshData != null
                 ? BlenderPipelineRules.NormalizeAssetPath(AssetDatabase.GetAssetPath(surface.navMeshData))
@@ -878,7 +1017,6 @@ namespace BedroomDoll.Editor
                 surface == null ? "No NavMeshSurface" : (string.IsNullOrEmpty(navMeshPath) ? "<null or unpersisted NavMeshData>" : navMeshPath),
                 string.Empty);
 
-            // 2. Verify under-bed 1.25u center has NO NavMesh while open floor center HAS NavMesh.
             Vector3 underBedCenter = new Vector3(-9.5f, 0.0f, -4.5f);
             bool hasUnderBedNav = NavMesh.SamplePosition(underBedCenter, out NavMeshHit underBedHit, 1.5f, NavMesh.AllAreas);
             AddAssertion(
@@ -901,10 +1039,7 @@ namespace BedroomDoll.Editor
                 hasOpenFloorNav ? $"NavMesh hit at {FormatVec(floorHit.position)} (dist={floorHit.distance:F3})" : "No NavMesh on open floor!",
                 string.Empty);
 
-            // 3. Verify Patrol Waypoints on NavMesh + PathComplete connectivity.
-            VerifyPatrolWaypointsOnNavMesh(activeScene, report);
-
-            // 4. Verify all 10 GrappleAnchor instances are present & active.
+            // 2. Verify all 10 GrappleAnchor instances are present & active.
             GrappleAnchor[] sceneAnchors = UnityEngine.Object.FindObjectsByType<GrappleAnchor>(FindObjectsSortMode.None);
             List<string> anchorNames = new List<string>(sceneAnchors.Length);
             int activeAnchorCount = 0;
@@ -928,104 +1063,225 @@ namespace BedroomDoll.Editor
                 $"{activeAnchorCount}/{sceneAnchors.Length} active",
                 string.Join("; ", anchorNames));
 
-            // 5. Verify Player_Doll spawn is inside LIGHT_DeskLamp's ILightZone & not clipping ENV_Desk.
+            // 3. Verify Player_Doll spawn, stylized CHAR_PlayerDoll mount, and practical lamps.
             VerifyPlayerSpawnAndLamps(activeScene, report);
 
-            // 6. Verify ShadowEntityAI, GameSystems, and ALL required serialized references (no None configs/targets).
-            ShadowEntityAI entity = UnityEngine.Object.FindFirstObjectByType<ShadowEntityAI>();
+            // 4. Verify horror ShadowEntityAI / ChildSleepSystem removed and cozy systems present.
+            ShadowEntityAI horrorEntity = UnityEngine.Object.FindFirstObjectByType<ShadowEntityAI>();
             ChildSleepSystem sleepSystem = UnityEngine.Object.FindFirstObjectByType<ChildSleepSystem>();
+            RoomMoodController moodController = UnityEngine.Object.FindFirstObjectByType<RoomMoodController>();
             DebugHudOverlay debugHud = UnityEngine.Object.FindFirstObjectByType<DebugHudOverlay>();
+
             AddAssertion(
                 report,
-                "scene_gameplay_systems_present",
+                "scene_cozy_no_horror_entity",
                 "Systems",
-                entity != null && sleepSystem != null && debugHud != null,
-                "ShadowEntityAI, ChildSleepSystem, and DebugHudOverlay present",
-                $"entity={entity != null}, sleep={sleepSystem != null}, hud={debugHud != null}",
+                horrorEntity == null && sleepSystem == null,
+                "Horror ShadowEntityAI and ChildSleepSystem removed from cozy Bedroom_Blockout.unity",
+                $"shadowEntity={(horrorEntity != null ? horrorEntity.name : "none")}, sleepSystem={(sleepSystem != null ? sleepSystem.name : "none")}",
                 string.Empty);
 
+            AddAssertion(
+                report,
+                "scene_cozy_systems_present",
+                "Systems",
+                moodController != null && debugHud != null,
+                "RoomMoodController and DebugHudOverlay present",
+                $"roomMoodController={moodController != null}, debugHud={debugHud != null}",
+                string.Empty);
+
+            // 5. Verify URP HDR, Post-Processing, SSAO, SRP Batcher, Global Volume, and <= 4 shadow lights budget across all 3 moods.
+            VerifyUrpAndPerformanceBudgets(activeScene, moodController, report);
+
+            // 6. Verify ALL required serialized references (no None configs/joints/targets).
             VerifyBedroomSerializedReferences(activeScene, report);
 
-            // 7. Capture 3 wide/low-angle night interior PNGs (using HideAndDontSave temp camera — zero scene dirt!).
-            CaptureBedroomSceneViews(activeScene, reportsDir, report);
+            // 6b. Automated Crouch Foot-Grounding Audit (0% floor clipping across full crouch, mid-crouch & crouch-walk).
+            AuditPlayerDollCrouchGrounding(activeScene, report);
+
+            // 6c. Automated PBR Micro-Detail Normal & Matte Roughness Calibration Audit.
+            VerifyPbrDetailNormalsAndMatteCalibration(report);
+
+            // 7. Capture 7 high-res (1280x720) HDR + Post-Processing + SMAA High Unity look-dev & QA PNGs.
+            CaptureBedroomLookDevViews(activeScene, moodController, reportsDir, report);
         }
 
-        private static void VerifyPatrolWaypointsOnNavMesh(Scene scene, BatchQaReport report)
+        private static void VerifyUrpAndPerformanceBudgets(
+            Scene scene,
+            RoomMoodController moodController,
+            BatchQaReport report)
         {
-            GameObject patrolRoot = FindRootObjectByName(scene, "AI_Patrol_Points");
-            if (patrolRoot == null || patrolRoot.transform.childCount < 5)
-            {
-                AddAssertion(
-                    report,
-                    "scene_patrol_waypoints_present",
-                    "AI_Patrol_Points",
-                    false,
-                    "AI_Patrol_Points root with 5-6 patrol waypoints",
-                    patrolRoot == null ? "AI_Patrol_Points not found" : $"{patrolRoot.transform.childCount} waypoint(s)",
-                    string.Empty);
-                return;
-            }
+            UniversalRenderPipelineAsset rpAsset = UniversalRenderPipeline.asset
+                ?? (GraphicsSettings.defaultRenderPipeline as UniversalRenderPipelineAsset);
 
-            int count = patrolRoot.transform.childCount;
-            Vector3[] sampledPositions = new Vector3[count];
-            List<string> offNav = new List<string>();
+            bool srpBatcherOn = rpAsset != null && rpAsset.useSRPBatcher;
+            bool hdrOn = rpAsset != null && rpAsset.supportsHDR;
 
-            for (int i = 0; i < count; i++)
+            AddAssertion(
+                report,
+                "perf_urp_srp_batcher_and_hdr",
+                "Performance",
+                srpBatcherOn && hdrOn,
+                "Active URP Asset has SRP Batcher ON and HDR ON",
+                rpAsset != null ? $"useSRPBatcher={srpBatcherOn}, supportsHDR={hdrOn}, shadowDist={rpAsset.shadowDistance:F0}" : "URP asset is null",
+                string.Empty);
+
+            // Verify SSAO Renderer Feature active on active URP Renderer.
+            bool ssaoActive = false;
+            if (rpAsset != null)
             {
-                Transform wp = patrolRoot.transform.GetChild(i);
-                if (NavMesh.SamplePosition(wp.position, out NavMeshHit hit, 0.8f, NavMesh.AllAreas))
+                SerializedObject rpSo = new SerializedObject(rpAsset);
+                SerializedProperty listProp = rpSo.FindProperty("m_RendererDataList");
+                if (listProp != null && listProp.isArray && listProp.arraySize > 0)
                 {
-                    sampledPositions[i] = hit.position;
-                }
-                else
-                {
-                    sampledPositions[i] = wp.position;
-                    offNav.Add($"{wp.name}@{FormatVec(wp.position)}");
+                    ScriptableRendererData rendererData = listProp.GetArrayElementAtIndex(0).objectReferenceValue as ScriptableRendererData;
+                    if (rendererData != null)
+                    {
+                        for (int i = 0; i < rendererData.rendererFeatures.Count; i++)
+                        {
+                            ScriptableRendererFeature f = rendererData.rendererFeatures[i];
+                            if (f != null && f.GetType().Name.IndexOf("ScreenSpaceAmbientOcclusion", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                ssaoActive = f.isActive;
+                                break;
+                            }
+                        }
+                    }
                 }
             }
 
             AddAssertion(
                 report,
-                "scene_patrol_waypoints_on_navmesh",
-                "AI_Patrol_Points",
-                offNav.Count == 0,
-                $"All {count} patrol waypoints sample onto NavMesh within 0.8u",
-                offNav.Count == 0 ? $"{count}/{count} on NavMesh" : $"Off NavMesh: {string.Join(", ", offNav)}",
+                "lookdev_ssao_active",
+                "LookDev",
+                ssaoActive,
+                "ScreenSpaceAmbientOcclusion Renderer Feature active on URP Renderer",
+                $"ssaoActive={ssaoActive}",
                 string.Empty);
 
-            List<string> brokenLinks = new List<string>();
-            NavMeshPath path = new NavMeshPath();
-            for (int i = 0; i < count - 1; i++)
+            // Verify Main Camera HDR + Post-Processing + SMAA High + Volume Layer Mask.
+            Camera mainCam = Camera.main ?? UnityEngine.Object.FindFirstObjectByType<Camera>();
+            UniversalAdditionalCameraData camData = mainCam != null ? mainCam.GetUniversalAdditionalCameraData() : null;
+            bool camPostOk = mainCam != null
+                && mainCam.allowHDR
+                && camData != null
+                && camData.renderPostProcessing
+                && (camData.volumeLayerMask & 1) != 0
+                && camData.antialiasing == AntialiasingMode.SubpixelMorphologicalAntiAliasing
+                && camData.antialiasingQuality == AntialiasingQuality.High;
+
+            AddAssertion(
+                report,
+                "lookdev_main_camera_post_and_smaa",
+                "LookDev",
+                camPostOk,
+                "Main Camera: allowHDR=true, renderPostProcessing=true, SMAA High, volumeLayerMask includes Default",
+                camData != null
+                    ? $"hdr={mainCam.allowHDR}, post={camData.renderPostProcessing}, aa={camData.antialiasing}/{camData.antialiasingQuality}, volMask={camData.volumeLayerMask.value}"
+                    : "Main Camera or UniversalAdditionalCameraData missing",
+                string.Empty);
+
+            // Verify Global Volume + Bedroom_PostProcessProfile overrides (ACES, Bloom, ColorAdjustments, Vignette, far-only Gaussian DoF).
+            Volume globalVol = UnityEngine.Object.FindFirstObjectByType<Volume>();
+            VolumeProfile prof = globalVol != null ? globalVol.sharedProfile : null;
+            bool hasAces = prof != null && prof.TryGet(out Tonemapping tm) && tm.active && tm.mode.overrideState && tm.mode.value == TonemappingMode.ACES;
+            bool hasBloom = prof != null && prof.TryGet(out Bloom bl) && bl.active && bl.intensity.overrideState && bl.intensity.value > 0f;
+            bool hasColor = prof != null && prof.TryGet(out ColorAdjustments ca) && ca.active;
+            bool hasVignette = prof != null && prof.TryGet(out Vignette vig) && vig.active;
+            bool hasSafeDof = prof != null
+                && prof.TryGet(out DepthOfField dof)
+                && dof.active
+                && dof.mode.value == DepthOfFieldMode.Gaussian
+                && dof.gaussianStart.value >= 28f
+                && dof.gaussianMaxRadius.value <= 0.6f;
+
+            AddAssertion(
+                report,
+                "lookdev_global_volume_profile",
+                "LookDev",
+                globalVol != null && globalVol.isGlobal && hasAces && hasBloom && hasColor && hasVignette && hasSafeDof,
+                "Global Volume with ACES, Bloom, ColorAdjustments, Vignette, Gaussian DoF (Start>=28, MaxRadius<=0.6)",
+                prof != null
+                    ? $"profile={prof.name}, aces={hasAces}, bloom={hasBloom}, color={hasColor}, vig={hasVignette}, safeDof={hasSafeDof}"
+                    : "Missing Global Volume or sharedProfile",
+                string.Empty);
+
+            // Verify <= 4 realtime shadow-casting lights budget across ALL 3 lighting moods!
+            int maxShadowLights = 0;
+            List<string> perMoodCounts = new List<string>(3);
+            RoomMood[] moods = { RoomMood.MorningSunbeam, RoomMood.GoldenHourSunset, RoomMood.CozyStarlightNight };
+
+            if (moodController != null)
             {
-                bool calculated = NavMesh.CalculatePath(sampledPositions[i], sampledPositions[i + 1], NavMesh.AllAreas, path);
-                if (!calculated || path.status != NavMeshPathStatus.PathComplete)
+                for (int m = 0; m < moods.Length; m++)
                 {
-                    string nameA = patrolRoot.transform.GetChild(i).name;
-                    string nameB = patrolRoot.transform.GetChild(i + 1).name;
-                    brokenLinks.Add($"{nameA}->{nameB}({path.status})");
+                    moodController.ApplyMoodImmediate(moods[m]);
+                    int activeShadowLights = CountActiveRealtimeShadowLights();
+                    if (activeShadowLights > maxShadowLights)
+                    {
+                        maxShadowLights = activeShadowLights;
+                    }
+
+                    perMoodCounts.Add($"{moods[m]}={activeShadowLights}");
                 }
+
+                moodController.ApplyMoodImmediate(RoomMood.MorningSunbeam);
+            }
+            else
+            {
+                maxShadowLights = CountActiveRealtimeShadowLights();
+                perMoodCounts.Add($"Current={maxShadowLights}");
             }
 
             AddAssertion(
                 report,
-                "scene_patrol_path_complete",
-                "AI_Patrol_Points",
-                brokenLinks.Count == 0 && offNav.Count == 0,
-                $"PathComplete between all {count - 1} consecutive patrol legs",
-                brokenLinks.Count == 0 ? $"{count - 1}/{count - 1} PathComplete" : $"Broken: {string.Join(", ", brokenLinks)}",
+                "perf_realtime_shadow_light_budget",
+                "Performance",
+                maxShadowLights <= 4 && maxShadowLights >= 1,
+                "1..4 active realtime shadow-casting lights across all 3 moods (RTX 2050 60 FPS budget)",
+                $"max={maxShadowLights} ({string.Join(", ", perMoodCounts)})",
                 string.Empty);
+        }
+
+        private static int CountActiveRealtimeShadowLights()
+        {
+            Light[] allLights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+            int count = 0;
+            for (int i = 0; i < allLights.Length; i++)
+            {
+                Light l = allLights[i];
+                if (l != null
+                    && l.isActiveAndEnabled
+                    && l.shadows != LightShadows.None
+                    && l.lightmapBakeType != LightmapBakeType.Baked)
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
         private static void VerifyPlayerSpawnAndLamps(Scene scene, BatchQaReport report)
         {
             GameObject playerGo = FindRootObjectByName(scene, "Player_Doll");
+            bool hasDollChar = playerGo != null && FindChildByNameRecursive(playerGo.transform, "CHAR_PlayerDoll") != null;
+            bool hasOldCapsule = playerGo != null && FindChildByNameRecursive(playerGo.transform, "BodyCapsule") != null;
+
             AddAssertion(
                 report,
                 "scene_player_present",
                 "Player_Doll",
-                playerGo != null && playerGo.GetComponent<DollMotor>() != null && playerGo.GetComponent<DollSwingController>() != null,
-                "Player_Doll with DollMotor and DollSwingController",
-                playerGo != null ? $"Found at {FormatVec(playerGo.transform.position)}" : "Missing",
+                playerGo != null
+                && playerGo.GetComponent<DollMotor>() != null
+                && playerGo.GetComponent<DollSwingController>() != null
+                && playerGo.GetComponent<DollProceduralAnimator>() != null
+                && hasDollChar
+                && !hasOldCapsule,
+                "Player_Doll with DollMotor, DollSwingController, DollProceduralAnimator, CHAR_PlayerDoll (no old capsule)",
+                playerGo != null
+                    ? $"pos={FormatVec(playerGo.transform.position)}, hasChar={hasDollChar}, oldCapsule={hasOldCapsule}"
+                    : "Missing",
                 string.Empty);
 
             LampSwitchInteractable[] lamps = UnityEngine.Object.FindObjectsByType<LampSwitchInteractable>(FindObjectsSortMode.None);
@@ -1056,35 +1312,13 @@ namespace BedroomDoll.Editor
                 && deskStartLit && !nightstandStartLit
                 && deskLight != null && deskLight.range >= 10.5f
                 && nightstandLight != null && nightstandLight.range >= 12.5f,
-                "LIGHT_DeskLamp (startLit=true, range~11) & LIGHT_NightstandLamp (startLit=false, range~13)",
+                "LIGHT_DeskLamp (startLit=true, range>=10.5) & LIGHT_NightstandLamp (startLit=false, range>=12.5)",
                 $"Desk=(lit:{deskStartLit}, range:{(deskLight != null ? deskLight.range : 0f):F1}, int:{(deskLight != null ? deskLight.intensity : 0f):F1}), " +
                 $"Nightstand=(lit:{nightstandStartLit}, range:{(nightstandLight != null ? nightstandLight.range : 0f):F1}, int:{(nightstandLight != null ? nightstandLight.intensity : 0f):F1})",
                 string.Empty);
 
-            if (playerGo != null && deskLamp != null)
-            {
-                // Initialize Edit Mode m_IsLit runtime field from serialized startLit without dirtying scene assets.
-                if (!Application.isPlaying && deskStartLit && !deskLamp.IsLit)
-                {
-                    deskLamp.SetLit(true);
-                }
-
-                Vector3 probePos = playerGo.transform.position + Vector3.up * 0.7f;
-                bool insideDeskLight = deskLamp.ContainsPoint(probePos);
-                float distToBulb = Vector3.Distance(probePos, deskLamp.Position);
-                AddAssertion(
-                    report,
-                    "scene_player_in_desk_light_zone",
-                    "Player_Doll",
-                    insideDeskLight,
-                    "Player_Doll spawn probe inside LIGHT_DeskLamp ILightZone (ContainsPoint == true)",
-                    $"ContainsPoint={insideDeskLight} (dist={distToBulb:F2}u vs radius={deskLamp.Radius:F2}u)",
-                    string.Empty);
-            }
-
             if (playerGo != null)
             {
-                // Verify Player_Doll capsule sits cleanly atop ENV_Desk without penetrating it.
                 CharacterController cc = playerGo.GetComponent<CharacterController>();
                 float radius = cc != null ? cc.radius : 0.32f;
                 float height = cc != null ? cc.height : 1.4f;
@@ -1102,7 +1336,6 @@ namespace BedroomDoll.Editor
                     }
                 }
 
-                // Also verify solid desk support directly beneath Player_Doll feet.
                 bool hasFloorSupport = Physics.Raycast(
                     basePos + Vector3.up * 0.25f,
                     Vector3.down,
@@ -1124,7 +1357,7 @@ namespace BedroomDoll.Editor
 
         private static void VerifyBedroomSerializedReferences(Scene scene, BatchQaReport report)
         {
-            // 1. Player_Doll serialized wiring
+            // 1. Player_Doll serialized wiring (including DollProceduralAnimator & ThreadSpoolAnchor!)
             GameObject playerGo = FindRootObjectByName(scene, "Player_Doll");
             if (playerGo != null)
             {
@@ -1149,12 +1382,27 @@ namespace BedroomDoll.Editor
                     playerGo.GetComponent<DollSwingController>(),
                     "config", "inputReader", "motor", "cameraTransform");
 
+                DollThreadVisual threadVisual = playerGo.GetComponent<DollThreadVisual>();
                 AssertNonNullSerializedFields(
                     report,
                     "wired_player_doll_thread",
                     "Player_Doll/DollThreadVisual",
-                    playerGo.GetComponent<DollThreadVisual>(),
+                    threadVisual,
                     "swingController", "threadOrigin", "lineRenderer");
+
+                if (threadVisual != null)
+                {
+                    SerializedObject tvSo = new SerializedObject(threadVisual);
+                    Transform originT = tvSo.FindProperty("threadOrigin")?.objectReferenceValue as Transform;
+                    AddAssertion(
+                        report,
+                        "wired_thread_spool_anchor",
+                        "Player_Doll/DollThreadVisual",
+                        originT != null && string.Equals(originT.name, "ThreadSpoolAnchor", StringComparison.Ordinal),
+                        "DollThreadVisual.threadOrigin wired to CHAR_PlayerDoll's ThreadSpoolAnchor",
+                        originT != null ? originT.name : "null",
+                        string.Empty);
+                }
 
                 AssertNonNullSerializedFields(
                     report,
@@ -1162,36 +1410,20 @@ namespace BedroomDoll.Editor
                     "Player_Doll/PlayerInteractor",
                     playerGo.GetComponent<PlayerInteractor>(),
                     "inputReader");
+
+                AssertNonNullSerializedFields(
+                    report,
+                    "wired_player_doll_animator",
+                    "Player_Doll/DollProceduralAnimator",
+                    playerGo.GetComponent<DollProceduralAnimator>(),
+                    "motor", "swingController", "playerInteractor", "visualRoot",
+                    "hips", "torso", "head", "beaniePomPom",
+                    "upperArmL", "lowerArmL", "upperArmR", "lowerArmR",
+                    "upperLegL", "lowerLegL", "upperLegR", "lowerLegR",
+                    "scarfTail01", "scarfTail02");
             }
 
-            // 2. ENTITY_Shadow_Test serialized wiring (including patrolPoints & stateTintRenderers arrays)
-            GameObject entityGo = FindRootObjectByName(scene, "ENTITY_Shadow_Test");
-            ShadowEntityAI entityAi = entityGo != null ? entityGo.GetComponent<ShadowEntityAI>() : null;
-            AssertNonNullSerializedFields(
-                report,
-                "wired_entity_shadow_ai",
-                "ENTITY_Shadow_Test/ShadowEntityAI",
-                entityAi,
-                "config", "playerTransform", "playerMotor", "sleepSystem",
-                "patrolMaterial", "investigateMaterial", "chaseMaterial", "lightRecoilMaterial", "caughtMaterial");
-
-            AssertNonEmptyObjectReferenceArray(
-                report,
-                "wired_entity_patrol_points",
-                "ENTITY_Shadow_Test/ShadowEntityAI",
-                entityAi,
-                "patrolPoints",
-                minCount: 5);
-
-            AssertNonEmptyObjectReferenceArray(
-                report,
-                "wired_entity_tint_renderers",
-                "ENTITY_Shadow_Test/ShadowEntityAI",
-                entityAi,
-                "stateTintRenderers",
-                minCount: 1);
-
-            // 3. CM_ThirdPersonCamera serialized wiring
+            // 2. CM_ThirdPersonCamera serialized wiring
             GameObject camRigGo = FindRootObjectByName(scene, "CM_ThirdPersonCamera");
             CinemachineCamera vcam = camRigGo != null ? camRigGo.GetComponent<CinemachineCamera>() : null;
             CinemachineInputAxisController axisCtrl = camRigGo != null ? camRigGo.GetComponent<CinemachineInputAxisController>() : null;
@@ -1224,16 +1456,34 @@ namespace BedroomDoll.Editor
                 $"vcamTargetsOk={vcamTargetsOk}, lookX={lookXOk}, lookY={lookYOk}",
                 string.Empty);
 
-            // 4. GameSystems / DebugHudOverlay serialized wiring
+            // 3. GameSystems: RoomMoodController + Cozy DebugHudOverlay
             GameObject systemsGo = FindRootObjectByName(scene, "GameSystems");
+            RoomMoodController moodCtrl = systemsGo != null ? systemsGo.GetComponent<RoomMoodController>() : null;
+            AssertNonNullSerializedFields(
+                report,
+                "wired_room_mood_controller",
+                "GameSystems/RoomMoodController",
+                moodCtrl,
+                "mainDirectionalLight", "deskLamp", "nightstandLamp",
+                "skyBackdropRenderer", "skyMorningTexture", "skyGoldenTexture", "skyNightTexture",
+                "sunbeamPivot", "dustMotes", "dustMotesRenderer");
+
+            AssertNonEmptyObjectReferenceArray(
+                report,
+                "wired_room_mood_sunbeams",
+                "GameSystems/RoomMoodController",
+                moodCtrl,
+                "sunbeamRenderers",
+                minCount: 2);
+
             AssertNonNullSerializedFields(
                 report,
                 "wired_game_systems_hud",
                 "GameSystems/DebugHudOverlay",
                 systemsGo != null ? systemsGo.GetComponent<DebugHudOverlay>() : null,
-                "sleepSystem", "playerInteractor", "playerTransform", "shadowEntity");
+                "roomMoodController", "swingController", "playerInteractor", "playerTransform");
 
-            // 5. Practical Lamps serialized wiring (light, origin, bulbs, backlit shade materials)
+            // 4. Practical Lamps serialized wiring
             LampSwitchInteractable[] lamps = UnityEngine.Object.FindObjectsByType<LampSwitchInteractable>(FindObjectsSortMode.None);
             for (int i = 0; i < lamps.Length; i++)
             {
@@ -1357,60 +1607,374 @@ namespace BedroomDoll.Editor
                 string.Empty);
         }
 
-        private static void CaptureBedroomSceneViews(Scene scene, string reportsDir, BatchQaReport report)
+        private static void AuditPlayerDollCrouchGrounding(Scene scene, BatchQaReport report)
         {
+            GameObject playerGo = FindRootObjectByName(scene, "Player_Doll");
+            DollProceduralAnimator animator = playerGo != null ? playerGo.GetComponent<DollProceduralAnimator>() : null;
+            if (playerGo == null || animator == null)
+            {
+                AddAssertion(
+                    report,
+                    "doll_crouch_foot_grounding",
+                    "CHAR_PlayerDoll",
+                    false,
+                    "Player_Doll with DollProceduralAnimator evaluated in full crouch with shoe soles Y >= -0.02",
+                    "Player_Doll or DollProceduralAnimator missing",
+                    string.Empty);
+                return;
+            }
+
+            Transform lowerLegL = FindChildByNameRecursive(playerGo.transform, "LowerLeg_L");
+            Transform lowerLegR = FindChildByNameRecursive(playerGo.transform, "LowerLeg_R");
+            Transform pomPom = FindChildByNameRecursive(playerGo.transform, "BeaniePomPom");
+
+            if (lowerLegL == null || lowerLegR == null)
+            {
+                AddAssertion(
+                    report,
+                    "doll_crouch_foot_grounding",
+                    "CHAR_PlayerDoll",
+                    false,
+                    "LowerLeg_L and LowerLeg_R transforms present for crouch foot-grounding check",
+                    $"lowerLegL={lowerLegL != null}, lowerLegR={lowerLegR != null}",
+                    string.Empty);
+                return;
+            }
+
+            float rootY = playerGo.transform.position.y;
+            float worstMinY = float.PositiveInfinity;
+            float fullCrouchLeftY = 0f;
+            float fullCrouchRightY = 0f;
+            float fullCrouchTopY = 0f;
+
+            try
+            {
+                // 1. Evaluate static crouch states (standing, mid-crouch 50%, full crouch 100%)
+                float[] staticCrouches = { 0.0f, 0.5f, 1.0f };
+                for (int i = 0; i < staticCrouches.Length; i++)
+                {
+                    animator.ApplyStaticPoseForAudit(staticCrouches[i], 0f, 0f);
+                    float leftMin = ComputeMeshMinYRelativeToFloor(lowerLegL, rootY);
+                    float rightMin = ComputeMeshMinYRelativeToFloor(lowerLegR, rootY);
+                    worstMinY = Mathf.Min(worstMinY, Mathf.Min(leftMin, rightMin));
+
+                    if (i == staticCrouches.Length - 1)
+                    {
+                        fullCrouchLeftY = leftMin;
+                        fullCrouchRightY = rightMin;
+                        fullCrouchTopY = pomPom != null
+                            ? ComputeMeshMaxYRelativeToFloor(pomPom, rootY)
+                            : ComputeVisualBounds(playerGo).max.y - rootY;
+                    }
+                }
+
+                // 2. Evaluate 4 crouch-walk stride phases to confirm sneaky walking never dips soles below Y = 0
+                for (int p = 0; p < 4; p++)
+                {
+                    float phase = p * (Mathf.PI * 0.5f);
+                    animator.ApplyStaticPoseForAudit(1.0f, phase, 1.0f);
+                    float leftMin = ComputeMeshMinYRelativeToFloor(lowerLegL, rootY);
+                    float rightMin = ComputeMeshMinYRelativeToFloor(lowerLegR, rootY);
+                    worstMinY = Mathf.Min(worstMinY, Mathf.Min(leftMin, rightMin));
+                }
+            }
+            finally
+            {
+                animator.ResetToRestPose();
+            }
+
+            bool noClipping = worstMinY >= -0.02f;
+            bool flushStatic = fullCrouchLeftY >= -0.02f && fullCrouchLeftY <= 0.035f
+                && fullCrouchRightY >= -0.02f && fullCrouchRightY <= 0.035f;
+            bool fitsUnderBed = fullCrouchTopY > 0.5f && fullCrouchTopY <= 1.22f;
+
+            AddAssertion(
+                report,
+                "doll_crouch_foot_grounding",
+                "CHAR_PlayerDoll",
+                noClipping && flushStatic && fitsUnderBed,
+                "All crouch & crouch-walk shoe sole Y >= -0.02 (flush [-0.02..+0.035]) and crouched top Y <= 1.22u",
+                $"fullCrouch(L={fullCrouchLeftY:F4}, R={fullCrouchRightY:F4}), worstMinY={worstMinY:F4}, crouchedTopY={fullCrouchTopY:F3}",
+                string.Empty);
+        }
+
+        private static float ComputeMeshMinYRelativeToFloor(Transform node, float floorWorldY)
+        {
+            MeshFilter mf = node.GetComponent<MeshFilter>();
+            if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable)
+            {
+                Renderer r = node.GetComponent<Renderer>();
+                return r != null ? (r.bounds.min.y - floorWorldY) : 0f;
+            }
+
+            Vector3[] verts = mf.sharedMesh.vertices;
+            Matrix4x4 l2w = node.localToWorldMatrix;
+            float minY = float.PositiveInfinity;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                float wy = l2w.MultiplyPoint3x4(verts[i]).y;
+                if (wy < minY)
+                {
+                    minY = wy;
+                }
+            }
+
+            return float.IsPositiveInfinity(minY) ? 0f : (minY - floorWorldY);
+        }
+
+        private static float ComputeMeshMaxYRelativeToFloor(Transform node, float floorWorldY)
+        {
+            MeshFilter mf = node.GetComponent<MeshFilter>();
+            if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable)
+            {
+                Renderer r = node.GetComponent<Renderer>();
+                return r != null ? (r.bounds.max.y - floorWorldY) : 0f;
+            }
+
+            Vector3[] verts = mf.sharedMesh.vertices;
+            Matrix4x4 l2w = node.localToWorldMatrix;
+            float maxY = float.NegativeInfinity;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                float wy = l2w.MultiplyPoint3x4(verts[i]).y;
+                if (wy > maxY)
+                {
+                    maxY = wy;
+                }
+            }
+
+            return float.IsNegativeInfinity(maxY) ? 0f : (maxY - floorWorldY);
+        }
+
+        private static void VerifyPbrDetailNormalsAndMatteCalibration(BatchQaReport report)
+        {
+            Texture2D woodDetail = AssetDatabase.LoadAssetAtPath<Texture2D>(BedroomLookDevAssetGenerator.DetailWoodNormalAssetPath);
+            Texture2D fabricDetail = AssetDatabase.LoadAssetAtPath<Texture2D>(BedroomLookDevAssetGenerator.DetailFabricNormalAssetPath);
+
+            string[] requiredDetailMats =
+            {
+                BedroomLookDevAssetGenerator.BedroomMaterialsFolder + "/Mat_Floor_Wood.mat",
+                BedroomLookDevAssetGenerator.BedroomMaterialsFolder + "/Mat_Wood_Warm.mat",
+                BedroomLookDevAssetGenerator.BedroomMaterialsFolder + "/Mat_Fabric_Blanket.mat",
+                BedroomLookDevAssetGenerator.BedroomMaterialsFolder + "/Mat_Fabric_Rug.mat",
+                BedroomLookDevAssetGenerator.DollMaterialsFolder + "/Mat_Doll_ClothLinen.mat"
+            };
+
+            List<string> missingDetail = new List<string>();
+            for (int i = 0; i < requiredDetailMats.Length; i++)
+            {
+                Material mat = AssetDatabase.LoadAssetAtPath<Material>(requiredDetailMats[i]);
+                if (mat == null
+                    || !mat.IsKeywordEnabled("_DETAIL_MULX2")
+                    || mat.GetTexture("_DetailNormalMap") == null)
+                {
+                    missingDetail.Add(Path.GetFileNameWithoutExtension(requiredDetailMats[i]));
+                }
+            }
+
+            bool ok = woodDetail != null && fabricDetail != null && missingDetail.Count == 0;
+            AddAssertion(
+                report,
+                "lookdev_pbr_detail_normals_wired",
+                "LookDev",
+                ok,
+                "512x512 wood & fabric detail normals exist and are wired via _DETAIL_MULX2 on floor/wood/bedding/rug/doll",
+                ok
+                    ? $"WoodDetail={woodDetail.width}px, FabricDetail={fabricDetail.width}px, {requiredDetailMats.Length}/{requiredDetailMats.Length} materials wired"
+                    : $"woodDetail={woodDetail != null}, fabricDetail={fabricDetail != null}, missing=[{string.Join(", ", missingDetail)}]",
+                string.Empty);
+        }
+
+        private static void CaptureBedroomLookDevViews(
+            Scene scene,
+            RoomMoodController moodController,
+            string reportsDir,
+            BatchQaReport report)
+        {
+            GameObject playerGo = FindRootObjectByName(scene, "Player_Doll");
+            DollProceduralAnimator animator = playerGo != null ? playerGo.GetComponent<DollProceduralAnimator>() : null;
+            Vector3 dollPos = playerGo != null ? playerGo.transform.position : BedroomBlockoutSceneMenu.PlayerSpawnPosition;
+            Vector3 dollForward = playerGo != null ? playerGo.transform.forward : Quaternion.Euler(0f, BedroomBlockoutSceneMenu.PlayerSpawnYawDegrees, 0f) * Vector3.forward;
+            Vector3 dollRight = playerGo != null ? playerGo.transform.right : Quaternion.Euler(0f, BedroomBlockoutSceneMenu.PlayerSpawnYawDegrees, 0f) * Vector3.right;
+
+            Vector3 dollCamPos = dollPos + dollForward * 2.10f + dollRight * 0.90f + Vector3.up * 1.02f;
+            Vector3 dollLookTarget = dollPos + Vector3.up * 0.72f;
+
+            // Sunlit open oak-floor staging spot for the low-angle crouched foot-grounding QA shot.
+            Vector3 crouchFloorPos = new Vector3(5.2f, 0.0f, 8.2f);
+            Quaternion crouchFloorRot = Quaternion.Euler(0f, -140f, 0f);
+            Vector3 crouchFwd = crouchFloorRot * Vector3.forward;
+            Vector3 crouchRight = crouchFloorRot * Vector3.right;
+            Vector3 crouchCamPos = crouchFloorPos + crouchRight * 1.48f + crouchFwd * 0.96f + Vector3.up * 0.56f;
+            Vector3 crouchLookTarget = crouchFloorPos + Vector3.up * 0.44f;
+
             var specs = new[]
             {
                 (
-                    name: "unity_Bedroom_Hero_01",
-                    pos: new Vector3(-16.2f, 12.4f, 23.0f),
-                    target: new Vector3(2.8f, 3.8f, -5.5f),
-                    fov: 58f
+                    name: "unity_Doll_Closeup",
+                    mood: RoomMood.MorningSunbeam,
+                    pos: dollCamPos,
+                    target: dollLookTarget,
+                    fov: 38f,
+                    disableDof: true,
+                    crouchFloorShowcase: false
                 ),
                 (
-                    name: "unity_Bedroom_Hero_02",
-                    pos: new Vector3(16.6f, 7.6f, -21.2f),
-                    target: new Vector3(-7.2f, 6.0f, 8.8f),
-                    fov: 56f
+                    name: "unity_Doll_Crouch_Check",
+                    mood: RoomMood.MorningSunbeam,
+                    pos: crouchCamPos,
+                    target: crouchLookTarget,
+                    fov: 34f,
+                    disableDof: true,
+                    crouchFloorShowcase: true
                 ),
                 (
-                    name: "unity_Bedroom_UnderBed",
-                    pos: new Vector3(5.4f, 1.05f, 4.6f),
-                    target: new Vector3(-10.5f, 1.55f, -3.2f),
-                    fov: 48f
+                    name: "unity_Floor_Material_Closeup",
+                    mood: RoomMood.GoldenHourSunset,
+                    pos: new Vector3(4.6f, 1.65f, 4.4f),
+                    target: new Vector3(-1.4f, 2.20f, 0.0f),
+                    fov: 44f,
+                    disableDof: true,
+                    crouchFloorShowcase: false
+                ),
+                (
+                    name: "unity_Bedroom_Morning_Hero",
+                    mood: RoomMood.MorningSunbeam,
+                    pos: new Vector3(16.4f, 8.6f, -20.6f),
+                    target: new Vector3(-6.2f, 5.8f, 9.6f),
+                    fov: 56f,
+                    disableDof: false,
+                    crouchFloorShowcase: false
+                ),
+                (
+                    name: "unity_Bedroom_Golden_Hero",
+                    mood: RoomMood.GoldenHourSunset,
+                    pos: new Vector3(16.4f, 8.6f, -20.6f),
+                    target: new Vector3(-6.2f, 5.8f, 9.6f),
+                    fov: 56f,
+                    disableDof: false,
+                    crouchFloorShowcase: false
+                ),
+                (
+                    name: "unity_Bedroom_Night_Hero",
+                    mood: RoomMood.CozyStarlightNight,
+                    pos: new Vector3(16.4f, 8.6f, -20.6f),
+                    target: new Vector3(-6.2f, 5.8f, 9.6f),
+                    fov: 56f,
+                    disableDof: false,
+                    crouchFloorShowcase: false
+                ),
+                (
+                    name: "unity_Bedroom_WindowView",
+                    mood: RoomMood.MorningSunbeam,
+                    pos: new Vector3(-1.4f, 8.8f, 8.4f),
+                    target: new Vector3(-3.8f, 9.4f, 24.8f),
+                    fov: 54f,
+                    disableDof: false,
+                    crouchFloorShowcase: false
                 )
             };
 
-            for (int i = 0; i < specs.Length; i++)
+            Volume globalVol = UnityEngine.Object.FindFirstObjectByType<Volume>();
+            DepthOfField dofOverride = null;
+            bool originalDofActive = true;
+            if (globalVol != null && globalVol.sharedProfile != null && globalVol.sharedProfile.TryGet(out DepthOfField foundDof))
             {
-                var spec = specs[i];
-                string outPath = Path.Combine(reportsDir, $"{spec.name}.png");
-                bool ok = CaptureSceneCameraSnapshot(
-                    scene,
-                    spec.pos,
-                    spec.target,
-                    spec.fov,
-                    SceneCaptureWidth,
-                    SceneCaptureHeight,
-                    outPath);
+                dofOverride = foundDof;
+                originalDofActive = foundDof.active;
+            }
 
-                report.sceneCaptures.Add(new SceneCaptureRecord
+            ParticleSystem dustPs = null;
+            GameObject atmoRoot = FindRootObjectByName(scene, "Bedroom_Atmosphere");
+            if (atmoRoot != null)
+            {
+                dustPs = atmoRoot.GetComponentInChildren<ParticleSystem>(includeInactive: true);
+            }
+
+            Vector3 savedPlayerPos = playerGo != null ? playerGo.transform.position : Vector3.zero;
+            Quaternion savedPlayerRot = playerGo != null ? playerGo.transform.rotation : Quaternion.identity;
+
+            try
+            {
+                for (int i = 0; i < specs.Length; i++)
                 {
-                    name = spec.name,
-                    pngPath = ok ? outPath : string.Empty,
-                    cameraPosition = spec.pos,
-                    lookTarget = spec.target,
-                    captured = ok
-                });
+                    var spec = specs[i];
+                    if (moodController != null)
+                    {
+                        moodController.ApplyMoodImmediate(spec.mood);
+                    }
 
-                AddAssertion(
-                    report,
-                    $"scene_capture_{spec.name}",
-                    "Captures",
-                    ok && File.Exists(outPath),
-                    $"PNG written to {spec.name}.png",
-                    ok ? outPath : "Capture failed",
-                    string.Empty);
+                    if (dustPs != null && !Application.isPlaying)
+                    {
+                        dustPs.Simulate(4.2f, withChildren: true, restart: true, fixedTimeStep: false);
+                    }
+
+                    if (dofOverride != null)
+                    {
+                        dofOverride.active = spec.disableDof ? false : originalDofActive;
+                    }
+
+                    if (spec.crouchFloorShowcase && playerGo != null && animator != null)
+                    {
+                        playerGo.transform.SetPositionAndRotation(crouchFloorPos, crouchFloorRot);
+                        animator.ApplyStaticPoseForAudit(1.0f, 0f, 0f);
+                        Physics.SyncTransforms();
+                    }
+
+                    string outPath = Path.Combine(reportsDir, $"{spec.name}.png");
+                    bool ok = CaptureSceneCameraSnapshot(
+                        scene,
+                        spec.pos,
+                        spec.target,
+                        spec.fov,
+                        SceneCaptureWidth,
+                        SceneCaptureHeight,
+                        outPath);
+
+                    if (spec.crouchFloorShowcase && playerGo != null && animator != null)
+                    {
+                        animator.ResetToRestPose();
+                        playerGo.transform.SetPositionAndRotation(savedPlayerPos, savedPlayerRot);
+                        Physics.SyncTransforms();
+                    }
+
+                    report.sceneCaptures.Add(new SceneCaptureRecord
+                    {
+                        name = spec.name,
+                        pngPath = ok ? outPath : string.Empty,
+                        cameraPosition = spec.pos,
+                        lookTarget = spec.target,
+                        captured = ok
+                    });
+
+                    AddAssertion(
+                        report,
+                        $"scene_capture_{spec.name}",
+                        "Captures",
+                        ok && File.Exists(outPath),
+                        $"PNG written to {spec.name}.png ({SceneCaptureWidth}x{SceneCaptureHeight} HDR + PostProcess + SMAA High)",
+                        ok ? outPath : "Capture failed",
+                        string.Empty);
+                }
+            }
+            finally
+            {
+                if (playerGo != null && animator != null)
+                {
+                    animator.ResetToRestPose();
+                    playerGo.transform.SetPositionAndRotation(savedPlayerPos, savedPlayerRot);
+                    Physics.SyncTransforms();
+                }
+
+                if (dofOverride != null)
+                {
+                    dofOverride.active = originalDofActive;
+                }
+
+                if (moodController != null)
+                {
+                    moodController.ApplyMoodImmediate(RoomMood.MorningSunbeam);
+                }
             }
         }
 
@@ -1442,21 +2006,22 @@ namespace BedroomDoll.Editor
                 cam.scene = scene;
                 cam.cameraType = CameraType.Game;
                 cam.clearFlags = CameraClearFlags.SolidColor;
-                cam.backgroundColor = new Color(0.03f, 0.05f, 0.10f, 1f);
+                cam.backgroundColor = new Color(0.14f, 0.18f, 0.26f, 1f);
                 cam.cullingMask = ~0;
                 cam.fieldOfView = fovDeg;
                 cam.nearClipPlane = 0.1f;
-                cam.farClipPlane = 200f;
-                cam.allowHDR = false;
+                cam.farClipPlane = 240f;
+                cam.allowHDR = true;
                 cam.allowMSAA = false;
 
                 UniversalAdditionalCameraData camData = cam.GetUniversalAdditionalCameraData();
                 if (camData != null)
                 {
                     camData.renderShadows = true;
-                    camData.renderPostProcessing = false;
-                    camData.volumeLayerMask = 0;
-                    camData.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+                    camData.renderPostProcessing = true;
+                    camData.volumeLayerMask = ~0;
+                    camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                    camData.antialiasingQuality = AntialiasingQuality.High;
                 }
 
                 rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
@@ -2386,6 +2951,25 @@ namespace BedroomDoll.Editor
                 if (string.Equals(roots[i].name, rootName, StringComparison.Ordinal))
                 {
                     return roots[i];
+                }
+            }
+
+            return null;
+        }
+
+        private static Transform FindChildByNameRecursive(Transform root, string targetName)
+        {
+            if (root == null)
+            {
+                return null;
+            }
+
+            Transform[] all = root.GetComponentsInChildren<Transform>(includeInactive: true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (string.Equals(all[i].name, targetName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return all[i];
                 }
             }
 

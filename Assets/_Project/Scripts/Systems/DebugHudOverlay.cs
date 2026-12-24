@@ -5,16 +5,31 @@ using UnityEngine;
 namespace BedroomDoll.Systems
 {
     /// <summary>
-    /// Minimal IMGUI debug readout showing the Sleep Meter, active [E] interact prompt,
-    /// player light-zone exposure, last emitted noise event, and ShadowEntityAI state.
+    /// Context-aware minimal IMGUI HUD overlay:
+    /// - Cozy Showcase Mode (when no horror ShadowEntityAI / ChildSleepSystem is active):
+    ///   Unobtrusive warm mood indicator ([F1] Morning | [F2] Golden | [F3] Night), grapple state,
+    ///   and centered [E] interact prompt.
+    /// - Legacy Sandbox / Greybox Mode (when ChildSleepSystem or ShadowEntityAI is present):
+    ///   Preserves Sleep Meter, Light Zone, Noise readout, and ShadowEntityAI debug telemetry.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DebugHudOverlay : MonoBehaviour
     {
-        [Header("References (Optional Auto-Find)")]
-        [SerializeField] private ChildSleepSystem sleepSystem;
+        private const string MoodLabelMorning = "[F1] Morning";
+        private const string MoodLabelGolden = "[F2] Golden";
+        private const string MoodLabelNight = "[F3] Night";
+        private const string GrappleActiveHint = "Thread Swing Active  |  [Space] Vault  |  Release [RMB]";
+        private const string GrappleTargetedHint = "Grapple Ready  |  Hold [RMB] to Swing";
+        private const string GrappleIdleHint = "[WASD] Move  |  [Space] Jump  |  [C] Crouch  |  [RMB] Swing";
+
+        [Header("Cozy Showcase References (Optional Auto-Find)")]
+        [SerializeField] private RoomMoodController roomMoodController;
+        [SerializeField] private DollSwingController swingController;
         [SerializeField] private PlayerInteractor playerInteractor;
         [SerializeField] private Transform playerTransform;
+
+        [Header("Optional Encounter References (Legacy Greybox)")]
+        [SerializeField] private ChildSleepSystem sleepSystem;
         [SerializeField] private ShadowEntityAI shadowEntity;
 
         [Header("Display")]
@@ -25,10 +40,15 @@ namespace BedroomDoll.Systems
         private GUIStyle m_HeaderStyle;
         private GUIStyle m_LabelStyle;
         private GUIStyle m_StatusStyle;
+        private GUIStyle m_CozyHintStyle;
         private GUIStyle m_PromptStyle;
         private GUIStyle m_CaughtBannerStyle;
+        private GUIStyle m_MoodTabStyle;
+        private readonly GUIContent m_HintContent = new GUIContent();
         private bool m_HasLastNoise;
         private NoiseEvent m_LastNoise;
+
+        private bool IsCozyShowcaseMode => sleepSystem == null && shadowEntity == null;
 
         private void Awake()
         {
@@ -73,12 +93,91 @@ namespace BedroomDoll.Systems
             }
 
             EnsureGuiResources();
-            DrawStatusPanel();
+
+            if (IsCozyShowcaseMode)
+            {
+                DrawCozyShowcaseHud();
+            }
+            else
+            {
+                DrawLegacyEncounterPanel();
+                DrawCaughtNotice();
+            }
+
             DrawInteractPrompt();
-            DrawCaughtNotice();
         }
 
-        private void DrawStatusPanel()
+        private void DrawCozyShowcaseHud()
+        {
+            const float panelX = 16f;
+            const float panelY = 16f;
+            const float pad = 10f;
+            const float topAccentH = 2f;
+            const float tabTopOffset = 8f;
+            const float tabHeight = 22f;
+            const float gapAfterTabs = 7f;
+            const float bottomPad = 10f;
+
+            // Responsive card width prevents unnecessary wrapping while cleanly supporting narrow Game Views.
+            float maxAvailableW = Mathf.Max(320f, Screen.width - panelX * 2f);
+            float panelWidth = Mathf.Min(452f, maxAvailableW);
+            float innerWidth = panelWidth - pad * 2f;
+
+            string grappleText;
+            Color grappleColor;
+            if (swingController != null && swingController.IsSwinging)
+            {
+                grappleText = GrappleActiveHint;
+                grappleColor = new Color(1.00f, 0.90f, 0.52f);
+            }
+            else if (swingController != null && swingController.TargetedAnchor != null)
+            {
+                grappleText = GrappleTargetedHint;
+                grappleColor = new Color(0.55f, 0.96f, 0.92f);
+            }
+            else
+            {
+                grappleText = GrappleIdleHint;
+                grappleColor = new Color(0.90f, 0.87f, 0.82f);
+            }
+
+            m_HintContent.text = grappleText;
+            float hintHeight = Mathf.Max(20f, Mathf.Ceil(m_CozyHintStyle.CalcHeight(m_HintContent, innerWidth)) + 2f);
+            float hintY = panelY + tabTopOffset + tabHeight + gapAfterTabs;
+            float panelHeight = (hintY - panelY) + hintHeight + bottomPad;
+
+            // Soft warm translucent espresso card
+            DrawSolidRect(new Rect(panelX, panelY, panelWidth, panelHeight), new Color(0.11f, 0.09f, 0.08f, 0.74f));
+            DrawSolidRect(new Rect(panelX, panelY, panelWidth, topAccentH), new Color(0.95f, 0.78f, 0.45f, 0.55f));
+
+            RoomMood activeMood = roomMoodController != null
+                ? roomMoodController.CurrentMood
+                : RoomMood.MorningSunbeam;
+
+            float tabW = (innerWidth - 12f) / 3f;
+            float tabY = panelY + tabTopOffset;
+            DrawMoodPill(new Rect(panelX + pad, tabY, tabW, tabHeight), MoodLabelMorning, activeMood == RoomMood.MorningSunbeam);
+            DrawMoodPill(new Rect(panelX + pad + tabW + 6f, tabY, tabW, tabHeight), MoodLabelGolden, activeMood == RoomMood.GoldenHourSunset);
+            DrawMoodPill(new Rect(panelX + pad + (tabW + 6f) * 2f, tabY, tabW, tabHeight), MoodLabelNight, activeMood == RoomMood.CozyStarlightNight);
+
+            m_CozyHintStyle.normal.textColor = grappleColor;
+            GUI.Label(new Rect(panelX + pad, hintY, innerWidth, hintHeight), m_HintContent, m_CozyHintStyle);
+        }
+
+        private void DrawMoodPill(Rect rect, string label, bool isActive)
+        {
+            Color bg = isActive
+                ? new Color(0.86f, 0.54f, 0.24f, 0.85f)
+                : new Color(0.22f, 0.19f, 0.17f, 0.55f);
+            DrawSolidRect(rect, bg);
+
+            m_MoodTabStyle.normal.textColor = isActive
+                ? new Color(1.00f, 0.98f, 0.92f)
+                : new Color(0.76f, 0.72f, 0.67f);
+            GUI.Label(rect, label, m_MoodTabStyle);
+        }
+
+        private void DrawLegacyEncounterPanel()
         {
             const float panelX = 16f;
             const float panelY = 16f;
@@ -127,7 +226,6 @@ namespace BedroomDoll.Systems
                 y += 46f;
             }
 
-            // Light Zone status
             if (playerTransform != null)
             {
                 Vector3 probePoint = playerTransform.position + Vector3.up * playerLightProbeHeight;
@@ -148,7 +246,6 @@ namespace BedroomDoll.Systems
 
             y += 22f;
 
-            // Last emitted noise event
             string noiseText;
             if (m_HasLastNoise)
             {
@@ -164,7 +261,6 @@ namespace BedroomDoll.Systems
 
             y += 22f;
 
-            // Shadow Entity AI status
             if (shadowEntity != null)
             {
                 EntityAIState aiState = shadowEntity.CurrentState;
@@ -235,7 +331,8 @@ namespace BedroomDoll.Systems
                 promptWidth,
                 promptHeight);
 
-            DrawSolidRect(promptRect, new Color(0.08f, 0.09f, 0.12f, 0.85f));
+            DrawSolidRect(promptRect, new Color(0.11f, 0.09f, 0.08f, 0.84f));
+            DrawSolidRect(new Rect(promptRect.x, promptRect.y, promptRect.width, 2f), new Color(0.96f, 0.82f, 0.46f, 0.65f));
             GUI.Label(promptRect, $"[E] {prompt}", m_PromptStyle);
         }
 
@@ -247,6 +344,15 @@ namespace BedroomDoll.Systems
 
         private void ResolveReferences()
         {
+            if (roomMoodController == null)
+            {
+                roomMoodController = GetComponent<RoomMoodController>();
+                if (roomMoodController == null)
+                {
+                    roomMoodController = FindFirstObjectByType<RoomMoodController>();
+                }
+            }
+
             if (sleepSystem == null)
             {
                 sleepSystem = GetComponent<ChildSleepSystem>();
@@ -259,6 +365,11 @@ namespace BedroomDoll.Systems
             if (playerInteractor == null)
             {
                 playerInteractor = FindFirstObjectByType<PlayerInteractor>();
+            }
+
+            if (swingController == null)
+            {
+                swingController = FindFirstObjectByType<DollSwingController>();
             }
 
             if (playerTransform == null)
@@ -315,6 +426,20 @@ namespace BedroomDoll.Systems
                 };
             }
 
+            if (m_CozyHintStyle == null)
+            {
+                m_CozyHintStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 12,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.UpperLeft,
+                    wordWrap = true,
+                    clipping = TextClipping.Overflow,
+                    richText = false,
+                    padding = new RectOffset(0, 0, 1, 1)
+                };
+            }
+
             if (m_LabelStyle == null)
             {
                 m_LabelStyle = new GUIStyle(GUI.skin.label)
@@ -333,7 +458,7 @@ namespace BedroomDoll.Systems
                     fontStyle = FontStyle.Bold,
                     alignment = TextAnchor.MiddleCenter
                 };
-                m_PromptStyle.normal.textColor = new Color(0.98f, 0.96f, 0.86f);
+                m_PromptStyle.normal.textColor = new Color(0.99f, 0.95f, 0.84f);
             }
 
             if (m_CaughtBannerStyle == null)
@@ -345,6 +470,16 @@ namespace BedroomDoll.Systems
                     alignment = TextAnchor.MiddleCenter
                 };
                 m_CaughtBannerStyle.normal.textColor = new Color(1f, 0.90f, 0.86f);
+            }
+
+            if (m_MoodTabStyle == null)
+            {
+                m_MoodTabStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 11,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
             }
         }
 

@@ -1,3 +1,4 @@
+using System;
 using BedroomDoll.Systems;
 using UnityEngine;
 
@@ -22,6 +23,8 @@ namespace BedroomDoll.Player
         [SerializeField] private DollSwingController swingController;
         [Tooltip("Placeholder visual child scaled on crouch while keeping its bottom planted at local Y = 0.")]
         [SerializeField] private Transform visualRoot;
+        [Tooltip("Scale visualRoot Y on crouch (true for simple capsule greybox; false when DollProceduralAnimator drives articulated crouch).")]
+        [SerializeField] private bool scaleVisualRootOnCrouch = true;
         [Tooltip("Camera follow/look target whose local Y shifts smoothly on crouch without being scaled.")]
         [SerializeField] private Transform cameraTarget;
         [Tooltip("Optional override for camera-relative movement. Defaults to Camera.main.")]
@@ -69,12 +72,26 @@ namespace BedroomDoll.Player
         public bool IsCrouching => m_IsCrouching;
         public bool IsEncounterFrozen => m_IsEncounterFrozen;
         public bool IsSwinging => swingController != null && swingController.IsSwinging;
+        public bool IsSprinting => m_IsGrounded
+            && !m_IsCrouching
+            && inputReader != null
+            && inputReader.IsSprintHeld
+            && m_PlanarVelocity.sqrMagnitude > 0.25f;
         public float PlanarSpeed => IsSwinging
             ? new Vector2(swingController.SwingVelocity.x, swingController.SwingVelocity.z).magnitude
             : m_PlanarVelocity.magnitude;
+        public float VerticalVelocity => IsSwinging ? swingController.SwingVelocity.y : m_VerticalVelocity;
+        public float CrouchBlend => config != null
+            ? Mathf.InverseLerp(config.StandingHeight, config.CrouchedHeight, m_CurrentHeight)
+            : (m_IsCrouching ? 1f : 0f);
+        public float WalkSpeed => config != null ? config.WalkSpeed : 4.5f;
+        public float SprintSpeed => config != null ? config.SprintSpeed : 7.0f;
         public Vector3 Velocity => IsSwinging
             ? swingController.SwingVelocity
             : (m_PlanarVelocity + Vector3.up * m_VerticalVelocity);
+
+        public event Action Jumped;
+        public event Action<float> Landed;
 
         private void Awake()
         {
@@ -284,7 +301,7 @@ namespace BedroomDoll.Player
                 transform.SetPositionAndRotation(worldPosition, worldRotation);
             }
 
-            if (visualRoot != null)
+            if (visualRoot != null && scaleVisualRootOnCrouch)
             {
                 visualRoot.localScale = m_InitialVisualScale;
                 visualRoot.localPosition = m_InitialVisualLocalPosition;
@@ -348,8 +365,10 @@ namespace BedroomDoll.Player
             {
                 if (!wasGrounded)
                 {
-                    TryEmitHardLandingNoise(m_PeakDownwardSpeed);
+                    float impactSpeed = m_PeakDownwardSpeed;
+                    TryEmitHardLandingNoise(impactSpeed);
                     m_PeakDownwardSpeed = 0f;
+                    Landed?.Invoke(impactSpeed);
                 }
 
                 m_CoyoteTimer = config.CoyoteTime;
@@ -423,7 +442,7 @@ namespace BedroomDoll.Player
             m_Controller.center = new Vector3(0f, m_CurrentHeight * 0.5f, 0f);
             m_Controller.stepOffset = m_IsGrounded ? GetSafeStepOffset(m_CurrentHeight) : 0f;
 
-            if (visualRoot != null)
+            if (visualRoot != null && scaleVisualRootOnCrouch)
             {
                 float heightRatio = m_CurrentHeight / config.StandingHeight;
                 visualRoot.localScale = new Vector3(
@@ -546,6 +565,7 @@ namespace BedroomDoll.Player
                 m_IsGrounded = false;
                 m_PeakDownwardSpeed = 0f;
                 m_Controller.stepOffset = 0f;
+                Jumped?.Invoke();
                 return;
             }
 
