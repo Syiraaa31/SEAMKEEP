@@ -57,10 +57,11 @@ Before concluding or pausing at `[STOP-GATE]` on **any** gameplay, animation, ph
 
 1. **Run Relevant `SeamkeepMCPDiagnostics` Probes** (native MCP tools or `Tools/Seamkeep/QA/*` menu items):
    - `seamkeep_foot_slide_audit` — Walk/Crouch/Push planted-foot slip `<= 0.06 UU`, Run `<= 0.09 UU`, zero pre-brace Push sliding.
-   - `seamkeep_contact_clipping_audit` — Push hand/head/chest penetration `<= 0.025 UU`, Crouch ceiling clearance, clean `LedgeClimb`.
+   - `seamkeep_contact_clipping_audit` — Push hand/head/chest penetration `<= 0.025 UU`, Crouch ceiling clearance, and `LedgeClimb` (`1.40 UU` & `2.00 UU`) hand gap `<= 0.045 UU`, wall-foot gap `<= 0.060 UU`, limb/body penetration `<= 0.025 UU`, and grounded top finish.
    - `seamkeep_camera_occlusion_audit` — `0` occluded orbit angles & `0` near-plane clips in open space and crouch tunnels.
-   - `seamkeep_capture_contact_closeups` — Saves `QA_Reports/qa_closeup_push_hands.png`, `qa_closeup_push_feet.png`, `qa_closeup_crouch.png`.
+   - `seamkeep_capture_contact_closeups` — Saves `QA_Reports/qa_closeup_push_hands.png`, `qa_closeup_push_feet.png`, `qa_closeup_crouch.png`, `qa_closeup_ledge_side.png`, and `qa_closeup_ledge_front.png`.
    - `seamkeep_scene_readiness_audit` — `0` missing/pink materials, `0` missing scripts, `0` props floating `> 0.01 UU`, `0` missing walkable colliders, `>= 60 FPS` after warmup.
+   - `seamkeep_entity_integrity_audit` — **(Mandatory Probe #6 on every scene build & gameplay task)** Audits BOTH Edit Mode and Play Mode; hard-fails if `Player_SeamDoll` count `!= 1`, total `SK_SeamDoll`/`CC0_SourceAvatar` rigged visual hierarchies (including leaked non-preview `HideAndDontSave` clones) `!= 1`, `SeamDollAnimatorIKRelay` `!= 1`, any active `Animator` lacks controller/valid avatar or stays stuck in T-Pose during Play Mode, or duplicate `MainCamera`/`AudioListener`/`CM_SeamkeepCamera`/singleton managers exist.
 2. **Console & Visual Gate:**
    - Run `read_console` and verify **`0` errors and `0` warnings**.
    - Visually inspect live PlayMode close-up (`qa_closeup_*.png`) and overview/filmstrip screenshots with `read_file` before reporting success.

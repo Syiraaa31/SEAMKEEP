@@ -72,6 +72,11 @@ namespace Seamkeep.Core
         [SerializeField] private float ledgeClimbDuration = 0.80f;
         [SerializeField] private float ledgeStandForwardInset = 0.38f;
         [SerializeField] private float ledgeStandClearanceRadius = 0.23f;
+        [SerializeField] private float ledgeClimbStandoff = 0.22f;
+        [SerializeField] private float ledgeHandEdgeInset = 0.025f;
+        [SerializeField] private float ledgeHandSurfaceOffset = 0.032f;
+        [SerializeField] private float ledgeFootWallOffset = 0.055f;
+        [SerializeField] private float ledgeFootTopOffset = 0.055f;
 
         [Header("Box Push (Calibrated to Anim_Push Stride & Reach)")]
         [SerializeField] private float pushSpeed = 0.65f;
@@ -161,6 +166,11 @@ namespace Seamkeep.Core
         public float LedgeClimbDuration => ledgeClimbDuration;
         public float LedgeStandForwardInset => ledgeStandForwardInset;
         public float LedgeStandClearanceRadius => ledgeStandClearanceRadius;
+        public float LedgeClimbStandoff => ledgeClimbStandoff;
+        public float LedgeHandEdgeInset => ledgeHandEdgeInset;
+        public float LedgeHandSurfaceOffset => ledgeHandSurfaceOffset;
+        public float LedgeFootWallOffset => ledgeFootWallOffset;
+        public float LedgeFootTopOffset => ledgeFootTopOffset;
 
         public float PushSpeed => pushSpeed;
         public float PushGraceDuration => pushGraceDuration;

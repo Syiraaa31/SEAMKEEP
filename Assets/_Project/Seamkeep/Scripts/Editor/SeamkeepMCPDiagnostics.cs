@@ -45,7 +45,7 @@ namespace Seamkeep.Editor
 
     [McpForUnityTool(
         "seamkeep_contact_clipping_audit",
-        Description = "Runs live PlayMode Push, Crouch, and LedgeClimb contact clipping audit. Hard-fails if LeftHand/RightHand penetrate > 0.025 UU into pushed block or Head/Beanie penetrates low ceilings.",
+        Description = "Runs live PlayMode Push, Crouch, and LedgeClimb (1.40 UU & 2.00 UU) contact clipping & floating-gap audit. Hard-fails if hands/feet/knees/head/chest penetrate > 0.025 UU or if LedgeClimb hands/feet float off the ledge lip or wall.",
         AutoRegister = true,
         Group = "core",
         RequiresPolling = true,
@@ -95,7 +95,7 @@ namespace Seamkeep.Editor
 
     [McpForUnityTool(
         "seamkeep_capture_contact_closeups",
-        Description = "Captures high-res PlayMode contact close-up PNGs (QA_Reports/qa_closeup_push_hands.png, qa_closeup_push_feet.png, qa_closeup_crouch.png) for mandatory visual inspection.",
+        Description = "Captures high-res PlayMode contact close-up PNGs (qa_closeup_push_hands.png, qa_closeup_push_feet.png, qa_closeup_crouch.png, qa_closeup_ledge_side.png, qa_closeup_ledge_front.png) for mandatory visual inspection.",
         AutoRegister = true,
         Group = "core",
         RequiresPolling = true,
@@ -146,6 +146,34 @@ namespace Seamkeep.Editor
         }
     }
 
+    [McpForUnityTool(
+        "seamkeep_entity_integrity_audit",
+        Description = "Audits active scene in BOTH Edit Mode and Play Mode. Hard-fails if Player_SeamDoll count != 1, SK_SeamDoll rigged hierarchies (including leaked HideAndDontSave clones) != 1, any Animator lacks controller/valid avatar or stays stuck in T-Pose, or duplicate cameras/listeners/managers exist.",
+        AutoRegister = true,
+        Group = "core",
+        RequiresPolling = true,
+        PollAction = "status",
+        MaxPollSeconds = 60)]
+    public static class SeamkeepEntityIntegrityAuditTool
+    {
+        public sealed class Parameters
+        {
+            [ToolParameter("Action: 'run' to start audit (default) or 'status' to poll/read result.", Required = false, DefaultValue = "run")]
+            public string action { get; set; }
+
+            [ToolParameter("Optional Unity scene path to open before auditing.", Required = false)]
+            public string scene_path { get; set; }
+
+            [ToolParameter("Whether to also enter PlayMode to verify live Animator/T-Pose & runtime entity counts (default true).", Required = false, DefaultValue = "true")]
+            public bool check_playmode { get; set; } = true;
+        }
+
+        public static object HandleCommand(JObject @params)
+        {
+            return SeamkeepMCPDiagnostics.HandleMcpToolCommand(SeamkeepMCPDiagnostics.ProbeKind.EntityIntegrity, @params);
+        }
+    }
+
     // =========================================================================
     // SEAMKEEP Autonomous Bug-Hunter Diagnostics Engine (Menu + MCP + JSON)
     // =========================================================================
@@ -160,6 +188,7 @@ namespace Seamkeep.Editor
             CameraOcclusion = 3,
             CaptureCloseups = 4,
             SceneReadiness = 5,
+            EntityIntegrity = 6,
             All = 99
         }
 
@@ -167,11 +196,14 @@ namespace Seamkeep.Editor
         private const string PrefRunningState = "Seamkeep_Diag_RunningState"; // "", "starting", "running", "done"
         private const string PrefMeasureFps = "Seamkeep_Diag_MeasureFps";
         private const string PrefActiveReportPath = "Seamkeep_Diag_ReportPath";
+        private const string PrefEditIntegrityJson = "Seamkeep_Diag_EditIntegrityJson";
 
         private const float PlantHeightToleranceUu = 0.06f;
         private const float WalkPushSlipLimitUu = 0.06f;
         private const float RunSlipLimitUu = 0.09f;
         private const float PenetrationLimitUu = 0.025f;
+        private const float LedgeHandMaxGapLimitUu = 0.045f;
+        private const float LedgeFootWallMaxGapLimitUu = 0.060f;
         private const float FloatingPropLimitUu = 0.01f;
         private const float MinTargetFps = 60.0f;
 
@@ -210,6 +242,26 @@ namespace Seamkeep.Editor
         }
 
         [Serializable]
+        public sealed class LedgeAuditMetrics
+        {
+            public string ledgeName;
+            public float targetTopY;
+            public bool completed;
+            public int handSamples;
+            public float leftHandMaxPenUu;
+            public float rightHandMaxPenUu;
+            public float leftHandMaxGapUu;
+            public float rightHandMaxGapUu;
+            public int wallFootSamples;
+            public float wallFootMinGapUu = 99f;
+            public float wallFootMaxGapUu;
+            public float limbBodyMaxPenUu;
+            public float finishMinFootY = 99f;
+            public float finishFootTopGapUu;
+            public float exitPopUu;
+        }
+
+        [Serializable]
         public sealed class ContactClippingReport
         {
             public string probe = "seamkeep_contact_clipping_audit";
@@ -225,6 +277,8 @@ namespace Seamkeep.Editor
             public float crouchHeadCeilingMaxPenetrationUu;
             public float ledgeHeadChestMaxPenetrationUu;
             public bool ledgeClimbCompleted;
+            public LedgeAuditMetrics ledge140 = new LedgeAuditMetrics { ledgeName = "Ledge_BookStack_140", targetTopY = 1.40f };
+            public LedgeAuditMetrics ledge200 = new LedgeAuditMetrics { ledgeName = "Ledge_BookStack_200", targetTopY = 2.00f };
             public List<DiagAssertion> assertions = new List<DiagAssertion>();
             public List<string> failures = new List<string>();
         }
@@ -265,9 +319,41 @@ namespace Seamkeep.Editor
             public string pushHandsImage;
             public string pushFeetImage;
             public string crouchImage;
+            public string ledgeSideImage;
+            public string ledgeFrontImage;
             public float capturePushLeftHandPenUu;
             public float capturePushRightHandPenUu;
             public float capturePushStandoffUu;
+            public List<string> failures = new List<string>();
+        }
+
+        [Serializable]
+        public sealed class EntityIntegritySnapshot
+        {
+            public string mode; // "EditMode" or "PlayMode"
+            public int playerSeamDollCount;
+            public int dollRigHierarchyCount;
+            public int ikRelayCount;
+            public int invalidAnimatorCount;
+            public int tPoseStuckAnimatorCount;
+            public int leakedHiddenDollCount;
+            public int mainCameraCount;
+            public int audioListenerCount;
+            public int cmCameraCount;
+            public int duplicateManagerCount;
+            public List<string> findings = new List<string>();
+        }
+
+        [Serializable]
+        public sealed class EntityIntegrityReport
+        {
+            public string probe = "seamkeep_entity_integrity_audit";
+            public string timestampUtc;
+            public string sceneName;
+            public bool passed;
+            public EntityIntegritySnapshot editMode;
+            public EntityIntegritySnapshot playMode;
+            public List<DiagAssertion> assertions = new List<DiagAssertion>();
             public List<string> failures = new List<string>();
         }
 
@@ -306,6 +392,7 @@ namespace Seamkeep.Editor
             public CameraOcclusionReport cameraOcclusion;
             public ContactCloseupsReport contactCloseups;
             public SceneReadinessReport sceneReadiness;
+            public EntityIntegrityReport entityIntegrity;
             public List<string> failures = new List<string>();
         }
 
@@ -327,8 +414,130 @@ namespace Seamkeep.Editor
         [MenuItem("Tools/Seamkeep/QA/5. Scene Readiness Audit", false, 34)]
         public static void MenuSceneReadinessAudit() => StartProbe(ProbeKind.SceneReadiness, null, true);
 
+        [MenuItem("Tools/Seamkeep/QA/6. Entity Integrity Audit", false, 35)]
+        public static void MenuEntityIntegrityAudit() => StartProbe(ProbeKind.EntityIntegrity, null, true);
+
+        [MenuItem("Tools/Seamkeep/QA/Purge Leaked Doll Clones", false, 40)]
+        public static void MenuPurgeLeakedClones()
+        {
+            int removed = PurgeLeakedDollClonesOnly();
+            Debug.Log($"[Seamkeep Diagnostics] Purged {removed} leaked non-preview doll clone(s).");
+        }
+
         [MenuItem("Tools/Seamkeep/QA/Run All Autonomous Diagnostics", false, 45)]
         public static void MenuRunAllDiagnostics() => StartProbe(ProbeKind.All, null, true);
+
+        /// <summary>
+        /// Strictly idempotent pre-spawn sanitizer called by Seamkeep scene builders BEFORE
+        /// creating Player_SeamDoll: destroys any pre-existing Player_SeamDoll, stray SK_SeamDoll
+        /// rigs in the active scene, AND any leaked non-preview HideAndDontSave SK_SeamDoll(Clone) ghosts.
+        /// </summary>
+        public static int PurgeExistingDollsAndLeakedClones()
+        {
+            int destroyed = 0;
+            Scene activeScene = SceneManager.GetActiveScene();
+            HashSet<GameObject> toDestroy = new HashSet<GameObject>();
+
+            // 1. Any existing Player_SeamDoll or SeamDollController in loaded scenes
+            SeamDollController[] controllers = UnityEngine.Object.FindObjectsByType<SeamDollController>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < controllers.Length; i++)
+            {
+                if (controllers[i] != null)
+                {
+                    toDestroy.Add(controllers[i].transform.root.gameObject);
+                }
+            }
+
+            if (activeScene.IsValid())
+            {
+                GameObject[] roots = activeScene.GetRootGameObjects();
+                for (int r = 0; r < roots.Length; r++)
+                {
+                    GameObject root = roots[r];
+                    if (root == null) continue;
+                    if (IsDollHierarchyName(root.name) || root.GetComponentInChildren<SeamDollAnimatorIKRelay>(true) != null)
+                    {
+                        toDestroy.Add(root);
+                    }
+                }
+            }
+
+            // 2. Any non-persistent, non-preview leaked HideAndDontSave SK_SeamDoll / CC0_SourceAvatar clones
+            CollectLeakedNonPreviewDollRoots(toDestroy);
+
+            foreach (GameObject go in toDestroy)
+            {
+                if (go != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(go);
+                    destroyed++;
+                }
+            }
+
+            return destroyed;
+        }
+
+        /// <summary>
+        /// Purges ONLY leaked non-preview HideAndDontSave doll clones outside valid loaded scenes
+        /// (leaves the legitimate Player_SeamDoll in the active scene untouched).
+        /// </summary>
+        public static int PurgeLeakedDollClonesOnly()
+        {
+            HashSet<GameObject> leaked = new HashSet<GameObject>();
+            CollectLeakedNonPreviewDollRoots(leaked);
+            int removed = 0;
+            foreach (GameObject go in leaked)
+            {
+                if (go != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(go);
+                    removed++;
+                }
+            }
+
+            return removed;
+        }
+
+        private static void CollectLeakedNonPreviewDollRoots(HashSet<GameObject> targetSet)
+        {
+            SkinnedMeshRenderer[] allSmrs = Resources.FindObjectsOfTypeAll<SkinnedMeshRenderer>();
+            for (int i = 0; i < allSmrs.Length; i++)
+            {
+                SkinnedMeshRenderer smr = allSmrs[i];
+                if (smr == null || EditorUtility.IsPersistent(smr)) continue;
+                GameObject root = smr.transform.root.gameObject;
+                if (root == null || EditorUtility.IsPersistent(root)) continue;
+                if (EditorSceneManager.IsPreviewScene(root.scene)) continue;
+
+                // Unassigned/invalid scene (handle == 0, HideAndDontSave ghost) OR stray SK_SeamDoll clone
+                if (!root.scene.IsValid() && (IsDollHierarchyName(root.name) || IsDollHierarchyName(smr.name)))
+                {
+                    targetSet.Add(root);
+                }
+            }
+
+            Animator[] allAnims = Resources.FindObjectsOfTypeAll<Animator>();
+            for (int i = 0; i < allAnims.Length; i++)
+            {
+                Animator anim = allAnims[i];
+                if (anim == null || EditorUtility.IsPersistent(anim)) continue;
+                GameObject root = anim.transform.root.gameObject;
+                if (root == null || EditorUtility.IsPersistent(root)) continue;
+                if (EditorSceneManager.IsPreviewScene(root.scene)) continue;
+
+                if (!root.scene.IsValid() && (IsDollHierarchyName(root.name) || IsDollHierarchyName(anim.name)))
+                {
+                    targetSet.Add(root);
+                }
+            }
+        }
+
+        private static bool IsDollHierarchyName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            return name.IndexOf("SeamDoll", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("CC0_SourceAvatar", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
 
         // =====================================================================
         // MCP Tool Entry Point
@@ -338,6 +547,7 @@ namespace Seamkeep.Editor
             string action = (@params?["action"]?.ToString() ?? "run").Trim().ToLowerInvariant();
             string scenePath = @params?["scene_path"]?.ToString();
             bool measureFps = @params?["measure_fps"] == null || @params["measure_fps"].ToObject<bool>();
+            bool checkPlayMode = @params?["check_playmode"] == null || @params["check_playmode"].ToObject<bool>();
 
             if (action == "status")
             {
@@ -358,8 +568,28 @@ namespace Seamkeep.Editor
                 }
 
                 SceneReadinessReport rep = RunStaticSceneReadinessChecks();
+                EvaluateSceneReadinessReport(rep);
                 string path = WriteReport(GetReportFileName(ProbeKind.SceneReadiness), rep);
                 return BuildFinalMcpResult(rep.passed, $"Scene readiness audit {(rep.passed ? "PASSED" : "HARD-FAILED")}.", path, rep);
+            }
+
+            // Edit-only EntityIntegrity runs synchronously when check_playmode=false
+            if (kind == ProbeKind.EntityIntegrity && !checkPlayMode && !EditorApplication.isPlaying)
+            {
+                if (!EnsureSceneOpen(scenePath, requireDoll: false, out string openErr))
+                {
+                    return new ErrorResponse(openErr);
+                }
+
+                EntityIntegrityReport rep = new EntityIntegrityReport
+                {
+                    timestampUtc = DateTime.UtcNow.ToString("O"),
+                    sceneName = SceneManager.GetActiveScene().name,
+                    editMode = CaptureEntityIntegritySnapshot(isPlayMode: false)
+                };
+                EvaluateEntityIntegrityReport(rep);
+                string path = WriteReport(GetReportFileName(ProbeKind.EntityIntegrity), rep);
+                return BuildFinalMcpResult(rep.passed, $"Entity integrity audit (EditMode) {(rep.passed ? "PASSED" : "HARD-FAILED")}.", path, rep);
             }
 
             if (EditorApplication.isPlayingOrWillChangePlaymode && _active)
@@ -434,13 +664,24 @@ namespace Seamkeep.Editor
             error = null;
             reportPath = Path.Combine(GetReportsDir(), GetReportFileName(kind));
 
-            bool requireDoll = kind != ProbeKind.SceneReadiness;
+            bool requireDoll = kind != ProbeKind.SceneReadiness && kind != ProbeKind.EntityIntegrity;
             if (!EditorApplication.isPlaying)
             {
                 if (!EnsureSceneOpen(scenePath, requireDoll, out error))
                 {
                     Debug.LogError($"[Seamkeep Diagnostics] {error}");
                     return false;
+                }
+
+                // Capture EditMode Entity Integrity snapshot BEFORE entering PlayMode (survives Domain Reload!)
+                if (kind == ProbeKind.EntityIntegrity || kind == ProbeKind.All)
+                {
+                    EntityIntegritySnapshot editSnap = CaptureEntityIntegritySnapshot(isPlayMode: false);
+                    EditorPrefs.SetString(PrefEditIntegrityJson, JsonUtility.ToJson(editSnap));
+                }
+                else
+                {
+                    EditorPrefs.DeleteKey(PrefEditIntegrityJson);
                 }
             }
 
@@ -509,17 +750,20 @@ namespace Seamkeep.Editor
         {
             None = 0,
             Warmup,
+            EntityIntegrity_Play,
             FootSlide_Walk,
             FootSlide_Run,
             FootSlide_CrouchWalk,
             FootSlide_Push,
             Clipping_Push,
             Clipping_Crouch,
-            Clipping_Ledge,
+            Clipping_Ledge140,
+            Clipping_Ledge200,
             Camera_OpenSweep,
             Camera_TunnelSweep,
             Closeups_Push,
             Closeups_Crouch,
+            Closeups_Ledge,
             Readiness_Fps,
             Finalize
         }
@@ -583,6 +827,8 @@ namespace Seamkeep.Editor
         private static Animator _animator;
         private static Transform _leftFoot;
         private static Transform _rightFoot;
+        private static Transform _leftLowerLeg;
+        private static Transform _rightLowerLeg;
         private static Transform _leftHand;
         private static Transform _rightHand;
         private static Transform _head;
@@ -603,6 +849,7 @@ namespace Seamkeep.Editor
         private static CameraOcclusionReport _camReport;
         private static ContactCloseupsReport _closeupReport;
         private static SceneReadinessReport _readinessReport;
+        private static EntityIntegrityReport _entityReport;
 
         // Stage scratch state
         private static FootSlipTracker _slipTracker;
@@ -611,11 +858,16 @@ namespace Seamkeep.Editor
         private static Vector3 _pushBraceRefPos;
         private static bool _ledgeJumpSent;
         private static bool _ledgeSawClimb;
+        private static Collider _activeLedgeCollider;
         private static int _camAngleIndex;
         private static float _camAngleTimer;
         private static bool _capturedPushHands;
         private static bool _capturedPushFeet;
         private static bool _capturedCrouch;
+        private static readonly List<Color32[]> LedgeSideTiles = new List<Color32[]>(4);
+        private static readonly List<Color32[]> LedgeFrontTiles = new List<Color32[]>(2);
+        private static int _ledgeSideCaptureIdx;
+        private static int _ledgeFrontCaptureIdx;
         private static float _fpsAccumTime;
         private static int _fpsFrames;
         private static readonly float[] OrbitAngles = { 0f, 90f, 180f, 270f };
@@ -663,6 +915,8 @@ namespace Seamkeep.Editor
             {
                 _leftFoot = _animator.GetBoneTransform(HumanBodyBones.LeftFoot);
                 _rightFoot = _animator.GetBoneTransform(HumanBodyBones.RightFoot);
+                _leftLowerLeg = _animator.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
+                _rightLowerLeg = _animator.GetBoneTransform(HumanBodyBones.RightLowerLeg);
                 _leftHand = _animator.GetBoneTransform(HumanBodyBones.LeftHand);
                 _rightHand = _animator.GetBoneTransform(HumanBodyBones.RightHand);
                 _head = _animator.GetBoneTransform(HumanBodyBones.Head);
@@ -688,9 +942,25 @@ namespace Seamkeep.Editor
             _camReport = null;
             _closeupReport = null;
             _readinessReport = null;
+            _entityReport = null;
 
             _stageQueue = new Queue<Stage>();
             _stageQueue.Enqueue(Stage.Warmup);
+
+            if (kind == ProbeKind.EntityIntegrity || kind == ProbeKind.All)
+            {
+                _entityReport = new EntityIntegrityReport
+                {
+                    timestampUtc = nowUtc,
+                    sceneName = sceneName
+                };
+                string editJson = EditorPrefs.GetString(PrefEditIntegrityJson, string.Empty);
+                if (!string.IsNullOrEmpty(editJson))
+                {
+                    _entityReport.editMode = JsonUtility.FromJson<EntityIntegritySnapshot>(editJson);
+                }
+                _stageQueue.Enqueue(Stage.EntityIntegrity_Play);
+            }
 
             if (kind == ProbeKind.FootSlide || kind == ProbeKind.All)
             {
@@ -712,7 +982,8 @@ namespace Seamkeep.Editor
                 };
                 _stageQueue.Enqueue(Stage.Clipping_Push);
                 _stageQueue.Enqueue(Stage.Clipping_Crouch);
-                _stageQueue.Enqueue(Stage.Clipping_Ledge);
+                _stageQueue.Enqueue(Stage.Clipping_Ledge140);
+                _stageQueue.Enqueue(Stage.Clipping_Ledge200);
             }
 
             if (kind == ProbeKind.CameraOcclusion || kind == ProbeKind.All)
@@ -728,6 +999,7 @@ namespace Seamkeep.Editor
                 CreateCloseupCamera();
                 _stageQueue.Enqueue(Stage.Closeups_Push);
                 _stageQueue.Enqueue(Stage.Closeups_Crouch);
+                _stageQueue.Enqueue(Stage.Closeups_Ledge);
             }
 
             if (kind == ProbeKind.SceneReadiness || kind == ProbeKind.All)
@@ -826,7 +1098,10 @@ namespace Seamkeep.Editor
             switch (_stage)
             {
                 case Stage.Warmup:
-                    if (_stageTime >= 0.20f) AdvanceStage();
+                    if (_stageTime >= 0.25f) AdvanceStage();
+                    break;
+                case Stage.EntityIntegrity_Play:
+                    TickEntityIntegrityPlay();
                     break;
                 case Stage.FootSlide_Walk:
                     TickFootSlideWalk();
@@ -846,8 +1121,11 @@ namespace Seamkeep.Editor
                 case Stage.Clipping_Crouch:
                     TickClippingCrouch();
                     break;
-                case Stage.Clipping_Ledge:
-                    TickClippingLedge();
+                case Stage.Clipping_Ledge140:
+                    TickClippingLedge(_clipReport.ledge140, isHigh200: false);
+                    break;
+                case Stage.Clipping_Ledge200:
+                    TickClippingLedge(_clipReport.ledge200, isHigh200: true);
                     break;
                 case Stage.Camera_OpenSweep:
                     TickCameraSweep(isTunnel: false, dt);
@@ -860,6 +1138,9 @@ namespace Seamkeep.Editor
                     break;
                 case Stage.Closeups_Crouch:
                     TickCloseupsCrouch();
+                    break;
+                case Stage.Closeups_Ledge:
+                    TickCloseupsLedge();
                     break;
                 case Stage.Readiness_Fps:
                     TickReadinessFps();
@@ -912,8 +1193,18 @@ namespace Seamkeep.Editor
                     SetupCrouchTunnelScenario();
                     break;
 
-                case Stage.Clipping_Ledge:
-                    SetupLedgeScenario();
+                case Stage.EntityIntegrity_Play:
+                    if (_input != null) _input.SetVirtualInput(default);
+                    break;
+
+                case Stage.Clipping_Ledge140:
+                    SetupLedgeScenario(isHigh200: false);
+                    _ledgeJumpSent = false;
+                    _ledgeSawClimb = false;
+                    break;
+
+                case Stage.Clipping_Ledge200:
+                    SetupLedgeScenario(isHigh200: true);
                     _ledgeJumpSent = false;
                     _ledgeSawClimb = false;
                     break;
@@ -941,6 +1232,16 @@ namespace Seamkeep.Editor
                 case Stage.Closeups_Crouch:
                     SetupCrouchTunnelScenario();
                     _capturedCrouch = false;
+                    break;
+
+                case Stage.Closeups_Ledge:
+                    SetupLedgeScenario(isHigh200: false);
+                    _ledgeJumpSent = false;
+                    _ledgeSawClimb = false;
+                    LedgeSideTiles.Clear();
+                    LedgeFrontTiles.Clear();
+                    _ledgeSideCaptureIdx = 0;
+                    _ledgeFrontCaptureIdx = 0;
                     break;
 
                 case Stage.Readiness_Fps:
@@ -1011,13 +1312,20 @@ namespace Seamkeep.Editor
             }
         }
 
-        private static void SetupLedgeScenario()
+        private static void SetupLedgeScenario(bool isHigh200)
         {
+            _activeLedgeCollider = null;
             if (_doll == null) return;
             if (_camRig != null) _camRig.SetOrbitalYaw(0f);
             if (IsGymScene)
             {
-                _doll.TeleportTo(new Vector3(3.2f, 0.03f, 5.20f), Quaternion.identity);
+                string ledgeName = isHigh200 ? "Ledge_BookStack_200" : "Ledge_BookStack_140";
+                GameObject ledgeGo = GameObject.Find(ledgeName);
+                _activeLedgeCollider = ledgeGo != null ? ledgeGo.GetComponentInChildren<Collider>() : null;
+                Vector3 startPos = isHigh200
+                    ? new Vector3(7.4f, 0.03f, 5.05f)
+                    : new Vector3(3.2f, 0.03f, 5.20f);
+                _doll.TeleportTo(startPos, Quaternion.identity);
             }
             else
             {
@@ -1221,63 +1529,158 @@ namespace Seamkeep.Editor
             }
         }
 
-        private static void TickClippingLedge()
+        private static void TickClippingLedge(LedgeAuditMetrics metrics, bool isHigh200)
         {
             if (_doll == null || _input == null || !IsGymScene)
             {
+                if (metrics != null && !IsGymScene) metrics.completed = true;
                 if (_clipReport != null && !IsGymScene) _clipReport.ledgeClimbCompleted = true;
                 AdvanceStage();
                 return;
             }
 
+            float jumpTriggerZ = isHigh200 ? 5.65f : 5.76f;
             bool jumpPress = false;
-            if (!_ledgeJumpSent && _doll.transform.position.z >= 5.76f)
+            if (!_ledgeJumpSent && _doll.transform.position.z >= jumpTriggerZ)
             {
                 _ledgeJumpSent = true;
                 jumpPress = true;
             }
 
+            bool holdJump = isHigh200 && _ledgeJumpSent && !_ledgeSawClimb && _stageTime < 1.25f;
             _input.SetVirtualInput(new SeamInputReader.VirtualInputState
             {
                 Move = Vector2.up,
                 JumpPressedThisFrame = jumpPress,
-                JumpHeld = jumpPress
+                JumpHeld = jumpPress || holdJump
             });
 
             if (_doll.State == SeamLocomotionState.LedgeClimbing)
             {
                 _ledgeSawClimb = true;
-                // Sample head/chest against non-floor colliders during climb
-                SampleLedgeBodyPenetration(_head);
-                SampleLedgeBodyPenetration(_chest);
+                Collider ledgeCol = _doll.LedgeTopCollider ?? _doll.LedgeWallCollider ?? _activeLedgeCollider;
+                if (ledgeCol != null && !_doll.IsInLedgeApproach)
+                {
+                    float u = _doll.LedgeClimbNormalizedTime;
+
+                    // 1. Grab/Pull Phase (u in 0.05..0.50): Hands MUST stay flush on ledge lip (zero clip AND zero floating!)
+                    if (u >= 0.05f && u <= 0.50f)
+                    {
+                        metrics.handSamples++;
+                        if (_leftHand != null)
+                        {
+                            float pen = ComputeColliderPenetrationDepth(ledgeCol, _leftHand.position, out float gap);
+                            if (pen > metrics.leftHandMaxPenUu) metrics.leftHandMaxPenUu = pen;
+                            if (gap > metrics.leftHandMaxGapUu) metrics.leftHandMaxGapUu = gap;
+                        }
+
+                        if (_rightHand != null)
+                        {
+                            float pen = ComputeColliderPenetrationDepth(ledgeCol, _rightHand.position, out float gap);
+                            if (pen > metrics.rightHandMaxPenUu) metrics.rightHandMaxPenUu = pen;
+                            if (gap > metrics.rightHandMaxGapUu) metrics.rightHandMaxGapUu = gap;
+                        }
+                    }
+
+                    // 2. Wall Push-Up Phase (u in 0.08..0.36): Active pushing feet stay flush against front wall face
+                    if (u >= 0.08f && u <= 0.36f)
+                    {
+                        metrics.wallFootSamples++;
+                        float bestFootGap = 99f;
+                        if (_leftFoot != null)
+                        {
+                            ComputeColliderPenetrationDepth(ledgeCol, _leftFoot.position, out float lg);
+                            if (lg < bestFootGap) bestFootGap = lg;
+                        }
+                        if (_rightFoot != null)
+                        {
+                            ComputeColliderPenetrationDepth(ledgeCol, _rightFoot.position, out float rg);
+                            if (rg < bestFootGap) bestFootGap = rg;
+                        }
+
+                        if (bestFootGap < metrics.wallFootMinGapUu) metrics.wallFootMinGapUu = bestFootGap;
+                        if (bestFootGap > metrics.wallFootMaxGapUu) metrics.wallFootMaxGapUu = bestFootGap;
+                    }
+
+                    // 3. Full-Climb Anti-Clipping Audit (Head, Chin/Face, Chest, Knees, Feet against ledge collider!)
+                    if (u >= 0.05f && u <= 0.94f)
+                    {
+                        SampleLedgeSpecificPenetration(ledgeCol, _head, metrics, alsoRecordHeadChest: true);
+                        if (_head != null)
+                        {
+                            Vector3 chinProbe = _head.position + Vector3.down * 0.07f + _doll.transform.forward * 0.06f;
+                            float chinPen = ComputeColliderPenetrationDepth(ledgeCol, chinProbe, out _);
+                            if (chinPen > metrics.limbBodyMaxPenUu) metrics.limbBodyMaxPenUu = chinPen;
+                            if (chinPen > _clipReport.ledgeHeadChestMaxPenetrationUu) _clipReport.ledgeHeadChestMaxPenetrationUu = chinPen;
+                        }
+                        SampleLedgeSpecificPenetration(ledgeCol, _chest, metrics, alsoRecordHeadChest: true);
+                        SampleLedgeSpecificPenetration(ledgeCol, _leftLowerLeg, metrics, alsoRecordHeadChest: false);
+                        SampleLedgeSpecificPenetration(ledgeCol, _rightLowerLeg, metrics, alsoRecordHeadChest: false);
+                        SampleLedgeSpecificPenetration(ledgeCol, _leftFoot, metrics, alsoRecordHeadChest: false);
+                        SampleLedgeSpecificPenetration(ledgeCol, _rightFoot, metrics, alsoRecordHeadChest: false);
+                    }
+
+                    // 4. Step-Up Finish (u >= 0.80): Both feet on ledgeTopY
+                    if (u >= 0.80f)
+                    {
+                        RecordFinishFootMetrics(metrics);
+                    }
+                }
             }
             else if (_ledgeSawClimb && _doll.IsGrounded)
             {
-                _clipReport.ledgeClimbCompleted = _doll.CurrentFeetY >= 1.30f;
+                RecordFinishFootMetrics(metrics);
+                metrics.completed = _doll.CurrentFeetY >= (metrics.targetTopY - 0.06f);
+                metrics.exitPopUu = _doll.LastLedgeExitPopDistance;
+                _clipReport.ledgeClimbCompleted = _clipReport.ledge140.completed && (!isHigh200 || _clipReport.ledge200.completed);
                 AdvanceStage();
                 return;
             }
 
-            if (_stageTime >= 2.40f)
+            if (_stageTime >= 2.85f)
             {
-                _clipReport.ledgeClimbCompleted = _doll.CurrentFeetY >= 1.30f;
+                RecordFinishFootMetrics(metrics);
+                metrics.completed = _doll.CurrentFeetY >= (metrics.targetTopY - 0.06f);
+                metrics.exitPopUu = _doll.LastLedgeExitPopDistance;
+                _clipReport.ledgeClimbCompleted = _clipReport.ledge140.completed && (!isHigh200 || _clipReport.ledge200.completed);
                 AdvanceStage();
             }
         }
 
-        private static void SampleLedgeBodyPenetration(Transform bone)
+        private static void SampleLedgeSpecificPenetration(
+            Collider ledgeCol,
+            Transform bone,
+            LedgeAuditMetrics metrics,
+            bool alsoRecordHeadChest)
         {
-            if (bone == null || _doll == null) return;
-            int count = Physics.OverlapSphereNonAlloc(bone.position, 0.15f, DiagOverlapBuffer, ~0, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < count; i++)
+            if (ledgeCol == null || bone == null || metrics == null) return;
+            float pen = ComputeColliderPenetrationDepth(ledgeCol, bone.position, out _);
+            if (pen > metrics.limbBodyMaxPenUu)
             {
-                Collider col = DiagOverlapBuffer[i];
-                if (col == null || col.transform.IsChildOf(_doll.transform)) continue;
-                float pen = ComputeColliderPenetrationDepth(col, bone.position, out _);
-                if (pen > _clipReport.ledgeHeadChestMaxPenetrationUu)
-                {
-                    _clipReport.ledgeHeadChestMaxPenetrationUu = pen;
-                }
+                metrics.limbBodyMaxPenUu = pen;
+            }
+
+            if (alsoRecordHeadChest && _clipReport != null && pen > _clipReport.ledgeHeadChestMaxPenetrationUu)
+            {
+                _clipReport.ledgeHeadChestMaxPenetrationUu = pen;
+            }
+        }
+
+        private static void RecordFinishFootMetrics(LedgeAuditMetrics metrics)
+        {
+            if (metrics == null) return;
+            float topY = metrics.targetTopY;
+            if (_leftFoot != null)
+            {
+                if (_leftFoot.position.y < metrics.finishMinFootY) metrics.finishMinFootY = _leftFoot.position.y;
+                float gap = Mathf.Max(0f, (_leftFoot.position.y - 0.055f) - topY);
+                if (gap > metrics.finishFootTopGapUu) metrics.finishFootTopGapUu = gap;
+            }
+            if (_rightFoot != null)
+            {
+                if (_rightFoot.position.y < metrics.finishMinFootY) metrics.finishMinFootY = _rightFoot.position.y;
+                float gap = Mathf.Max(0f, (_rightFoot.position.y - 0.055f) - topY);
+                if (gap > metrics.finishFootTopGapUu) metrics.finishFootTopGapUu = gap;
             }
         }
 
@@ -1480,6 +1883,370 @@ namespace Seamkeep.Editor
             }
         }
 
+        private static readonly float[] LedgeSideSampleUs = { 0.10f, 0.35f, 0.60f, 0.94f };
+        private static readonly float[] LedgeFrontSampleUs = { 0.12f, 0.36f };
+
+        private static void TickCloseupsLedge()
+        {
+            if (_doll == null || _input == null || !IsGymScene)
+            {
+                AdvanceStage();
+                return;
+            }
+
+            bool jumpPress = false;
+            if (!_ledgeJumpSent && _doll.transform.position.z >= 5.76f)
+            {
+                _ledgeJumpSent = true;
+                jumpPress = true;
+            }
+
+            _input.SetVirtualInput(new SeamInputReader.VirtualInputState
+            {
+                Move = Vector2.up,
+                JumpPressedThisFrame = jumpPress,
+                JumpHeld = jumpPress
+            });
+
+            if (_doll.State == SeamLocomotionState.LedgeClimbing)
+            {
+                _ledgeSawClimb = true;
+                if (!_doll.IsInLedgeApproach)
+                {
+                    float u = _doll.LedgeClimbNormalizedTime;
+                    Vector3 edge = _doll.LedgeEdgeCenter;
+                    Vector3 wallNormal = _doll.LedgeWallNormal;
+                    Vector3 wallInward = _doll.LedgeWallInward;
+                    Vector3 sideRight = Vector3.Cross(Vector3.up, wallInward).normalized;
+
+                    // Side profile strip (4 panels: Grab -> Pull -> Step-Up -> Stand)
+                    if (_ledgeSideCaptureIdx < LedgeSideSampleUs.Length && u >= LedgeSideSampleUs[_ledgeSideCaptureIdx])
+                    {
+                        Vector3 lookFocus = edge + Vector3.up * (_ledgeSideCaptureIdx >= 2 ? 0.32f : -0.10f) + wallInward * 0.08f;
+                        Vector3 camPos = lookFocus + sideRight * 2.15f + wallNormal * 0.15f + Vector3.up * 0.12f;
+                        Color32[] tile = CaptureTilePixels(camPos, lookFocus, fov: 44f, 480, 540);
+                        if (tile != null) LedgeSideTiles.Add(tile);
+                        _ledgeSideCaptureIdx++;
+                    }
+
+                    // 3/4 Front-Top strip (2 panels: symmetric hands planted on ledge lip during Grab & Pull!)
+                    if (_ledgeFrontCaptureIdx < LedgeFrontSampleUs.Length && u >= LedgeFrontSampleUs[_ledgeFrontCaptureIdx])
+                    {
+                        Vector3 lipFocus = edge + wallInward * 0.04f + Vector3.up * 0.04f;
+                        Vector3 camPos = lipFocus + wallInward * 0.85f + sideRight * 0.62f + Vector3.up * 0.68f;
+                        Color32[] tile = CaptureTilePixels(camPos, lipFocus, fov: 42f, 640, 640);
+                        if (tile != null) LedgeFrontTiles.Add(tile);
+                        _ledgeFrontCaptureIdx++;
+                    }
+                }
+            }
+            else if (_ledgeSawClimb && _doll.IsGrounded)
+            {
+                // Ensure final standing frame is captured if climb exited slightly before 0.94 sample
+                if (LedgeSideTiles.Count < LedgeSideSampleUs.Length)
+                {
+                    Vector3 dp = _doll.transform.position;
+                    Vector3 lookFocus = new Vector3(dp.x, dp.y + 0.50f, dp.z - 0.15f);
+                    Vector3 camPos = lookFocus + Vector3.right * 2.15f + Vector3.back * 0.15f + Vector3.up * 0.12f;
+                    Color32[] tile = CaptureTilePixels(camPos, lookFocus, fov: 44f, 480, 540);
+                    if (tile != null) LedgeSideTiles.Add(tile);
+                }
+
+                SaveLedgeCloseupStrips();
+                AdvanceStage();
+                return;
+            }
+
+            if (_stageTime >= 2.8f)
+            {
+                SaveLedgeCloseupStrips();
+                AdvanceStage();
+            }
+        }
+
+        private static void SaveLedgeCloseupStrips()
+        {
+            if (LedgeSideTiles.Count > 0)
+            {
+                string sidePath = Path.Combine(GetReportsDir(), "qa_closeup_ledge_side.png");
+                if (WriteHorizontalStripPng(LedgeSideTiles, 480, 540, sidePath))
+                {
+                    _closeupReport.ledgeSideImage = sidePath;
+                }
+            }
+
+            if (LedgeFrontTiles.Count > 0)
+            {
+                string frontPath = Path.Combine(GetReportsDir(), "qa_closeup_ledge_front.png");
+                if (WriteHorizontalStripPng(LedgeFrontTiles, 640, 640, frontPath))
+                {
+                    _closeupReport.ledgeFrontImage = frontPath;
+                }
+            }
+        }
+
+        private static Color32[] CaptureTilePixels(Vector3 camPos, Vector3 lookTarget, float fov, int w, int h)
+        {
+            if (_closeupCam == null) return null;
+            RenderTexture rt = null;
+            Texture2D tex = null;
+            RenderTexture prev = RenderTexture.active;
+            try
+            {
+                rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                rt.Create();
+                _closeupCam.fieldOfView = fov;
+                _closeupCam.transform.position = camPos;
+                _closeupCam.transform.LookAt(lookTarget, Vector3.up);
+                _closeupCam.targetTexture = rt;
+                _closeupCam.Render();
+
+                RenderTexture.active = rt;
+                tex = new Texture2D(w, h, TextureFormat.RGBA32, mipChain: false, linear: false);
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                tex.Apply(false, false);
+                _closeupCam.targetTexture = null;
+                return tex.GetPixels32();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[Seamkeep Diagnostics] Strip tile capture failed: {ex.Message}");
+                return null;
+            }
+            finally
+            {
+                RenderTexture.active = prev;
+                if (tex != null) UnityEngine.Object.DestroyImmediate(tex);
+                if (rt != null) { rt.Release(); UnityEngine.Object.DestroyImmediate(rt); }
+            }
+        }
+
+        private static bool WriteHorizontalStripPng(List<Color32[]> tiles, int tileW, int tileH, string outputPath)
+        {
+            if (tiles == null || tiles.Count == 0) return false;
+            int totalW = tileW * tiles.Count;
+            Texture2D strip = new Texture2D(totalW, tileH, TextureFormat.RGBA32, mipChain: false, linear: false);
+            try
+            {
+                for (int i = 0; i < tiles.Count; i++)
+                {
+                    if (tiles[i] != null && tiles[i].Length == tileW * tileH)
+                    {
+                        strip.SetPixels32(i * tileW, 0, tileW, tileH, tiles[i]);
+                    }
+                }
+                // Crisp 2px dark divider line between strip frames
+                Color32 divider = new Color32(28, 28, 32, 255);
+                for (int i = 1; i < tiles.Count; i++)
+                {
+                    int x = i * tileW;
+                    for (int y = 0; y < tileH; y++)
+                    {
+                        strip.SetPixel(x - 1, y, divider);
+                        strip.SetPixel(x, y, divider);
+                    }
+                }
+
+                strip.Apply(false, false);
+                Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
+                File.WriteAllBytes(outputPath, strip.EncodeToPNG());
+                return true;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(strip);
+            }
+        }
+
+        // =====================================================================
+        // Probe 6: Entity Integrity Audit (Edit Mode + Play Mode Anti-Duplicate)
+        // =====================================================================
+        private static void TickEntityIntegrityPlay()
+        {
+            // Allow 0.20s in PlayMode so Animator leaves bind T-Pose into Idle before T-Pose check
+            if (_stageTime < 0.20f)
+            {
+                return;
+            }
+
+            if (_entityReport != null)
+            {
+                _entityReport.playMode = CaptureEntityIntegritySnapshot(isPlayMode: true);
+            }
+
+            AdvanceStage();
+        }
+
+        private static EntityIntegritySnapshot CaptureEntityIntegritySnapshot(bool isPlayMode)
+        {
+            EntityIntegritySnapshot snap = new EntityIntegritySnapshot
+            {
+                mode = isPlayMode ? "PlayMode" : "EditMode"
+            };
+
+            Scene activeScene = SceneManager.GetActiveScene();
+
+            // 1. Count Player_SeamDoll & SeamDollController instances in loaded scenes
+            SeamDollController[] controllers = UnityEngine.Object.FindObjectsByType<SeamDollController>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            HashSet<GameObject> playerRoots = new HashSet<GameObject>();
+            for (int i = 0; i < controllers.Length; i++)
+            {
+                if (controllers[i] != null) playerRoots.Add(controllers[i].gameObject);
+            }
+            if (activeScene.IsValid())
+            {
+                GameObject[] roots = activeScene.GetRootGameObjects();
+                for (int r = 0; r < roots.Length; r++)
+                {
+                    if (roots[r] != null && string.Equals(roots[r].name, "Player_SeamDoll", StringComparison.Ordinal))
+                    {
+                        playerRoots.Add(roots[r]);
+                    }
+                }
+            }
+            snap.playerSeamDollCount = playerRoots.Count;
+            if (snap.playerSeamDollCount != 1)
+            {
+                snap.findings.Add($"[{snap.mode}] Player_SeamDoll count={snap.playerSeamDollCount} (expected 1)");
+            }
+
+            // 2. Count ALL non-persistent, non-preview SK_SeamDoll / CC0_SourceAvatar rigged visual hierarchies
+            //    (Uses Resources.FindObjectsOfTypeAll so leaked HideAndDontSave clones are ALWAYS caught!)
+            HashSet<GameObject> dollVisualRoots = new HashSet<GameObject>();
+            SkinnedMeshRenderer[] allSmrs = Resources.FindObjectsOfTypeAll<SkinnedMeshRenderer>();
+            for (int i = 0; i < allSmrs.Length; i++)
+            {
+                SkinnedMeshRenderer smr = allSmrs[i];
+                if (smr == null || EditorUtility.IsPersistent(smr)) continue;
+                GameObject root = smr.transform.root.gameObject;
+                if (root == null || EditorUtility.IsPersistent(root)) continue;
+                if (EditorSceneManager.IsPreviewScene(root.scene)) continue;
+
+                if (IsDollHierarchyName(root.name) || IsDollHierarchyName(smr.name))
+                {
+                    dollVisualRoots.Add(root);
+                    if (!root.scene.IsValid())
+                    {
+                        snap.leakedHiddenDollCount++;
+                        snap.findings.Add($"[{snap.mode}] Leaked hidden non-preview doll clone '{root.name}' (hideFlags={root.hideFlags}, pos={root.transform.position})");
+                    }
+                }
+            }
+
+            // Also scan Animators (catches skeletal roots even without SMR or with disabled SMR)
+            Animator[] allAnims = Resources.FindObjectsOfTypeAll<Animator>();
+            for (int i = 0; i < allAnims.Length; i++)
+            {
+                Animator anim = allAnims[i];
+                if (anim == null || EditorUtility.IsPersistent(anim)) continue;
+                GameObject root = anim.transform.root.gameObject;
+                if (root == null || EditorUtility.IsPersistent(root)) continue;
+                if (EditorSceneManager.IsPreviewScene(root.scene)) continue;
+
+                bool isDoll = IsDollHierarchyName(root.name) || IsDollHierarchyName(anim.name);
+                if (isDoll)
+                {
+                    if (dollVisualRoots.Add(root) && !root.scene.IsValid())
+                    {
+                        snap.leakedHiddenDollCount++;
+                        snap.findings.Add($"[{snap.mode}] Leaked hidden Animator doll root '{root.name}' (hideFlags={root.hideFlags})");
+                    }
+                }
+
+                // Every active non-preview Animator must have valid controller + valid Humanoid avatar
+                if (anim.gameObject.activeInHierarchy)
+                {
+                    bool missingCtrl = anim.runtimeAnimatorController == null;
+                    bool badAvatar = anim.avatar == null || !anim.avatar.isValid || !anim.avatar.isHuman;
+                    if (missingCtrl || badAvatar)
+                    {
+                        snap.invalidAnimatorCount++;
+                        snap.findings.Add($"[{snap.mode}] Invalid Animator on '{root.name}/{anim.name}': ctrl={(missingCtrl ? "NULL" : anim.runtimeAnimatorController.name)}, avatar={(anim.avatar != null ? anim.avatar.name : "NULL")}, valid={(anim.avatar != null && anim.avatar.isValid)}");
+                    }
+                    else if (isPlayMode)
+                    {
+                        // Geometric T-Pose check: in static T-Pose, arms stick straight out horizontally at shoulder height!
+                        Transform lArm = anim.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+                        Transform rArm = anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
+                        Transform lHand = anim.GetBoneTransform(HumanBodyBones.LeftHand);
+                        Transform rHand = anim.GetBoneTransform(HumanBodyBones.RightHand);
+                        if (lArm != null && rArm != null && lHand != null && rHand != null)
+                        {
+                            float lDy = Mathf.Abs(lHand.position.y - lArm.position.y);
+                            float rDy = Mathf.Abs(rHand.position.y - rArm.position.y);
+                            float handSpan = Vector3.Distance(lHand.position, rHand.position);
+                            if (lDy < 0.045f && rDy < 0.045f && handSpan > 0.72f)
+                            {
+                                snap.tPoseStuckAnimatorCount++;
+                                snap.findings.Add($"[{snap.mode}] Animator stuck in T-Pose on '{root.name}/{anim.name}' (lDy={lDy:F3}, rDy={rDy:F3}, span={handSpan:F3})");
+                            }
+                        }
+                    }
+                }
+            }
+
+            snap.dollRigHierarchyCount = dollVisualRoots.Count;
+            if (snap.dollRigHierarchyCount != 1)
+            {
+                snap.findings.Add($"[{snap.mode}] Total SK_SeamDoll/CC0 rigged hierarchies={snap.dollRigHierarchyCount} (expected 1)");
+            }
+
+            // 3. SeamDollAnimatorIKRelay count
+            SeamDollAnimatorIKRelay[] relays = UnityEngine.Object.FindObjectsByType<SeamDollAnimatorIKRelay>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            snap.ikRelayCount = relays.Length;
+            if (snap.ikRelayCount != 1)
+            {
+                snap.findings.Add($"[{snap.mode}] SeamDollAnimatorIKRelay count={snap.ikRelayCount} (expected 1)");
+            }
+
+            // 4. Cameras & AudioListeners
+            Camera[] cams = UnityEngine.Object.FindObjectsByType<Camera>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < cams.Length; i++)
+            {
+                if (cams[i] != null && cams[i].CompareTag("MainCamera"))
+                {
+                    snap.mainCameraCount++;
+                }
+            }
+            if (snap.mainCameraCount != 1)
+            {
+                snap.findings.Add($"[{snap.mode}] MainCamera count={snap.mainCameraCount} (expected 1)");
+            }
+
+            AudioListener[] listeners = UnityEngine.Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            snap.audioListenerCount = listeners.Length;
+            if (snap.audioListenerCount != 1)
+            {
+                snap.findings.Add($"[{snap.mode}] AudioListener count={snap.audioListenerCount} (expected 1)");
+            }
+
+            SeamCameraRigController[] cmRigs = UnityEngine.Object.FindObjectsByType<SeamCameraRigController>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            snap.cmCameraCount = cmRigs.Length;
+            if (snap.cmCameraCount != 1)
+            {
+                snap.findings.Add($"[{snap.mode}] CM_SeamkeepCamera / SeamCameraRigController count={snap.cmCameraCount} (expected 1)");
+            }
+
+            // 5. Singleton manager duplicates
+            CheckSingletonCount<SeamInputReader>(snap, "SeamInputReader");
+            CheckSingletonCount<SeamDollController>(snap, "SeamDollController");
+            CheckSingletonCount<SeamDollAnimatorBridge>(snap, "SeamDollAnimatorBridge");
+            CheckSingletonCount<SeamDollSoulFX>(snap, "SeamDollSoulFX");
+            CheckSingletonCount<SeamStudioHud>(snap, "SeamStudioHud");
+
+            return snap;
+        }
+
+        private static void CheckSingletonCount<T>(EntityIntegritySnapshot snap, string label) where T : UnityEngine.Object
+        {
+            T[] found = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            if (found.Length != 1)
+            {
+                snap.duplicateManagerCount += Mathf.Abs(found.Length - 1);
+                snap.findings.Add($"[{snap.mode}] Singleton '{label}' count={found.Length} (expected 1)");
+            }
+        }
+
         // =====================================================================
         // Probe 5: Scene Readiness Audit (Static + Live FPS Warmup)
         // =====================================================================
@@ -1650,6 +2417,12 @@ namespace Seamkeep.Editor
                 WriteReport(GetReportFileName(ProbeKind.SceneReadiness), _readinessReport);
             }
 
+            if (_entityReport != null)
+            {
+                EvaluateEntityIntegrityReport(_entityReport);
+                WriteReport(GetReportFileName(ProbeKind.EntityIntegrity), _entityReport);
+            }
+
             if (_activeProbe == ProbeKind.All)
             {
                 CombinedDiagnosticsReport all = new CombinedDiagnosticsReport
@@ -1660,7 +2433,8 @@ namespace Seamkeep.Editor
                     contactClipping = _clipReport,
                     cameraOcclusion = _camReport,
                     contactCloseups = _closeupReport,
-                    sceneReadiness = _readinessReport
+                    sceneReadiness = _readinessReport,
+                    entityIntegrity = _entityReport
                 };
 
                 if (_footReport != null && !_footReport.passed) all.failures.AddRange(_footReport.failures);
@@ -1668,12 +2442,13 @@ namespace Seamkeep.Editor
                 if (_camReport != null && !_camReport.passed) all.failures.AddRange(_camReport.failures);
                 if (_closeupReport != null && !_closeupReport.passed) all.failures.AddRange(_closeupReport.failures);
                 if (_readinessReport != null && !_readinessReport.passed) all.failures.AddRange(_readinessReport.failures);
+                if (_entityReport != null && !_entityReport.passed) all.failures.AddRange(_entityReport.failures);
                 all.passed = all.failures.Count == 0;
 
                 string allPath = WriteReport(GetReportFileName(ProbeKind.All), all);
                 if (all.passed)
                 {
-                    Debug.Log($"[Seamkeep Diagnostics] ALL 5 PROBES PASSED! Report: {allPath}");
+                    Debug.Log($"[Seamkeep Diagnostics] ALL 6 PROBES PASSED! Report: {allPath}");
                 }
                 else
                 {
@@ -1720,14 +2495,49 @@ namespace Seamkeep.Editor
                 $"head={r.pushHeadMaxPenetrationUu:F4}, chest={r.pushChestMaxPenetrationUu:F4}");
             AddAssert(r.assertions, r.failures, "crouch_head_ceiling_no_clip", r.crouchHeadCeilingMaxPenetrationUu <= PenetrationLimitUu,
                 $"Crouch crown ceiling penetration <= {PenetrationLimitUu:F3} UU", $"{r.crouchHeadCeilingMaxPenetrationUu:F4} UU");
-            AddAssert(r.assertions, r.failures, "ledge_climb_clean", r.ledgeClimbCompleted && r.ledgeHeadChestMaxPenetrationUu <= 0.08f,
-                "LedgeClimb completed cleanly without head/chest clipping",
-                $"completed={r.ledgeClimbCompleted}, pen={r.ledgeHeadChestMaxPenetrationUu:F4} UU");
+
+            if (string.Equals(r.sceneName, "Gym_MovementTest", StringComparison.Ordinal))
+            {
+                EvaluateSingleLedgeAudit(r, r.ledge140, "ledge140");
+                EvaluateSingleLedgeAudit(r, r.ledge200, "ledge200");
+            }
+            else
+            {
+                AddAssert(r.assertions, r.failures, "ledge_climb_clean", r.ledgeClimbCompleted && r.ledgeHeadChestMaxPenetrationUu <= PenetrationLimitUu,
+                    "LedgeClimb completed cleanly without head/chest clipping",
+                    $"completed={r.ledgeClimbCompleted}, pen={r.ledgeHeadChestMaxPenetrationUu:F4} UU");
+            }
 
             r.passed = r.failures.Count == 0;
             LogProbeSummary(r.probe, r.passed,
-                $"LHandPen={r.pushLeftHandMaxPenetrationUu:F4}, RHandPen={r.pushRightHandMaxPenetrationUu:F4}, HeadPushPen={r.pushHeadMaxPenetrationUu:F4}, CrouchCeilPen={r.crouchHeadCeilingMaxPenetrationUu:F4}, LedgeOK={r.ledgeClimbCompleted}",
+                $"LHandPen={r.pushLeftHandMaxPenetrationUu:F4}, RHandPen={r.pushRightHandMaxPenetrationUu:F4}, CrouchCeilPen={r.crouchHeadCeilingMaxPenetrationUu:F4}, L140(ok={r.ledge140.completed},hGap={Mathf.Max(r.ledge140.leftHandMaxGapUu, r.ledge140.rightHandMaxGapUu):F4},fGap={r.ledge140.wallFootMaxGapUu:F4},pen={r.ledge140.limbBodyMaxPenUu:F4}), L200(ok={r.ledge200.completed},hGap={Mathf.Max(r.ledge200.leftHandMaxGapUu, r.ledge200.rightHandMaxGapUu):F4},fGap={r.ledge200.wallFootMaxGapUu:F4},pen={r.ledge200.limbBodyMaxPenUu:F4})",
                 r.failures);
+        }
+
+        private static void EvaluateSingleLedgeAudit(ContactClippingReport r, LedgeAuditMetrics m, string prefix)
+        {
+            float maxHandPen = Mathf.Max(m.leftHandMaxPenUu, m.rightHandMaxPenUu);
+            float maxHandGap = Mathf.Max(m.leftHandMaxGapUu, m.rightHandMaxGapUu);
+
+            AddAssert(r.assertions, r.failures, $"{prefix}_completed", m.completed && m.handSamples > 0,
+                $"Completed climb on {m.ledgeName} (topY={m.targetTopY:F2}) with hand samples",
+                $"completed={m.completed}, handSamples={m.handSamples}, exitPop={m.exitPopUu:F4}");
+            AddAssert(r.assertions, r.failures, $"{prefix}_hands_contact",
+                maxHandPen <= PenetrationLimitUu && maxHandGap <= LedgeHandMaxGapLimitUu,
+                $"Grab/Pull hands pen <= {PenetrationLimitUu:F3} UU & floating gap <= {LedgeHandMaxGapLimitUu:F3} UU",
+                $"pen=({m.leftHandMaxPenUu:F4},{m.rightHandMaxPenUu:F4}), gap=({m.leftHandMaxGapUu:F4},{m.rightHandMaxGapUu:F4})");
+            AddAssert(r.assertions, r.failures, $"{prefix}_wall_feet_contact",
+                m.wallFootSamples > 0 && m.wallFootMaxGapUu <= LedgeFootWallMaxGapLimitUu,
+                $"Wall push-up foot gap <= {LedgeFootWallMaxGapLimitUu:F3} UU",
+                $"samples={m.wallFootSamples}, minGap={m.wallFootMinGapUu:F4}, maxGap={m.wallFootMaxGapUu:F4}");
+            AddAssert(r.assertions, r.failures, $"{prefix}_zero_limb_body_clipping",
+                m.limbBodyMaxPenUu <= PenetrationLimitUu,
+                $"Feet/Knees/Chest/Head penetration <= {PenetrationLimitUu:F3} UU",
+                $"{m.limbBodyMaxPenUu:F4} UU");
+            AddAssert(r.assertions, r.failures, $"{prefix}_step_up_feet_planted",
+                m.finishMinFootY >= m.targetTopY - 0.02f && m.finishFootTopGapUu <= LedgeFootWallMaxGapLimitUu,
+                $"Finish feet >= {m.targetTopY - 0.02f:F2} UU & top gap <= {LedgeFootWallMaxGapLimitUu:F3} UU",
+                $"minFootY={m.finishMinFootY:F4}, topGap={m.finishFootTopGapUu:F4}");
         }
 
         private static void EvaluateCameraOcclusionReport(CameraOcclusionReport r)
@@ -1753,11 +2563,57 @@ namespace Seamkeep.Editor
                 r.failures.Add("Failed to capture qa_closeup_push_feet.png");
             if (string.IsNullOrEmpty(r.crouchImage) || !File.Exists(r.crouchImage))
                 r.failures.Add("Failed to capture qa_closeup_crouch.png");
+            if (string.Equals(r.sceneName, "Gym_MovementTest", StringComparison.Ordinal))
+            {
+                if (string.IsNullOrEmpty(r.ledgeSideImage) || !File.Exists(r.ledgeSideImage))
+                    r.failures.Add("Failed to capture qa_closeup_ledge_side.png");
+                if (string.IsNullOrEmpty(r.ledgeFrontImage) || !File.Exists(r.ledgeFrontImage))
+                    r.failures.Add("Failed to capture qa_closeup_ledge_front.png");
+            }
 
             r.passed = r.failures.Count == 0;
             LogProbeSummary(r.probe, r.passed,
-                $"HandsPen=({r.capturePushLeftHandPenUu:F4},{r.capturePushRightHandPenUu:F4}), Standoff={r.capturePushStandoffUu:F3} UU",
+                $"HandsPen=({r.capturePushLeftHandPenUu:F4},{r.capturePushRightHandPenUu:F4}), Standoff={r.capturePushStandoffUu:F3} UU, LedgeStrips=({!string.IsNullOrEmpty(r.ledgeSideImage)},{!string.IsNullOrEmpty(r.ledgeFrontImage)})",
                 r.failures);
+        }
+
+        private static void EvaluateEntityIntegrityReport(EntityIntegrityReport r)
+        {
+            EvaluateIntegritySnapshot(r, r.editMode, "edit");
+            if (r.playMode != null)
+            {
+                EvaluateIntegritySnapshot(r, r.playMode, "play");
+            }
+
+            r.passed = r.failures.Count == 0;
+            string editInfo = r.editMode != null
+                ? $"Edit(Players={r.editMode.playerSeamDollCount},Rigs={r.editMode.dollRigHierarchyCount},Leaked={r.editMode.leakedHiddenDollCount},BadAnim={r.editMode.invalidAnimatorCount})"
+                : "Edit=skip";
+            string playInfo = r.playMode != null
+                ? $"Play(Players={r.playMode.playerSeamDollCount},Rigs={r.playMode.dollRigHierarchyCount},Leaked={r.playMode.leakedHiddenDollCount},TPose={r.playMode.tPoseStuckAnimatorCount},Cams={r.playMode.mainCameraCount}/{r.playMode.cmCameraCount})"
+                : "Play=skip";
+            LogProbeSummary(r.probe, r.passed, $"{editInfo} | {playInfo}", r.failures);
+        }
+
+        private static void EvaluateIntegritySnapshot(EntityIntegrityReport r, EntityIntegritySnapshot s, string prefix)
+        {
+            if (s == null) return;
+            AddAssert(r.assertions, r.failures, $"{prefix}_single_player_doll", s.playerSeamDollCount == 1,
+                "Exactly 1 Player_SeamDoll", $"{s.playerSeamDollCount}");
+            AddAssert(r.assertions, r.failures, $"{prefix}_single_doll_rig", s.dollRigHierarchyCount == 1 && s.leakedHiddenDollCount == 0,
+                "Exactly 1 SK_SeamDoll rigged hierarchy & 0 leaked hidden clones",
+                $"rigs={s.dollRigHierarchyCount}, leaked={s.leakedHiddenDollCount}");
+            AddAssert(r.assertions, r.failures, $"{prefix}_single_ik_relay", s.ikRelayCount == 1,
+                "Exactly 1 SeamDollAnimatorIKRelay", $"{s.ikRelayCount}");
+            AddAssert(r.assertions, r.failures, $"{prefix}_valid_animators", s.invalidAnimatorCount == 0 && s.tPoseStuckAnimatorCount == 0,
+                "0 invalid Animators & 0 T-Pose stuck Animators",
+                $"invalid={s.invalidAnimatorCount}, tPose={s.tPoseStuckAnimatorCount}");
+            AddAssert(r.assertions, r.failures, $"{prefix}_single_camera_stack",
+                s.mainCameraCount == 1 && s.audioListenerCount == 1 && s.cmCameraCount == 1,
+                "1 MainCamera, 1 AudioListener, 1 CM_SeamkeepCamera",
+                $"mainCam={s.mainCameraCount}, listener={s.audioListenerCount}, cmCam={s.cmCameraCount}");
+            AddAssert(r.assertions, r.failures, $"{prefix}_no_duplicate_managers", s.duplicateManagerCount == 0,
+                "0 duplicate singleton managers", $"{s.duplicateManagerCount}");
         }
 
         private static void EvaluateSceneReadinessReport(SceneReadinessReport r)
@@ -1931,6 +2787,7 @@ namespace Seamkeep.Editor
                 case ProbeKind.CameraOcclusion: return "diag_camera_occlusion_audit.json";
                 case ProbeKind.CaptureCloseups: return "diag_capture_contact_closeups.json";
                 case ProbeKind.SceneReadiness: return "diag_scene_readiness_audit.json";
+                case ProbeKind.EntityIntegrity: return "diag_entity_integrity_audit.json";
                 default: return "diag_all_diagnostics.json";
             }
         }

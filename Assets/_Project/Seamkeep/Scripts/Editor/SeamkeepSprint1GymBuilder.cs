@@ -237,6 +237,11 @@ namespace Seamkeep.Editor
             so.FindProperty("stepOffset").floatValue = 0.46f;
             so.FindProperty("ledgeApproachDuration").floatValue = 0.08f;
             so.FindProperty("ledgeClimbDuration").floatValue = 0.80f;
+            so.FindProperty("ledgeClimbStandoff").floatValue = 0.22f;
+            so.FindProperty("ledgeHandEdgeInset").floatValue = 0.025f;
+            so.FindProperty("ledgeHandSurfaceOffset").floatValue = 0.032f;
+            so.FindProperty("ledgeFootWallOffset").floatValue = 0.055f;
+            so.FindProperty("ledgeFootTopOffset").floatValue = 0.055f;
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(existing);
         }
@@ -472,6 +477,10 @@ namespace Seamkeep.Editor
             out SeamInputReader inputReader,
             out SeamDollController controller)
         {
+            // Strict idempotency: purge any pre-existing Player_SeamDoll, stray SK_SeamDoll rigs,
+            // or leaked non-preview HideAndDontSave clones before spawning the single authoritative player doll!
+            SeamkeepMCPDiagnostics.PurgeExistingDollsAndLeakedClones();
+
             GameObject playerRoot = new GameObject("Player_SeamDoll");
             playerRoot.tag = "Player";
             // Place root at Y = +skinWidth so Visual (local Y = -skinWidth) keeps soles flush at exact Y = 0.000
@@ -551,6 +560,13 @@ namespace Seamkeep.Editor
             bridgeSo.FindProperty("torsoBankBone").objectReferenceValue = FindChildRecursive(dollInstance.transform, "Spine");
             bridgeSo.FindProperty("headLookBone").objectReferenceValue = FindChildRecursive(dollInstance.transform, "Head");
             bridgeSo.ApplyModifiedPropertiesWithoutUndo();
+
+            SeamDollAnimatorIKRelay ikRelay = dollInstance.GetComponent<SeamDollAnimatorIKRelay>();
+            if (ikRelay == null)
+            {
+                ikRelay = dollInstance.AddComponent<SeamDollAnimatorIKRelay>();
+            }
+            ikRelay.Bind(bridge);
 
             SeamStudioHud hud = playerRoot.AddComponent<SeamStudioHud>();
             SerializedObject hudSo = new SerializedObject(hud);

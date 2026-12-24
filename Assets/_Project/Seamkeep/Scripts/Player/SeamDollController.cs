@@ -69,14 +69,21 @@ namespace Seamkeep.Player
         private Quaternion _lowHopStartRot;
         private Quaternion _lowHopTargetRot;
 
-        // Tier 3 Silky Ledge Climb state (0.08s approach + 0.80s C1 Cubic Bezier curve)
+        // Tier 3 Geometry-Locked Up-Then-Over Ledge Climb state (0.08s approach + 0.80s L-shaped rise & mantle)
         private bool _isClimbingLedge;
         private float _ledgeElapsed;
         private Vector3 _ledgeEntryPos;
         private Vector3 _ledgeGripPos;
-        private Vector3 _ledgeCtrl1;
-        private Vector3 _ledgeCtrl2;
         private Vector3 _ledgeStandPos;
+        private Vector3 _ledgeEdgeCenter;
+        private Vector3 _ledgeWallNormal = Vector3.back;
+        private Vector3 _ledgeWallInward = Vector3.forward;
+        private float _ledgeTopY;
+        private float _ledgeGripOffsetY;
+        private float _ledgeClimbStandoff;
+        private float _ledgeStandInset;
+        private Collider _ledgeWallCollider;
+        private Collider _ledgeTopCollider;
         private Quaternion _ledgeStartRot;
         private Quaternion _ledgeTargetRot;
 
@@ -100,8 +107,20 @@ namespace Seamkeep.Player
         public Vector3 ActivePushSurfaceNormal => _activePushNormal;
         public Vector3 ActivePushSurfacePoint => _activePushSurfacePoint;
         public float CurrentFeetY => transform.position.y - (config != null ? config.SkinWidth : 0.03f);
+        public bool IsLedgeClimbing => _isClimbingLedge;
         public bool IsInLedgeApproach => _isClimbingLedge && config != null && _ledgeElapsed < config.LedgeApproachDuration;
+        public float LedgeApproachNormalizedTime => (_isClimbingLedge && config != null && config.LedgeApproachDuration > 0.001f)
+            ? Mathf.Clamp01(_ledgeElapsed / config.LedgeApproachDuration)
+            : 0f;
         public float LedgeClimbNormalizedTime { get; private set; }
+        public Vector3 LedgeEdgeCenter => _ledgeEdgeCenter;
+        public Vector3 LedgeWallNormal => _ledgeWallNormal;
+        public Vector3 LedgeWallInward => _ledgeWallInward;
+        public float LedgeTopY => _ledgeTopY;
+        public float LedgeStandInset => _ledgeStandInset;
+        public Vector3 LedgeStandPos => _ledgeStandPos;
+        public Collider LedgeWallCollider => _ledgeWallCollider;
+        public Collider LedgeTopCollider => _ledgeTopCollider;
         public float NormalizedTurnRate { get; private set; }
         public Vector3 DesiredMoveDirection { get; private set; }
         public Transform CameraTransform => cameraTransform;
@@ -145,6 +164,9 @@ namespace Seamkeep.Player
             _activePushProp = null;
             _activePushCollider = null;
             _isClimbingLedge = false;
+            _ledgeWallCollider = null;
+            _ledgeTopCollider = null;
+            LedgeClimbNormalizedTime = 0f;
             _isLowHopping = false;
             IsCrouching = false;
             _crouchToggleState = false;
@@ -514,14 +536,47 @@ namespace Seamkeep.Player
                 wallHit.point.z + wallInward.z * config.LedgeStandForwardInset);
 
             float clearR = config.LedgeStandClearanceRadius;
+            // 1. Verify destination standing capsule headroom on top of the ledge
             Vector3 capBottom = new Vector3(standPos.x, topHit.point.y + clearR + 0.08f, standPos.z);
             Vector3 capTop = new Vector3(standPos.x, topHit.point.y + config.ControllerHeight - clearR, standPos.z);
-            if (Physics.CheckCapsule(capBottom, capTop, clearR, ledgeLayers, QueryTriggerInteraction.Ignore))
+            if (HasObstructionInCapsule(capBottom, capTop, clearR, ledgeLayers))
+            {
+                return false;
+            }
+
+            // 2. Verify vertical rise corridor right in front of the ledge lip (abort cleanly if low overhang blocks upward hoist!)
+            float climbStandOff = Mathf.Max(0.18f, config.LedgeClimbStandoff);
+            float corridorR = Mathf.Min(clearR * 0.78f, climbStandOff - 0.03f);
+            Vector3 riseXZ = new Vector3(
+                wallHit.point.x - wallInward.x * climbStandOff,
+                0f,
+                wallHit.point.z - wallInward.z * climbStandOff);
+            Vector3 riseBottom = new Vector3(riseXZ.x, topHit.point.y + corridorR + 0.06f, riseXZ.z);
+            Vector3 riseTop = new Vector3(riseXZ.x, topHit.point.y + config.ControllerHeight * 0.78f, riseXZ.z);
+            if (HasObstructionInCapsule(riseBottom, riseTop, corridorR, ledgeLayers))
             {
                 return false;
             }
 
             return true;
+        }
+
+        private bool HasObstructionInCapsule(Vector3 pBottom, Vector3 pTop, float radius, LayerMask mask)
+        {
+            if (pTop.y < pBottom.y) pTop.y = pBottom.y;
+            int count = Physics.OverlapCapsuleNonAlloc(pBottom, pTop, radius, _overlapBuffer, mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                Collider col = _overlapBuffer[i];
+                if (col == null || col == _cc || col.transform.IsChildOf(transform))
+                {
+                    continue;
+                }
+
+                return true;
+            }
+
+            return false;
         }
 
         private bool TryStartLowHopOrLedgeFromGround(Vector3 desiredDir)
@@ -652,26 +707,35 @@ namespace Seamkeep.Player
             _ledgeElapsed = 0f;
             LedgeClimbNormalizedTime = 0f;
 
+            _ledgeWallInward = wallInward;
+            _ledgeWallNormal = -wallInward;
+            _ledgeTopY = topHit.point.y;
+            _ledgeEdgeCenter = new Vector3(wallHit.point.x, _ledgeTopY, wallHit.point.z);
+            _ledgeWallCollider = wallHit.collider;
+            _ledgeTopCollider = topHit.collider;
+
             _ledgeEntryPos = transform.position;
             _ledgeStandPos = standPos;
+            _ledgeStandInset = config.LedgeStandForwardInset;
+            _ledgeClimbStandoff = Mathf.Max(0.18f, config.LedgeClimbStandoff);
 
-            // Exact grip anchor cleanly aligned right in front of ledge lip at natural hang height
-            float gripStandOff = config.ControllerRadius + 0.05f;
-            float idealGripY = Mathf.Clamp(
-                transform.position.y,
-                topHit.point.y - 1.32f,
-                topHit.point.y - 0.65f);
-            _ledgeGripPos = new Vector3(
-                wallHit.point.x - wallInward.x * gripStandOff,
-                idealGripY,
-                wallHit.point.z - wallInward.z * gripStandOff);
+            // Query floor directly underneath grip column so short ledges never push grip below floor
+            Vector3 gripCol = _ledgeEdgeCenter + _ledgeWallNormal * _ledgeClimbStandoff;
+            float floorY = CurrentFeetY;
+            if (RaycastSkippingSelf(
+                new Vector3(gripCol.x, Mathf.Max(CurrentFeetY + 0.30f, _ledgeTopY - 0.10f), gripCol.z),
+                Vector3.down,
+                3.0f,
+                groundLayers,
+                out RaycastHit floorHit))
+            {
+                floorY = floorHit.point.y;
+            }
 
-            // C1-smooth Cubic Bezier control points: vertical hoist first, rolling smoothly forward onto top!
-            _ledgeCtrl1 = new Vector3(_ledgeGripPos.x, standPos.y + 0.05f, _ledgeGripPos.z);
-            _ledgeCtrl2 = new Vector3(
-                Mathf.Lerp(_ledgeGripPos.x, standPos.x, 0.58f),
-                standPos.y + 0.02f,
-                Mathf.Lerp(_ledgeGripPos.z, standPos.z, 0.58f));
+            // Ideal hang feet height places shoulders at ~0.16 UU below ledge lip so hands reach the top edge effortlessly
+            float idealGripFeetY = Mathf.Clamp(_ledgeTopY - 0.96f, floorY + 0.02f, _ledgeTopY - 0.50f);
+            _ledgeGripOffsetY = idealGripFeetY - _ledgeTopY; // Normally -0.96 UU
+            _ledgeGripPos = new Vector3(gripCol.x, idealGripFeetY + config.SkinWidth, gripCol.z);
 
             _ledgeStartRot = transform.rotation;
             _ledgeTargetRot = Quaternion.LookRotation(wallInward, Vector3.up);
@@ -701,7 +765,7 @@ namespace Seamkeep.Player
 
             if (_ledgeElapsed < approachDur)
             {
-                // 0.08s smooth approach alignment into exact ledge grip point (zero lateral snap!)
+                // 0.08s smooth approach alignment into exact wall-flush grip anchor (zero lateral snap!)
                 float aU = Mathf.SmoothStep(0f, 1f, _ledgeElapsed / approachDur);
                 transform.position = Vector3.Lerp(_ledgeEntryPos, _ledgeGripPos, aU);
                 transform.rotation = Quaternion.Slerp(_ledgeStartRot, _ledgeTargetRot, aU);
@@ -713,9 +777,10 @@ namespace Seamkeep.Player
             float rawU = Mathf.Clamp01(climbTime / climbDur);
             LedgeClimbNormalizedTime = rawU;
 
-            // Continuous C1-smooth Cubic Bezier arc synced 1:1 with 24-frame Anim_LedgeClimb
-            float s = Mathf.SmoothStep(0f, 1f, rawU);
-            Vector3 nextPos = EvaluateCubicBezier(_ledgeGripPos, _ledgeCtrl1, _ledgeCtrl2, _ledgeStandPos, s);
+            // L-shaped smoothed Up-Then-Over trajectory synced 1:1 with SK_SeamDoll's Anim_LedgeClimb skeleton:
+            //   1. Rise vertically clear of the corner lip FIRST while keeping chest/head/pelvis outside wallNormal
+            //   2. Once hips/chest clear ledgeTopY (u >= 0.35), sweep smoothly forward onto standPos!
+            Vector3 nextPos = EvaluateLedgeUpThenOver(rawU);
             transform.position = nextPos;
             transform.rotation = _ledgeTargetRot;
 
@@ -729,6 +794,9 @@ namespace Seamkeep.Player
 
                 _cc.enabled = true;
                 _isClimbingLedge = false;
+                _ledgeWallCollider = null;
+                _ledgeTopCollider = null;
+                LedgeClimbNormalizedTime = 0f;
                 _isGrounded = true;
                 _wasGrounded = true;
                 _airborneTimer = 0f;
@@ -738,6 +806,65 @@ namespace Seamkeep.Player
                 PreserveForwardMomentumOnExit();
                 SetState(SeamLocomotionState.Grounded);
             }
+        }
+
+        private Vector3 EvaluateLedgeUpThenOver(float u)
+        {
+            // Normalized vertical rise profile calibrated to Anim_LedgeClimb's exact shoulder-height curve:
+            //   u=0.00 -> 0.00 (gripFeetY = ledgeTopY - 0.96, Shoulder_anim=0.80 -> worldShoulder = -0.16)
+            //   u=0.24 -> 0.14 (Shoulder_anim peaks at 1.05 -> worldShoulder = +0.22, reach 0.31 <= 0.334!)
+            //   u=0.36 -> 0.34 (Head proudly clear above lip, both shoulders within 0.31 UU arm reach!)
+            //   u=0.48 -> 0.50 (right shoulder stays within 0.31 UU arm reach through full pull!)
+            //   u=0.64 -> 0.80 (hips/knees cleanly above ledgeTopY during step-up)
+            //   u=0.86 -> 0.98 (standing onto top surface)
+            //   u=1.00 -> 1.00 (exact ledgeTopY + skinWidth)
+            float yFrac;
+            if (u <= 0.24f)
+            {
+                yFrac = Mathf.Lerp(0.00f, 0.14f, Mathf.SmoothStep(0f, 1f, u / 0.24f));
+            }
+            else if (u <= 0.36f)
+            {
+                yFrac = Mathf.Lerp(0.14f, 0.34f, Mathf.SmoothStep(0f, 1f, (u - 0.24f) / 0.12f));
+            }
+            else if (u <= 0.48f)
+            {
+                yFrac = Mathf.Lerp(0.34f, 0.50f, Mathf.SmoothStep(0f, 1f, (u - 0.36f) / 0.12f));
+            }
+            else if (u <= 0.64f)
+            {
+                yFrac = Mathf.Lerp(0.50f, 0.80f, Mathf.SmoothStep(0f, 1f, (u - 0.48f) / 0.16f));
+            }
+            else if (u <= 0.86f)
+            {
+                yFrac = Mathf.Lerp(0.80f, 0.98f, Mathf.SmoothStep(0f, 1f, (u - 0.64f) / 0.22f));
+            }
+            else
+            {
+                yFrac = Mathf.Lerp(0.98f, 1.00f, Mathf.SmoothStep(0f, 1f, (u - 0.86f) / 0.14f));
+            }
+
+            // Horizontal outward offset (dOut > 0 = OUTSIDE wall, dOut < 0 = ON TOP past ledge lip):
+            //   u=0.00..0.34 -> stay strictly OUTSIDE wall (+standoff) so zero body/head/knee corner clipping!
+            //   u=0.34..0.88 -> sweep smoothly over the lip onto -standInset!
+            float dOut;
+            if (u <= 0.34f)
+            {
+                dOut = _ledgeClimbStandoff;
+            }
+            else if (u <= 0.88f)
+            {
+                float overT = Mathf.SmoothStep(0f, 1f, (u - 0.34f) / 0.54f);
+                dOut = Mathf.Lerp(_ledgeClimbStandoff, -_ledgeStandInset, overT);
+            }
+            else
+            {
+                dOut = -_ledgeStandInset;
+            }
+
+            float feetY = _ledgeTopY + Mathf.Lerp(_ledgeGripOffsetY, 0f, yFrac);
+            Vector3 xz = _ledgeEdgeCenter + _ledgeWallNormal * dOut;
+            return new Vector3(xz.x, feetY + config.SkinWidth, xz.z);
         }
 
         private void PreserveForwardMomentumOnExit()
@@ -757,16 +884,7 @@ namespace Seamkeep.Player
             }
         }
 
-        private static Vector3 EvaluateCubicBezier(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)
-        {
-            float omt = 1f - t;
-            float omt2 = omt * omt;
-            float t2 = t * t;
-            return (omt2 * omt) * p0
-                + (3f * omt2 * t) * p1
-                + (3f * omt * t2) * p2
-                + (t2 * t) * p3;
-        }
+        // Legacy Bezier helper removed — LedgeClimb now uses geometry-locked EvaluateLedgeUpThenOver.
 
         // =====================================================================
         // Core Locomotion, Pushing & Ground Probe Helpers

@@ -10,7 +10,7 @@
 
 | Phase | Title | Status | Target Milestone Significance |
 |---|---|---|---|
-| **Phase 4** | Visual Benchmark & Core Character Feel | `[~]` `4A` & `4B-1` locked; `4B-2` next | Golden feel, Bedroom Hub v3 diorama, Spool Thread & First Quiet Moment |
+| **Phase 4** | Visual Benchmark & Core Character Feel | `[~]` `4A` & `4B-1` locked; `4B-1.5` verified at `[STOP-GATE]`; `4B-2` next | Golden feel, Bedroom Hub v3 diorama, Spool Thread & First Quiet Moment |
 | **Phase 5** | Living World Engine & Anti-Corrupt Save System | `[ ]` Planned | `asmdef` architecture, permanent-ID Save/Load, 4-mood House Clock, Scrap & Interdependence layer |
 | **Phase 6** | Toy Workshop & Living Base *(Vertical Slice!)* | `[ ]` Planned | **First Public Demo / Steam "Coming Soon" Vertical Slice** (Workshop + Under-Bed Living Base) |
 | **Phase 7** | Semi-Open House Expansion (All 5 Zones) | `[ ]` Planned | Additive room streaming + Hallway/Stairs, Living Room, Balcony/Terrace, Memory Attic |
@@ -33,6 +33,15 @@
   - **Emotional Goal:** Physical contact with giant props feels solid, weighty, and believable—zero rubbery sliding or clipping.
   - **Cross-System Links:** Locomotion ↔ Physics Pushable Props ↔ Automated QA Gate.
   - **MCP QA Gate:** All 5 `SeamkeepMCPDiagnostics` probes PASS, `SeamkeepSprint1QA` (18/18), `SeamkeepAutoPlaytester` (7/7), visual close-up inspection PASS.
+
+- `[~]` **4B-1.5 — Duplicate T-Pose Doll Fix, LedgeClimb 4-Limb Contact IK & Entity Integrity Probe #6** *(Verified at `[STOP-GATE]` — awaiting commit)*
+  - **Deliverables:**
+    - Root-caused & eliminated leaked non-preview `HideAndDontSave` `SK_SeamDoll(Clone)` ghost (`scene=''`, `runtimeAnimatorController=null` frozen in T-Pose at `(0,0,0)`) and made both `SeamkeepSprint1GymBuilder` & `SeamkeepSprint2BedroomBuilder` strictly idempotent via `PurgeExistingDollsAndLeakedClones()` + serialized `SeamDollAnimatorIKRelay`.
+    - Upgraded `SeamDollController` LedgeClimb to geometry-locked `up-then-over` trajectory with vertical rise headroom capsule check + upgraded `SeamDollAnimatorBridge` (`OnAnimatorIK`, 0 B/frame GC) with 4-limb Ledge Contact IK (top-edge palm lock, wall-braced foot push-up with angled bootie soles, outward knee clearance hints, clean top step-up plant, and mantle head-lift clearance).
+    - Added permanent **Probe #6 `seamkeep_entity_integrity_audit`** (Edit + Play Mode) to `SeamkeepMCPDiagnostics` & `AGENTS.md`, expanded `seamkeep_contact_clipping_audit` for both `1.40 UU` & `2.00 UU` ledges (penetration + floating gap), and added multi-frame `qa_closeup_ledge_side.png` & `qa_closeup_ledge_front.png` strips.
+  - **Emotional Goal:** Mantling giant bookstacks feels athletic, tactile, and grounded—every palm and bootie visibly grips wood and pages, with zero stray ghost dolls breaking immersion.
+  - **Cross-System Links:** Ledge Traversal ↔ 4-Limb IK Contact ↔ Idempotent Scene Builders ↔ Permanent 6-Probe MCP QA Gate.
+  - **MCP QA Gate:** All 6 `SeamkeepMCPDiagnostics` probes PASS (`L140`/`L200`: hand pen `0.0000 UU`, hand gap `0.0320 UU`, wall-foot gap `0.0550 UU`, limb/body pen `0.0000 UU`, exit pop `0.0000 UU`; Entity Integrity `1/1` in Edit & Play Mode on both `Gym_MovementTest` and `Seamkeep_Bedroom_v2`; `192.5 FPS`), `SeamkeepSprint1QA` (`18/18`), `SeamkeepAutoPlaytester` (`7/7`), `read_console` (`0 errors, 0 warnings`), visual inspection of all 5 close-ups + filmstrip PASS.
 
 - `[ ]` **4B-2 — Bedroom Hub v3 Release-Quality Overhaul & Base Tactile Foley**
   - **Deliverables:**
