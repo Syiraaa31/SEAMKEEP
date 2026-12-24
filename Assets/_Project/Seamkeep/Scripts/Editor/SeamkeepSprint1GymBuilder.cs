@@ -203,14 +203,19 @@ namespace Seamkeep.Editor
                 existing = created;
             }
 
-            // Ensure calibrated Sprint 1.8 defaults stay in sync (Walk 2.40, Run 4.65, Crouch 1.60, parallel shoulder camera)
+            // Ensure calibrated defaults stay in sync (Walk 2.10, Run 4.65, Crouch 1.25, Push 0.65 w/ standoff & brace-in)
             SerializedObject so = new SerializedObject(existing);
-            so.FindProperty("walkSpeed").floatValue = 2.40f;
+            so.FindProperty("walkSpeed").floatValue = 2.10f;
             so.FindProperty("runSpeed").floatValue = 4.65f;
-            so.FindProperty("crouchSpeed").floatValue = 1.60f;
+            so.FindProperty("crouchSpeed").floatValue = 1.25f;
             so.FindProperty("brakeEntrySpeedThreshold").floatValue = 3.65f;
-            so.FindProperty("pushSpeed").floatValue = 1.75f;
-            so.FindProperty("pushGraceDuration").floatValue = 0.12f;
+            so.FindProperty("pushSpeed").floatValue = 0.65f;
+            so.FindProperty("pushGraceDuration").floatValue = 0.14f;
+            so.FindProperty("pushProbeDistance").floatValue = 0.64f;
+            so.FindProperty("pushStandoffDistance").floatValue = 0.505f;
+            so.FindProperty("pushBraceInDuration").floatValue = 0.16f;
+            so.FindProperty("pushDriveRampDuration").floatValue = 0.10f;
+            so.FindProperty("pushPalmSurfaceOffset").floatValue = 0.042f;
             so.FindProperty("mouseLookSensitivityX").floatValue = 0.34f;
             so.FindProperty("mouseLookSensitivityY").floatValue = 0.24f;
             so.FindProperty("gamepadLookSpeedX").floatValue = 185.0f;

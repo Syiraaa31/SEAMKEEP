@@ -22,6 +22,16 @@ namespace Seamkeep.Core
         public bool AllowLedgeClimb => allowLedgeClimb;
         public bool IsBeingPushed => (Time.time - _lastPushTime) < 0.08f;
 
+        public Vector3 HorizontalVelocity
+        {
+            get
+            {
+                if (_rb == null) return Vector3.zero;
+                Vector3 v = _rb.linearVelocity;
+                return new Vector3(v.x, 0f, v.z);
+            }
+        }
+
         private void Awake()
         {
             _rb = GetComponent<Rigidbody>();
@@ -51,6 +61,20 @@ namespace Seamkeep.Core
             float targetSpeed = Mathf.Clamp(pushSpeed / resistance, 0f, maxHorizontalSpeed);
             _pendingPushVelocity = dir * targetSpeed;
             _lastPushTime = Time.time;
+        }
+
+        /// <summary>
+        /// Immediately cancels pending horizontal push velocity (used during static-friction brace-in).
+        /// </summary>
+        public void HoldStill()
+        {
+            _pendingPushVelocity = Vector3.zero;
+            _lastPushTime = -10f;
+            if (_rb != null && !_rb.isKinematic)
+            {
+                Vector3 v = _rb.linearVelocity;
+                _rb.linearVelocity = new Vector3(0f, v.y, 0f);
+            }
         }
 
         private void FixedUpdate()

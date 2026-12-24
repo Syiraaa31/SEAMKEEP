@@ -46,7 +46,12 @@ namespace Seamkeep.Player
         private float _landTimer;
         private float _airborneTimer;
         private float _pushGraceTimer;
+        private float _pushElapsed;
+        private float _pushDriveFactor;
         private Vector3 _activePushNormal = Vector3.back;
+        private Vector3 _activePushSurfacePoint;
+        private PushableProp _activePushProp;
+        private Collider _activePushCollider;
         private bool _isGrounded = true;
         private bool _wasGrounded = true;
         private bool _jumpedThisFrame;
@@ -86,7 +91,14 @@ namespace Seamkeep.Player
         public float VerticalVelocity => _verticalVelocity;
         public bool IsGrounded => _isGrounded;
         public bool IsCrouching { get; private set; }
-        public bool IsPushing => _pushGraceTimer > 0f && _isGrounded && !IsCrouching && !_isClimbingLedge && !_isLowHopping;
+        public bool IsPushing => _pushGraceTimer > 0f && _isGrounded && !IsCrouching && !_isClimbingLedge && !_isLowHopping && _activePushProp != null;
+        public bool IsPushBracing => IsPushing && config != null && _pushElapsed < config.PushBraceInDuration;
+        public float PushElapsed => _pushElapsed;
+        public float PushDriveFactor => _pushDriveFactor;
+        public PushableProp ActivePushProp => IsPushing ? _activePushProp : null;
+        public Collider ActivePushCollider => IsPushing ? _activePushCollider : null;
+        public Vector3 ActivePushSurfaceNormal => _activePushNormal;
+        public Vector3 ActivePushSurfacePoint => _activePushSurfacePoint;
         public float CurrentFeetY => transform.position.y - (config != null ? config.SkinWidth : 0.03f);
         public bool IsInLedgeApproach => _isClimbingLedge && config != null && _ledgeElapsed < config.LedgeApproachDuration;
         public float LedgeClimbNormalizedTime { get; private set; }
@@ -128,6 +140,10 @@ namespace Seamkeep.Player
             _landTimer = 0f;
             _airborneTimer = 0f;
             _pushGraceTimer = 0f;
+            _pushElapsed = 0f;
+            _pushDriveFactor = 0f;
+            _activePushProp = null;
+            _activePushCollider = null;
             _isClimbingLedge = false;
             _isLowHopping = false;
             IsCrouching = false;
@@ -196,7 +212,7 @@ namespace Seamkeep.Player
             Vector3 desiredDir = ComputeCameraRelativeMoveDirection(inputReader.MoveInput, out float inputMag);
             DesiredMoveDirection = desiredDir;
 
-            UpdatePushProbe(desiredDir, inputMag);
+            UpdatePushProbe(desiredDir, inputMag, dt);
 
             // Tier 2 (Agile Low-Hop 0.46-1.05u) & Tier 3 (Silky Ledge Climb 1.06-2.60u) — disabled while crouching or pushing!
             if (!IsPushing && !IsCrouching)
@@ -223,6 +239,9 @@ namespace Seamkeep.Player
             float preMoveY = transform.position.y;
             Vector3 frameDisplacement = (_horizontalVelocity + Vector3.up * _verticalVelocity) * dt;
             CollisionFlags flags = _cc.Move(frameDisplacement);
+
+            // Hard standoff clamp while pushing so CharacterController never tunnels inside palm reach!
+            EnforcePushStandoffClamp();
 
             if ((flags & CollisionFlags.Above) != 0 && _verticalVelocity > 0f)
             {
@@ -267,9 +286,23 @@ namespace Seamkeep.Player
                 return;
             }
 
+            if (_activePushProp != pushable)
+            {
+                _pushElapsed = 0f;
+                _pushDriveFactor = 0f;
+            }
+
+            _activePushProp = pushable;
+            _activePushCollider = hit.collider;
             _activePushNormal = flatNormal;
+            _activePushSurfacePoint = hit.point;
             _pushGraceTimer = config.PushGraceDuration;
-            pushable.ApplyPush(-flatNormal, config.PushSpeed);
+
+            // Do NOT push the block during static-friction brace-in; UpdateHorizontalMotion drives the push!
+            if (IsPushBracing)
+            {
+                pushable.HoldStill();
+            }
         }
 
         // =====================================================================
@@ -818,25 +851,27 @@ namespace Seamkeep.Player
             return true;
         }
 
-        private void UpdatePushProbe(Vector3 desiredDir, float inputMag)
+        private void UpdatePushProbe(Vector3 desiredDir, float inputMag, float dt)
         {
             if (!_isGrounded || IsCrouching || inputMag < 0.15f)
             {
-                _pushGraceTimer = 0f;
+                ClearPushState();
                 return;
             }
 
             if (_pushGraceTimer > 0f && Vector3.Dot(desiredDir, -_activePushNormal) < 0.25f)
             {
-                _pushGraceTimer = 0f;
+                ClearPushState();
                 return;
             }
 
             float feetY = transform.position.y - config.SkinWidth;
             Vector3 probeOrigin = new Vector3(transform.position.x, feetY + 0.65f, transform.position.z);
             Vector3 probeDir = _pushGraceTimer > 0f ? -_activePushNormal : desiredDir;
+            float probeDist = Mathf.Max(config.PushProbeDistance, config.PushStandoffDistance + 0.16f);
 
-            if (RaycastSkippingSelf(probeOrigin, probeDir, config.PushProbeDistance, groundLayers, out RaycastHit hit)
+            bool foundPushHit = false;
+            if (RaycastSkippingSelf(probeOrigin, probeDir, probeDist, groundLayers, out RaycastHit hit)
                 && Mathf.Abs(hit.normal.y) < 0.35f)
             {
                 PushableProp prop = hit.collider.GetComponentInParent<PushableProp>();
@@ -848,12 +883,93 @@ namespace Seamkeep.Player
                         flatNormal.Normalize();
                         if (Vector3.Dot(desiredDir, -flatNormal) >= 0.30f)
                         {
+                            if (_activePushProp != prop || _pushGraceTimer <= 0f)
+                            {
+                                _pushElapsed = 0f;
+                                _pushDriveFactor = 0f;
+                                prop.HoldStill();
+                            }
+
+                            _activePushProp = prop;
+                            _activePushCollider = hit.collider;
                             _activePushNormal = flatNormal;
+                            _activePushSurfacePoint = hit.point;
                             _pushGraceTimer = config.PushGraceDuration;
-                            prop.ApplyPush(-flatNormal, config.PushSpeed);
+                            foundPushHit = true;
                         }
                     }
                 }
+            }
+
+            if (IsPushing)
+            {
+                _pushElapsed += dt;
+                float braceDur = Mathf.Max(0f, config.PushBraceInDuration);
+                if (_pushElapsed < braceDur)
+                {
+                    _pushDriveFactor = 0f;
+                }
+                else
+                {
+                    float rampDur = Mathf.Max(0.01f, config.PushDriveRampDuration);
+                    _pushDriveFactor = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((_pushElapsed - braceDur) / rampDur));
+                }
+
+                // Refresh surface point even during brief grace frames if prop moved
+                if (!foundPushHit && _activePushCollider != null)
+                {
+                    Vector3 probe = new Vector3(transform.position.x, feetY + 0.65f, transform.position.z);
+                    _activePushSurfacePoint = _activePushCollider.ClosestPoint(probe);
+                }
+            }
+            else if (_pushGraceTimer <= 0f)
+            {
+                ClearPushState();
+            }
+        }
+
+        private void ClearPushState()
+        {
+            _pushGraceTimer = 0f;
+            _pushElapsed = 0f;
+            _pushDriveFactor = 0f;
+            _activePushProp = null;
+            _activePushCollider = null;
+        }
+
+        private void EnforcePushStandoffClamp()
+        {
+            if (!IsPushing || _activePushCollider == null || config == null)
+            {
+                return;
+            }
+
+            Vector3 pushInward = -_activePushNormal;
+            float feetY = transform.position.y - config.SkinWidth;
+            Vector3 probeOrigin = new Vector3(transform.position.x, feetY + 0.65f, transform.position.z);
+            Vector3 facePoint = _activePushSurfacePoint;
+
+            if (RaycastSkippingSelf(probeOrigin, pushInward, config.PushStandoffDistance + 0.35f, groundLayers, out RaycastHit hit)
+                && hit.collider == _activePushCollider)
+            {
+                facePoint = hit.point;
+                _activePushSurfacePoint = facePoint;
+            }
+            else
+            {
+                facePoint = _activePushCollider.ClosestPoint(probeOrigin);
+                _activePushSurfacePoint = facePoint;
+            }
+
+            Vector3 toFace = facePoint - transform.position;
+            toFace.y = 0f;
+            float distToFace = Vector3.Dot(toFace, pushInward);
+            float minDist = config.PushStandoffDistance - 0.008f;
+
+            if (distToFace < minDist)
+            {
+                float pushBack = minDist - distToFace;
+                _cc.Move(_activePushNormal * pushBack);
             }
         }
 
@@ -926,9 +1042,45 @@ namespace Seamkeep.Player
             {
                 Vector3 pushInward = -_activePushNormal;
                 float pushDot = Mathf.Clamp01(Vector3.Dot(desiredDir, pushInward));
-                Vector3 pushTargetVel = pushInward * (config.PushSpeed * inputMag * pushDot);
-                _horizontalVelocity = Vector3.MoveTowards(_horizontalVelocity, pushTargetVel, config.GroundAcceleration * dt);
-                HorizontalSpeed = _horizontalVelocity.magnitude;
+                float desiredStandoff = config.PushStandoffDistance;
+
+                // Measure signed horizontal distance from doll center to block front face
+                Vector3 toFace = _activePushSurfacePoint - transform.position;
+                toFace.y = 0f;
+                float currentFaceDist = Vector3.Dot(toFace, pushInward);
+                float standoffError = currentFaceDist - desiredStandoff; // >0 too far, <0 too close
+
+                if (IsPushBracing)
+                {
+                    // Static-friction brace-in: block stays strictly stationary (velocity = 0),
+                    // doll plants palms/feet cleanly at standoff distance!
+                    _activePushProp.HoldStill();
+                    float settleSpeed = Mathf.Clamp(standoffError * 6.0f, -1.2f, 0.35f);
+                    if (Mathf.Abs(standoffError) < 0.012f) settleSpeed = 0f;
+                    _horizontalVelocity = pushInward * settleSpeed;
+                    HorizontalSpeed = Mathf.Abs(settleSpeed);
+                }
+                else
+                {
+                    // Active stride-matched push: block and doll advance together at identical velocity
+                    float targetPushSpeed = config.PushSpeed * inputMag * pushDot * _pushDriveFactor;
+                    _activePushProp.ApplyPush(pushInward, targetPushSpeed);
+
+                    // Match block's real horizontal velocity along pushInward + gentle standoff lock
+                    float blockForwardSpeed = Mathf.Max(0f, Vector3.Dot(_activePushProp.HorizontalVelocity, pushInward));
+                    float syncedSpeed = Mathf.Lerp(targetPushSpeed, blockForwardSpeed, 0.5f);
+                    float standoffCorrection = Mathf.Clamp(standoffError * 5.0f, -0.60f, 0.30f);
+                    float finalSpeed = Mathf.Max(-0.5f, syncedSpeed + standoffCorrection);
+                    if (currentFaceDist <= desiredStandoff - 0.005f && finalSpeed > blockForwardSpeed)
+                    {
+                        finalSpeed = blockForwardSpeed;
+                    }
+
+                    Vector3 pushTargetVel = pushInward * finalSpeed;
+                    _horizontalVelocity = Vector3.MoveTowards(_horizontalVelocity, pushTargetVel, config.GroundAcceleration * dt);
+                    HorizontalSpeed = Mathf.Max(0f, Vector3.Dot(_horizontalVelocity, pushInward));
+                }
+
                 _brakeTimer = 0f;
 
                 Quaternion targetFacing = Quaternion.LookRotation(pushInward, Vector3.up);

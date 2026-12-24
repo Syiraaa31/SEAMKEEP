@@ -10,9 +10,9 @@ namespace Seamkeep.Core
     public sealed class SeamMovementConfig : ScriptableObject
     {
         [Header("Locomotion Speeds (Calibrated 1:1 with SK_SeamDoll Human Cadence)")]
-        [SerializeField] private float walkSpeed = 2.40f;
+        [SerializeField] private float walkSpeed = 2.10f;
         [SerializeField] private float runSpeed = 4.65f;
-        [SerializeField] private float crouchSpeed = 1.60f;
+        [SerializeField] private float crouchSpeed = 1.25f;
         [SerializeField] private float groundAcceleration = 26.0f;
         [SerializeField] private float groundDeceleration = 22.0f;
         [SerializeField] private float airAcceleration = 14.0f;
@@ -73,11 +73,15 @@ namespace Seamkeep.Core
         [SerializeField] private float ledgeStandForwardInset = 0.38f;
         [SerializeField] private float ledgeStandClearanceRadius = 0.23f;
 
-        [Header("Box Push (Calibrated to Anim_Push)")]
-        [SerializeField] private float pushSpeed = 1.75f;
-        [SerializeField] private float pushGraceDuration = 0.12f;
-        [SerializeField] private float pushYawAlignSpeed = 12.0f;
-        [SerializeField] private float pushProbeDistance = 0.44f;
+        [Header("Box Push (Calibrated to Anim_Push Stride & Reach)")]
+        [SerializeField] private float pushSpeed = 0.65f;
+        [SerializeField] private float pushGraceDuration = 0.14f;
+        [SerializeField] private float pushYawAlignSpeed = 14.0f;
+        [SerializeField] private float pushProbeDistance = 0.64f;
+        [SerializeField] private float pushStandoffDistance = 0.505f;
+        [SerializeField] private float pushBraceInDuration = 0.16f;
+        [SerializeField] private float pushDriveRampDuration = 0.10f;
+        [SerializeField] private float pushPalmSurfaceOffset = 0.042f;
 
         [Header("Camera Look & Intimate Shoulder Framing (Cinemachine 3 — Live Tunable)")]
         [SerializeField] private float mouseLookSensitivityX = 0.34f;
@@ -162,6 +166,10 @@ namespace Seamkeep.Core
         public float PushGraceDuration => pushGraceDuration;
         public float PushYawAlignSpeed => pushYawAlignSpeed;
         public float PushProbeDistance => pushProbeDistance;
+        public float PushStandoffDistance => pushStandoffDistance;
+        public float PushBraceInDuration => pushBraceInDuration;
+        public float PushDriveRampDuration => pushDriveRampDuration;
+        public float PushPalmSurfaceOffset => pushPalmSurfaceOffset;
 
         public float MouseLookSensitivityX => mouseLookSensitivityX;
         public float MouseLookSensitivityY => mouseLookSensitivityY;

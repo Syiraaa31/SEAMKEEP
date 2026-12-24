@@ -302,6 +302,7 @@ namespace Seamkeep.Editor
 
             CreateCaptureCamera();
             _input.SetVirtualInputEnabled(true);
+            Application.runInBackground = true;
             Time.timeScale = 1.0f;
 
             _active = true;

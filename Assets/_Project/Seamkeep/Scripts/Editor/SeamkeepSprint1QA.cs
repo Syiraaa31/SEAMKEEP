@@ -355,6 +355,14 @@ namespace Seamkeep.Editor
                 missingFootIk.Count == 0,
                 "Foot IK (iKOnFeet = true) enabled on all grounded Animator states",
                 missingFootIk.Count == 0 ? $"{SeamkeepHumanoidAnimBinder.GroundedFootIkStates.Length}/{SeamkeepHumanoidAnimBinder.GroundedFootIkStates.Length} grounded states have Foot IK ON" : $"Missing Foot IK: {string.Join(", ", missingFootIk)}");
+
+            bool baseLayerIkPass = controller.layers[0].iKPass;
+            AddAssertion(
+                report,
+                "animator_base_layer_ik_pass",
+                baseLayerIkPass,
+                "Base Layer iKPass = true on AC_SeamDoll.controller",
+                $"iKPass={baseLayerIkPass}");
         }
 
         private static void VerifyActiveGymScene(Sprint1QaReport report, string reportsDir)

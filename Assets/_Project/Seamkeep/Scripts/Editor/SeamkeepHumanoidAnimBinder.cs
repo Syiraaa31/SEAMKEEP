@@ -42,14 +42,14 @@ namespace Seamkeep.Editor
         public static readonly HumanoidClipSpec[] ClipSpecs =
         {
             new HumanoidClipSpec("Anim_Idle",         looping: true,  bakeFeetY: true,  playbackSpeed: 1.00f),
-            new HumanoidClipSpec("Anim_Walk",         looping: true,  bakeFeetY: true,  playbackSpeed: 1.90f),
-            new HumanoidClipSpec("Anim_Run",          looping: true,  bakeFeetY: true,  playbackSpeed: 1.95f),
+            new HumanoidClipSpec("Anim_Walk",         looping: true,  bakeFeetY: true,  playbackSpeed: 3.00f),
+            new HumanoidClipSpec("Anim_Run",          looping: true,  bakeFeetY: true,  playbackSpeed: 2.20f),
             new HumanoidClipSpec("Anim_CrouchIdle",   looping: true,  bakeFeetY: true,  playbackSpeed: 1.00f),
-            new HumanoidClipSpec("Anim_CrouchWalk",   looping: true,  bakeFeetY: true,  playbackSpeed: 2.15f),
+            new HumanoidClipSpec("Anim_CrouchWalk",   looping: true,  bakeFeetY: true,  playbackSpeed: 3.40f),
             new HumanoidClipSpec("Anim_JumpStart",    looping: false, bakeFeetY: false, playbackSpeed: 1.70f),
             new HumanoidClipSpec("Anim_Fall",         looping: true,  bakeFeetY: false, playbackSpeed: 1.00f),
             new HumanoidClipSpec("Anim_LandSettle",   looping: false, bakeFeetY: true,  playbackSpeed: 1.85f),
-            new HumanoidClipSpec("Anim_Push",         looping: true,  bakeFeetY: true,  playbackSpeed: 2.35f),
+            new HumanoidClipSpec("Anim_Push",         looping: true,  bakeFeetY: true,  playbackSpeed: 4.60f),
             new HumanoidClipSpec("Anim_LedgeClimb",   looping: false, bakeFeetY: false, playbackSpeed: 3.30f),
             new HumanoidClipSpec("Anim_BrakeStop",    looping: false, bakeFeetY: true,  playbackSpeed: 2.20f),
             new HumanoidClipSpec("Anim_Idle_BoredA",  looping: false, bakeFeetY: true,  playbackSpeed: 1.00f),
@@ -271,9 +271,14 @@ namespace Seamkeep.Editor
             controller.AddParameter("IsGrounded", AnimatorControllerParameterType.Bool);
             controller.AddParameter("VerticalSpeed", AnimatorControllerParameterType.Float);
 
+            // Enable Base Layer IK Pass so OnAnimatorIK fires for Hand Surface IK & Foot-Plant Stabilization!
+            AnimatorControllerLayer[] layers = controller.layers;
+            layers[0].iKPass = true;
+            controller.layers = layers;
+
             AnimatorStateMachine sm = controller.layers[0].stateMachine;
 
-            // 1. Standing 1D Locomotion BlendTree (Idle 0.00 / Walk 2.40 / Run 4.65) + Foot IK ON
+            // 1. Standing 1D Locomotion BlendTree (Idle 0.00 / Walk 2.10 / Run 4.65) + Foot IK ON
             AnimatorState locomotionState = sm.AddState("Locomotion", new Vector3(260f, 120f, 0f));
             locomotionState.iKOnFeet = true;
             sm.defaultState = locomotionState;
@@ -287,11 +292,11 @@ namespace Seamkeep.Editor
             };
             AssetDatabase.AddObjectToAsset(locoTree, controller);
             AddBlendChild(locoTree, clips, "Anim_Idle", 0.00f, GetSpecSpeed("Anim_Idle"));
-            AddBlendChild(locoTree, clips, "Anim_Walk", 2.40f, GetSpecSpeed("Anim_Walk"));
+            AddBlendChild(locoTree, clips, "Anim_Walk", 2.10f, GetSpecSpeed("Anim_Walk"));
             AddBlendChild(locoTree, clips, "Anim_Run",  4.65f, GetSpecSpeed("Anim_Run"));
             locomotionState.motion = locoTree;
 
-            // 2. Grounded Crouch 1D BlendTree (CrouchIdle 0.00 / CrouchWalk 1.60) + Foot IK ON
+            // 2. Grounded Crouch 1D BlendTree (CrouchIdle 0.00 / CrouchWalk 1.25) + Foot IK ON
             AnimatorState crouchLocoState = sm.AddState("CrouchLocomotion", new Vector3(260f, 340f, 0f));
             crouchLocoState.iKOnFeet = true;
 
@@ -304,7 +309,7 @@ namespace Seamkeep.Editor
             };
             AssetDatabase.AddObjectToAsset(crouchTree, controller);
             AddBlendChild(crouchTree, clips, "Anim_CrouchIdle", 0.00f, GetSpecSpeed("Anim_CrouchIdle"));
-            AddBlendChild(crouchTree, clips, "Anim_CrouchWalk", 1.60f, GetSpecSpeed("Anim_CrouchWalk"));
+            AddBlendChild(crouchTree, clips, "Anim_CrouchWalk", 1.25f, GetSpecSpeed("Anim_CrouchWalk"));
             crouchLocoState.motion = crouchTree;
 
             // 3. Grounded Action / Push / Bored-Idle States (Foot IK ON)

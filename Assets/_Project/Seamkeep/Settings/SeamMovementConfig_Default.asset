@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 87d1981ad1b4d514ead01bc4f683f012, type: 3}
   m_Name: SeamMovementConfig_Default
   m_EditorClassIdentifier: 
-  walkSpeed: 2.4
+  walkSpeed: 2.1
   runSpeed: 4.65
-  crouchSpeed: 1.6
+  crouchSpeed: 1.25
   groundAcceleration: 26
   groundDeceleration: 22
   airAcceleration: 14
@@ -64,10 +64,14 @@ MonoBehaviour:
   ledgeClimbDuration: 0.8
   ledgeStandForwardInset: 0.38
   ledgeStandClearanceRadius: 0.23
-  pushSpeed: 1.75
-  pushGraceDuration: 0.12
+  pushSpeed: 0.65
+  pushGraceDuration: 0.14
   pushYawAlignSpeed: 12
-  pushProbeDistance: 0.44
+  pushProbeDistance: 0.64
+  pushStandoffDistance: 0.505
+  pushBraceInDuration: 0.16
+  pushDriveRampDuration: 0.1
+  pushPalmSurfaceOffset: 0.042
   mouseLookSensitivityX: 0.34
   mouseLookSensitivityY: 0.24
   gamepadLookSpeedX: 185
