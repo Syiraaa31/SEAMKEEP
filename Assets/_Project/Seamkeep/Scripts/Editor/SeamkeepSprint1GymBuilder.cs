@@ -209,7 +209,7 @@ namespace Seamkeep.Editor
             so.FindProperty("runSpeed").floatValue = 4.65f;
             so.FindProperty("crouchSpeed").floatValue = 1.25f;
             so.FindProperty("brakeEntrySpeedThreshold").floatValue = 3.65f;
-            so.FindProperty("pushSpeed").floatValue = 0.65f;
+            so.FindProperty("pushSpeed").floatValue = 0.78f;
             so.FindProperty("pushGraceDuration").floatValue = 0.14f;
             so.FindProperty("pushProbeDistance").floatValue = 0.64f;
             so.FindProperty("pushStandoffDistance").floatValue = 0.505f;

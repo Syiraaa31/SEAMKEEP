@@ -64,7 +64,12 @@ MonoBehaviour:
   ledgeClimbDuration: 0.8
   ledgeStandForwardInset: 0.38
   ledgeStandClearanceRadius: 0.23
-  pushSpeed: 0.65
+  ledgeClimbStandoff: 0.22
+  ledgeHandEdgeInset: 0.025
+  ledgeHandSurfaceOffset: 0.032
+  ledgeFootWallOffset: 0.055
+  ledgeFootTopOffset: 0.055
+  pushSpeed: 0.78
   pushGraceDuration: 0.14
   pushYawAlignSpeed: 12
   pushProbeDistance: 0.64

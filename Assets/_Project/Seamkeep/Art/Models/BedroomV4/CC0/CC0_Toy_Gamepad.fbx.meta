@@ -3,12 +3,17 @@ guid: 0ee4cb48b813d6548adbe1da0dea6fc1
 ModelImporter:
   serializedVersion: 24000
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_CC0_Toy_Gamepad
+    second: {fileID: 2100000, guid: 4c54d84b1354a2d47b4f2c3b297188d2, type: 2}
   materials:
     materialImportMode: 2
-    materialName: 0
-    materialSearch: 1
-    materialLocation: 1
+    materialName: 1
+    materialSearch: 2
+    materialLocation: 0
     searchTexturesGlobally: 0
   animations:
     legacyGenerateAnimations: 4

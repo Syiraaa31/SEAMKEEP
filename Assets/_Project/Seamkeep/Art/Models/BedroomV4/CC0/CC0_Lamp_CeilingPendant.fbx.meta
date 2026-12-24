@@ -3,12 +3,27 @@ guid: 7f99cd3c6a9e70346b49ca460434fd39
 ModelImporter:
   serializedVersion: 24000
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_CC0_Lamp_CeilingPendant_00
+    second: {fileID: 2100000, guid: 6e0577cf4f5103f46aa360e83692cbb2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_CC0_Lamp_CeilingPendant_01
+    second: {fileID: 2100000, guid: f5ce426e3f771214d827b2ff500977f5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_CC0_Lamp_CeilingPendant_02
+    second: {fileID: 2100000, guid: 1b5d5535060c6704ba2cca052b8acdf2, type: 2}
   materials:
     materialImportMode: 2
-    materialName: 0
-    materialSearch: 1
-    materialLocation: 1
+    materialName: 1
+    materialSearch: 2
+    materialLocation: 0
     searchTexturesGlobally: 0
   animations:
     legacyGenerateAnimations: 4

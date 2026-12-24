@@ -3,12 +3,27 @@ guid: a43d5bc2bca9a0a4b8cd92353e71fcf5
 ModelImporter:
   serializedVersion: 24000
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_CC0_Frame_Standing_00
+    second: {fileID: 2100000, guid: a755b83af85de9143b1dd9f92369aeab, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_CC0_Frame_Standing_01
+    second: {fileID: 2100000, guid: c9225be152f399b4db880854c7968883, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_CC0_Frame_Standing_02
+    second: {fileID: 2100000, guid: dd7e079bc2ad3b14d92f139d1ad3cda2, type: 2}
   materials:
     materialImportMode: 2
-    materialName: 0
-    materialSearch: 1
-    materialLocation: 1
+    materialName: 1
+    materialSearch: 2
+    materialLocation: 0
     searchTexturesGlobally: 0
   animations:
     legacyGenerateAnimations: 4

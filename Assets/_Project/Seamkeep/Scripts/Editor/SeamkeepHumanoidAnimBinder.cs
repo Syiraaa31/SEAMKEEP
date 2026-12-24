@@ -49,7 +49,7 @@ namespace Seamkeep.Editor
             new HumanoidClipSpec("Anim_JumpStart",    looping: false, bakeFeetY: false, playbackSpeed: 1.70f),
             new HumanoidClipSpec("Anim_Fall",         looping: true,  bakeFeetY: false, playbackSpeed: 1.00f),
             new HumanoidClipSpec("Anim_LandSettle",   looping: false, bakeFeetY: true,  playbackSpeed: 1.85f),
-            new HumanoidClipSpec("Anim_Push",         looping: true,  bakeFeetY: true,  playbackSpeed: 4.60f),
+            new HumanoidClipSpec("Anim_Push",         looping: true,  bakeFeetY: true,  playbackSpeed: 3.20f),
             new HumanoidClipSpec("Anim_LedgeClimb",   looping: false, bakeFeetY: false, playbackSpeed: 3.30f),
             new HumanoidClipSpec("Anim_BrakeStop",    looping: false, bakeFeetY: true,  playbackSpeed: 2.20f),
             new HumanoidClipSpec("Anim_Idle_BoredA",  looping: false, bakeFeetY: true,  playbackSpeed: 1.00f),

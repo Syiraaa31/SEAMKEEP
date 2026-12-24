@@ -3,12 +3,22 @@ guid: c2f78a750135f2d49989963b28af1338
 ModelImporter:
   serializedVersion: 24000
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_CC0_Lamp_DeskArm_00
+    second: {fileID: 2100000, guid: e1c9af75fafd8a54385bf4a169aa89a0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_CC0_Lamp_DeskArm_01
+    second: {fileID: 2100000, guid: edf225387c338a24aa3b36099d0ebe04, type: 2}
   materials:
     materialImportMode: 2
-    materialName: 0
-    materialSearch: 1
-    materialLocation: 1
+    materialName: 1
+    materialSearch: 2
+    materialLocation: 0
     searchTexturesGlobally: 0
   animations:
     legacyGenerateAnimations: 4

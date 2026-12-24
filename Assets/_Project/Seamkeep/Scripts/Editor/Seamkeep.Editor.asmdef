@@ -4,6 +4,7 @@
   "references": [
     "Seamkeep.Core",
     "Seamkeep.Player",
+    "Seamkeep.World",
     "Unity.InputSystem",
     "Unity.Cinemachine",
     "Unity.RenderPipelines.Universal.Runtime",

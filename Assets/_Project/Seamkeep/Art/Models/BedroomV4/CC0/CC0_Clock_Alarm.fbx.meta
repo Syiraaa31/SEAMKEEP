@@ -3,12 +3,22 @@ guid: bbb53f966ab46cf42a3031875bbf5ae7
 ModelImporter:
   serializedVersion: 24000
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_CC0_Clock_Alarm_00
+    second: {fileID: 2100000, guid: f6806f387b18f504caf378bbe454bd3a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_CC0_Clock_Alarm_01
+    second: {fileID: 2100000, guid: 878eb3410818b4c4eb92a6b95d0609c2, type: 2}
   materials:
     materialImportMode: 2
-    materialName: 0
-    materialSearch: 1
-    materialLocation: 1
+    materialName: 1
+    materialSearch: 2
+    materialLocation: 0
     searchTexturesGlobally: 0
   animations:
     legacyGenerateAnimations: 4

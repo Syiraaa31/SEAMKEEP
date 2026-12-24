@@ -43,7 +43,9 @@ namespace Seamkeep.Editor
                     string name = Path.GetFileName(pngs[i]);
                     bool isNormal = name.EndsWith("_Normal.png", StringComparison.OrdinalIgnoreCase);
                     bool isMask = name.EndsWith("_MaskURP.png", StringComparison.OrdinalIgnoreCase);
-                    bool isAlphaTransparent = name.IndexOf("stickers_glow", StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool isAlphaTransparent = name.IndexOf("stickers_glow", StringComparison.OrdinalIgnoreCase) >= 0
+                        || name.IndexOf("sunbeam_soft", StringComparison.OrdinalIgnoreCase) >= 0
+                        || name.IndexOf("dust_mote", StringComparison.OrdinalIgnoreCase) >= 0;
 
                     ConfigureTexture(rel, isNormal, isMask, isAlphaTransparent, maxSize: 1024);
                     Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(rel);

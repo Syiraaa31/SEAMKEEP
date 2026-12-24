@@ -3,12 +3,22 @@ guid: 9e25d5ee2a6802046a611af1f1c8b73f
 ModelImporter:
   serializedVersion: 24000
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_CC0_Books_Encyclopedia_00
+    second: {fileID: 2100000, guid: 16dce1ba14ab9984f9f9ef16701de685, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_CC0_Books_Encyclopedia_01
+    second: {fileID: 2100000, guid: 3fabea39fa33cd64883789b08a9fdc6d, type: 2}
   materials:
     materialImportMode: 2
-    materialName: 0
-    materialSearch: 1
-    materialLocation: 1
+    materialName: 1
+    materialSearch: 2
+    materialLocation: 0
     searchTexturesGlobally: 0
   animations:
     legacyGenerateAnimations: 4

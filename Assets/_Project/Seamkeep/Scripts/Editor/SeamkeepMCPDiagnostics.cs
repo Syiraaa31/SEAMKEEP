@@ -1170,7 +1170,7 @@ namespace Seamkeep.Editor
                 _camReport = new CameraOcclusionReport { timestampUtc = nowUtc, sceneName = sceneName };
                 _stageQueue.Enqueue(Stage.Camera_OpenSweep);
                 _stageQueue.Enqueue(Stage.Camera_TunnelSweep);
-                if (IsBedroomV3Scene)
+                if (IsBedroomHubScene)
                 {
                     _stageQueue.Enqueue(Stage.Camera_CornerSweep);
                 }
@@ -1456,10 +1456,12 @@ namespace Seamkeep.Editor
         }
 
         // =====================================================================
-        // Scenario Positioning Helpers (Gym + Bedroom v2 + Bedroom v3 compatible)
+        // Scenario Positioning Helpers (Gym + Bedroom v2 + Bedroom v3 + Bedroom v4 compatible)
         // =====================================================================
         private static bool IsGymScene => string.Equals(SceneManager.GetActiveScene().name, "Gym_MovementTest", StringComparison.Ordinal);
         private static bool IsBedroomV3Scene => string.Equals(SceneManager.GetActiveScene().name, "Seamkeep_Bedroom_v3", StringComparison.Ordinal);
+        private static bool IsBedroomV4Scene => string.Equals(SceneManager.GetActiveScene().name, "Seamkeep_Bedroom_v4", StringComparison.Ordinal);
+        private static bool IsBedroomHubScene => IsBedroomV3Scene || IsBedroomV4Scene;
 
         private static void SetupOpenRunway(float facingYaw)
         {
@@ -1467,7 +1469,7 @@ namespace Seamkeep.Editor
             if (_camRig != null) _camRig.SetOrbitalYaw(facingYaw);
             Vector3 pos = IsGymScene
                 ? new Vector3(-14.0f, 0.03f, -18.0f)
-                : (IsBedroomV3Scene ? new Vector3(-7.0f, 0.03f, -10.5f) : new Vector3(0f, 0.03f, -2.0f));
+                : (IsBedroomHubScene ? new Vector3(-7.0f, 0.03f, -10.5f) : new Vector3(0f, 0.03f, -2.0f));
             _doll.TeleportTo(pos, Quaternion.Euler(0f, facingYaw, 0f));
         }
 
@@ -1484,9 +1486,9 @@ namespace Seamkeep.Editor
             {
                 _pushBox.transform.SetPositionAndRotation(new Vector3(-3.6f, 0.55f, 3.4f), Quaternion.identity);
             }
-            else if (IsBedroomV3Scene)
+            else if (IsBedroomHubScene)
             {
-                // Just South of the beveled rug lip so pushing +Z glides cleanly onto the woven wool rug!
+                // Just South of the beveled rug lip so pushing +Z glides cleanly onto the play rug!
                 _pushBox.transform.SetPositionAndRotation(new Vector3(1.5f, 0.0f, -14.1f), Quaternion.identity);
             }
             else
@@ -1511,7 +1513,7 @@ namespace Seamkeep.Editor
             {
                 _doll.TeleportTo(new Vector3(-3.6f, 0.03f, -11.2f), Quaternion.identity);
             }
-            else if (IsBedroomV3Scene)
+            else if (IsBedroomHubScene)
             {
                 // Enter deep into the 2.05 UU Under-Bed Living Base cavern from South entrance!
                 _doll.TeleportTo(new Vector3(-18.5f, 0.03f, -0.6f), Quaternion.identity);
@@ -1541,12 +1543,12 @@ namespace Seamkeep.Editor
                     : new Vector3(3.2f, 0.03f, 5.20f);
                 _doll.TeleportTo(startPos, Quaternion.identity);
             }
-            else if (IsBedroomV3Scene)
+            else if (IsBedroomHubScene)
             {
                 if (!isHigh200)
                 {
                     // BookStack Step 4 (Y=1.40) -> Nightstand (topY=2.85, Delta=1.45 UU!)
-                    GameObject ns = GameObject.Find("Col_Nightstand") ?? GameObject.Find("ENV_Nightstand_v3");
+                    GameObject ns = GameObject.Find("Col_Nightstand") ?? GameObject.Find("CC0_Nightstand_Painted") ?? GameObject.Find("ENV_Nightstand_v3");
                     _activeLedgeCollider = ns != null ? ns.GetComponentInChildren<Collider>() : null;
                     if (_clipReport != null)
                     {
@@ -1558,7 +1560,7 @@ namespace Seamkeep.Editor
                 else
                 {
                     // Nightstand (Y=2.85) -> Hero Bed Mattress (topY=4.35, Delta=1.50 UU!)
-                    GameObject bedSlab = GameObject.Find("Col_Bed_MattressSlab") ?? GameObject.Find("ENV_Bed_v3");
+                    GameObject bedSlab = GameObject.Find("Col_Bed_MattressSlab") ?? GameObject.Find("ENV_Bed_v4") ?? GameObject.Find("ENV_Bed_v3");
                     _activeLedgeCollider = bedSlab != null ? bedSlab.GetComponentInChildren<Collider>() : null;
                     if (_clipReport != null)
                     {
@@ -1579,7 +1581,7 @@ namespace Seamkeep.Editor
             if (_doll == null) return;
             Vector3 pos = IsGymScene
                 ? new Vector3(0f, 0.03f, -14.0f)
-                : (IsBedroomV3Scene ? new Vector3(-2.0f, 0.03f, -9.5f) : new Vector3(0f, 0.03f, 0f));
+                : (IsBedroomHubScene ? new Vector3(-2.0f, 0.03f, -9.5f) : new Vector3(0f, 0.03f, 0f));
             _doll.TeleportTo(pos, Quaternion.identity);
             if (_input != null) _input.SetVirtualInput(default);
         }
@@ -1591,7 +1593,7 @@ namespace Seamkeep.Editor
             {
                 _doll.TeleportTo(new Vector3(-3.6f, 0.03f, -7.5f), Quaternion.identity);
             }
-            else if (IsBedroomV3Scene)
+            else if (IsBedroomHubScene)
             {
                 // Deep INSIDE the 2.05 UU Under-Bed Living Base cavern!
                 _doll.TeleportTo(new Vector3(-18.2f, 0.03f, 6.2f), Quaternion.identity);
@@ -1790,7 +1792,7 @@ namespace Seamkeep.Editor
 
         private static void TickClippingLedge(LedgeAuditMetrics metrics, bool isHigh200)
         {
-            bool supportsLedge = IsGymScene || IsBedroomV3Scene;
+            bool supportsLedge = IsGymScene || IsBedroomHubScene;
             if (_doll == null || _input == null || !supportsLedge)
             {
                 if (metrics != null && !supportsLedge) metrics.completed = true;
@@ -1995,7 +1997,7 @@ namespace Seamkeep.Editor
             if (!chestClear && !headClear) _camReport.occludedAngles++;
             if (!nearClear) _camReport.nearPlaneClips++;
 
-            string zoneLabel = zoneKind == 0 ? "open_space" : (zoneKind == 1 ? (IsBedroomV3Scene ? "underbed_living_base" : "crouch_tunnel") : "desk_wardrobe_corner");
+            string zoneLabel = zoneKind == 0 ? "open_space" : (zoneKind == 1 ? (IsBedroomHubScene ? "underbed_living_base" : "crouch_tunnel") : "desk_wardrobe_corner");
             _camReport.samples.Add(new CameraAngleSample
             {
                 zone = zoneLabel,
@@ -2133,7 +2135,7 @@ namespace Seamkeep.Editor
 
             bool inTunnel = IsGymScene
                 ? (_doll.transform.position.z >= -8.6f)
-                : (IsBedroomV3Scene ? (_doll.transform.position.z >= 1.8f) : (_stageTime >= 0.70f));
+                : (IsBedroomHubScene ? (_doll.transform.position.z >= 1.8f) : (_stageTime >= 0.70f));
             if (!_capturedCrouch && _doll.IsCrouching && inTunnel)
             {
                 _capturedCrouch = true;
@@ -2161,7 +2163,7 @@ namespace Seamkeep.Editor
 
         private static void TickCloseupsLedge()
         {
-            bool supportsLedge = IsGymScene || IsBedroomV3Scene;
+            bool supportsLedge = IsGymScene || IsBedroomHubScene;
             if (_doll == null || _input == null || !supportsLedge)
             {
                 AdvanceStage();
@@ -2585,7 +2587,8 @@ namespace Seamkeep.Editor
                         bool namedWalkable = (lower.Contains("floor") || lower.Contains("landing") || lower.Contains("step_")
                             || lower.Contains("ramp") || lower.Contains("pad") || lower.Contains("beam"))
                             && !lower.Contains("guide") && !lower.Contains("gridline") && !lower.Contains("strip")
-                            && !lower.Contains("targetzone") && !lower.Contains("trim");
+                            && !lower.Contains("targetzone") && !lower.Contains("trim") && !lower.Contains("vfx_")
+                            && !lower.Contains("sunbeam");
                         if (namedWalkable && rend.bounds.size.x >= 0.5f && rend.bounds.size.z >= 0.5f)
                         {
                             bool hasCollider = go.GetComponent<Collider>() != null
@@ -3883,7 +3886,8 @@ namespace Seamkeep.Editor
                 $"Crouch crown ceiling penetration <= {PenetrationLimitUu:F3} UU", $"{r.crouchHeadCeilingMaxPenetrationUu:F4} UU");
 
             if (string.Equals(r.sceneName, "Gym_MovementTest", StringComparison.Ordinal)
-                || string.Equals(r.sceneName, "Seamkeep_Bedroom_v3", StringComparison.Ordinal))
+                || string.Equals(r.sceneName, "Seamkeep_Bedroom_v3", StringComparison.Ordinal)
+                || string.Equals(r.sceneName, "Seamkeep_Bedroom_v4", StringComparison.Ordinal))
             {
                 EvaluateSingleLedgeAudit(r, r.ledge140, "ledge140");
                 EvaluateSingleLedgeAudit(r, r.ledge200, "ledge200");
@@ -3951,7 +3955,8 @@ namespace Seamkeep.Editor
             if (string.IsNullOrEmpty(r.crouchImage) || !File.Exists(r.crouchImage))
                 r.failures.Add("Failed to capture qa_closeup_crouch.png");
             if (string.Equals(r.sceneName, "Gym_MovementTest", StringComparison.Ordinal)
-                || string.Equals(r.sceneName, "Seamkeep_Bedroom_v3", StringComparison.Ordinal))
+                || string.Equals(r.sceneName, "Seamkeep_Bedroom_v3", StringComparison.Ordinal)
+                || string.Equals(r.sceneName, "Seamkeep_Bedroom_v4", StringComparison.Ordinal))
             {
                 if (string.IsNullOrEmpty(r.ledgeSideImage) || !File.Exists(r.ledgeSideImage))
                     r.failures.Add("Failed to capture qa_closeup_ledge_side.png");
@@ -4022,9 +4027,10 @@ namespace Seamkeep.Editor
             AddAssert(r.assertions, r.failures, "textures_clamped_1024", r.oversizedTextureCount == 0,
                 "All active scene textures <= 1024px",
                 $"maxPx={r.maxSceneTexturePx}, oversized={r.oversizedTextureCount}");
-            if (string.Equals(r.sceneName, "Seamkeep_Bedroom_v3", StringComparison.Ordinal))
+            if (string.Equals(r.sceneName, "Seamkeep_Bedroom_v3", StringComparison.Ordinal)
+                || string.Equals(r.sceneName, "Seamkeep_Bedroom_v4", StringComparison.Ordinal))
             {
-                AddAssert(r.assertions, r.failures, "bedroom_v3_tris_budget", r.totalSceneTriangles >= 150000 && r.totalSceneTriangles <= 350000,
+                AddAssert(r.assertions, r.failures, "bedroom_tris_budget", r.totalSceneTriangles >= 150000 && r.totalSceneTriangles <= 350000,
                     "Active scene geometry within 150k-350k tris",
                     $"{r.totalSceneTriangles:N0} tris");
             }

@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 281adff2d2f38534089c135c76f23f28, type: 3}
+  m_Name: Mood_Rain
+  m_EditorClassIdentifier: 
+  moodKind: 3
+  displayBadge: "Hujan \xB7 Rain"
+  sunEulerAngles: {x: 32, y: 158, z: 0}
+  sunColor: {r: 0.74, g: 0.85, b: 0.92, a: 1}
+  sunIntensity: 1.25
+  sunShadowStrength: 0.52
+  ambientSkyColor: {r: 0.48, g: 0.56, b: 0.64, a: 1}
+  ambientEquatorColor: {r: 0.54, g: 0.51, b: 0.47, a: 1}
+  ambientGroundColor: {r: 0.36, g: 0.34, b: 0.31, a: 1}
+  cameraClearColor: {r: 0.34, g: 0.42, b: 0.48, a: 1}
+  windowSkyBaseColor: {r: 0.46, g: 0.56, b: 0.64, a: 1}
+  windowSkyEmission: {r: 0.68, g: 0.82, b: 0.92, a: 1}
+  windowBounceColor: {r: 0.72, g: 0.84, b: 0.92, a: 1}
+  windowBounceIntensity: 38
+  deskSpotIntensity: 52
+  deskSpotShadowStrength: 0.58
+  deskBounceIntensity: 26
+  nightstandSpotIntensity: 44
+  nightstandSpotShadowStrength: 0.56
+  nightstandBounceIntensity: 24
+  ceilingFillIntensity: 40
+  ceilingFillColor: {r: 1, g: 0.86, b: 0.66, a: 1}
+  underBedBaseFillIntensity: 22
+  underBedBaseFillColor: {r: 1, g: 0.78, b: 0.46, a: 1}
+  lampEmissiveScale: 1
+  fairyLightsEmissiveScale: 1
+  postExposure: 0.18
+  contrast: 5
+  saturation: 4
+  colorFilter: {r: 1, g: 1, b: 1, a: 1}
+  bloomThreshold: 1.15
+  bloomIntensity: 0.24
+  bloomScatter: 0.63
+  vignetteIntensity: 0.15
+  dustMotesRate: 4
+  dustMotesColor: {r: 0.86, g: 0.92, b: 0.96, a: 0.22}
+  rainStreaksRate: 155
+  rainGlassAlpha: 0.14
+  roomToneVolume: 0.18
+  rainAudioVolume: 0.46
