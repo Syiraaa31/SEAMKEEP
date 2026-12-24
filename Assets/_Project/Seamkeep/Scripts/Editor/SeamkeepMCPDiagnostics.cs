@@ -174,6 +174,56 @@ namespace Seamkeep.Editor
         }
     }
 
+    [McpForUnityTool(
+        "seamkeep_prop_solidity_audit",
+        Description = "Probe #7: Scans all visible solid furniture/prop renderers (excluding non-solid FX/background/decals and Player_SeamDoll). Hard-fails if any solid furniture/prop lacks an enabled non-trigger Collider or has floating detached sub-parts separated by > 0.03 UU.",
+        AutoRegister = true,
+        Group = "core",
+        RequiresPolling = true,
+        PollAction = "status",
+        MaxPollSeconds = 60)]
+    public static class SeamkeepPropSolidityAuditTool
+    {
+        public sealed class Parameters
+        {
+            [ToolParameter("Action: 'run' to start audit (default) or 'status' to read latest result.", Required = false, DefaultValue = "run")]
+            public string action { get; set; }
+
+            [ToolParameter("Optional Unity scene path to open before auditing.", Required = false)]
+            public string scene_path { get; set; }
+        }
+
+        public static object HandleCommand(JObject @params)
+        {
+            return SeamkeepMCPDiagnostics.HandleMcpToolCommand(SeamkeepMCPDiagnostics.ProbeKind.PropSolidity, @params);
+        }
+    }
+
+    [McpForUnityTool(
+        "seamkeep_layout_sanity_audit",
+        Description = "Probe #8: Audits solid-furniture interpenetration (> 0.08 UU), ungrounded props hovering > 0.01 UU, missing UVs or untextured placeholder meshes on organic props, rug vs ajar door sweep clearance, Under-Bed Living Base entry clearances (1.40 UU standing & 0.88 UU crouched), and RTX 2050 budgets (tris, <= 1024px textures, shadow lights).",
+        AutoRegister = true,
+        Group = "core",
+        RequiresPolling = true,
+        PollAction = "status",
+        MaxPollSeconds = 60)]
+    public static class SeamkeepLayoutSanityAuditTool
+    {
+        public sealed class Parameters
+        {
+            [ToolParameter("Action: 'run' to start audit (default) or 'status' to read latest result.", Required = false, DefaultValue = "run")]
+            public string action { get; set; }
+
+            [ToolParameter("Optional Unity scene path to open before auditing.", Required = false)]
+            public string scene_path { get; set; }
+        }
+
+        public static object HandleCommand(JObject @params)
+        {
+            return SeamkeepMCPDiagnostics.HandleMcpToolCommand(SeamkeepMCPDiagnostics.ProbeKind.LayoutSanity, @params);
+        }
+    }
+
     // =========================================================================
     // SEAMKEEP Autonomous Bug-Hunter Diagnostics Engine (Menu + MCP + JSON)
     // =========================================================================
@@ -189,6 +239,8 @@ namespace Seamkeep.Editor
             CaptureCloseups = 4,
             SceneReadiness = 5,
             EntityIntegrity = 6,
+            PropSolidity = 7,
+            LayoutSanity = 8,
             All = 99
         }
 
@@ -205,6 +257,8 @@ namespace Seamkeep.Editor
         private const float LedgeHandMaxGapLimitUu = 0.045f;
         private const float LedgeFootWallMaxGapLimitUu = 0.060f;
         private const float FloatingPropLimitUu = 0.01f;
+        private const float DetachedSubPartLimitUu = 0.03f;
+        private const float FurnitureInterpenetrationLimitUu = 0.08f;
         private const float MinTargetFps = 60.0f;
 
         private const int CloseupWidth = 1280;
@@ -369,13 +423,68 @@ namespace Seamkeep.Editor
             public int missingScripts;
             public int floatingPropsCount;
             public int missingWalkableColliders;
+            public int totalSceneTriangles;
+            public int maxSceneTexturePx;
+            public int oversizedTextureCount;
+            public int directionalShadowLights;
+            public int localShadowLights;
             public float measuredFps;
             public bool fpsMeasured;
             public List<string> materialIssues = new List<string>();
             public List<string> floatingProps = new List<string>();
             public List<string> walkableColliderIssues = new List<string>();
+            public List<string> budgetIssues = new List<string>();
             public List<string> consoleErrors = new List<string>();
             public List<string> consoleWarnings = new List<string>();
+            public List<DiagAssertion> assertions = new List<DiagAssertion>();
+            public List<string> failures = new List<string>();
+        }
+
+        [Serializable]
+        public sealed class PropSolidityReport
+        {
+            public string probe = "seamkeep_prop_solidity_audit";
+            public string timestampUtc;
+            public string sceneName;
+            public bool passed;
+            public int totalVisibleRenderersChecked;
+            public int excludedNonSolidCount;
+            public int missingColliderCount;
+            public int detachedSubPartCount;
+            public List<string> missingColliderObjects = new List<string>();
+            public List<string> detachedSubPartIssues = new List<string>();
+            public List<string> offendingObjects = new List<string>();
+            public List<DiagAssertion> assertions = new List<DiagAssertion>();
+            public List<string> failures = new List<string>();
+        }
+
+        [Serializable]
+        public sealed class LayoutSanityReport
+        {
+            public string probe = "seamkeep_layout_sanity_audit";
+            public string timestampUtc;
+            public string sceneName;
+            public bool passed;
+            public int activeTriangles;
+            public int maxTextureImportSizePx;
+            public int oversizedTextureCount;
+            public int directionalShadowLights;
+            public int localShadowLights;
+            public int interpenetrationCount;
+            public int ungroundedPropCount;
+            public int uvOrPlaceholderCount;
+            public int doorRugConflictCount;
+            public int underBedTunnelBlockerCount;
+            public bool underBedChecked;
+            public bool underBedCrouchClear;
+            public bool underBedStandingClear;
+            public List<string> interpenetrations = new List<string>();
+            public List<string> ungroundedProps = new List<string>();
+            public List<string> uvOrPlaceholderIssues = new List<string>();
+            public List<string> doorRugConflicts = new List<string>();
+            public List<string> underBedTunnelBlockers = new List<string>();
+            public List<string> budgetIssues = new List<string>();
+            public List<string> offendingObjects = new List<string>();
             public List<DiagAssertion> assertions = new List<DiagAssertion>();
             public List<string> failures = new List<string>();
         }
@@ -393,6 +502,8 @@ namespace Seamkeep.Editor
             public ContactCloseupsReport contactCloseups;
             public SceneReadinessReport sceneReadiness;
             public EntityIntegrityReport entityIntegrity;
+            public PropSolidityReport propSolidity;
+            public LayoutSanityReport layoutSanity;
             public List<string> failures = new List<string>();
         }
 
@@ -416,6 +527,12 @@ namespace Seamkeep.Editor
 
         [MenuItem("Tools/Seamkeep/QA/6. Entity Integrity Audit", false, 35)]
         public static void MenuEntityIntegrityAudit() => StartProbe(ProbeKind.EntityIntegrity, null, true);
+
+        [MenuItem("Tools/Seamkeep/QA/7. Prop Solidity Audit", false, 36)]
+        public static void MenuPropSolidityAudit() => StartProbe(ProbeKind.PropSolidity, null, false);
+
+        [MenuItem("Tools/Seamkeep/QA/8. Layout Sanity Audit", false, 37)]
+        public static void MenuLayoutSanityAudit() => StartProbe(ProbeKind.LayoutSanity, null, false);
 
         [MenuItem("Tools/Seamkeep/QA/Purge Leaked Doll Clones", false, 40)]
         public static void MenuPurgeLeakedClones()
@@ -592,6 +709,34 @@ namespace Seamkeep.Editor
                 return BuildFinalMcpResult(rep.passed, $"Entity integrity audit (EditMode) {(rep.passed ? "PASSED" : "HARD-FAILED")}.", path, rep);
             }
 
+            // Probe #7 (Prop Solidity) runs synchronously in active scene (EditMode or PlayMode)
+            if (kind == ProbeKind.PropSolidity)
+            {
+                if (!EditorApplication.isPlaying && !EnsureSceneOpen(scenePath, requireDoll: false, out string openErr))
+                {
+                    return new ErrorResponse(openErr);
+                }
+
+                PropSolidityReport rep = RunPropSolidityAudit();
+                EvaluatePropSolidityReport(rep);
+                string path = WriteReport(GetReportFileName(ProbeKind.PropSolidity), rep);
+                return BuildFinalMcpResult(rep.passed, $"Prop solidity audit {(rep.passed ? "PASSED" : "HARD-FAILED")}.", path, rep);
+            }
+
+            // Probe #8 (Layout Sanity) runs synchronously in active scene (EditMode or PlayMode)
+            if (kind == ProbeKind.LayoutSanity)
+            {
+                if (!EditorApplication.isPlaying && !EnsureSceneOpen(scenePath, requireDoll: false, out string openErr))
+                {
+                    return new ErrorResponse(openErr);
+                }
+
+                LayoutSanityReport rep = RunLayoutSanityAudit();
+                EvaluateLayoutSanityReport(rep);
+                string path = WriteReport(GetReportFileName(ProbeKind.LayoutSanity), rep);
+                return BuildFinalMcpResult(rep.passed, $"Layout sanity audit {(rep.passed ? "PASSED" : "HARD-FAILED")}.", path, rep);
+            }
+
             if (EditorApplication.isPlayingOrWillChangePlaymode && _active)
             {
                 return new PendingResponse(
@@ -663,6 +808,35 @@ namespace Seamkeep.Editor
         {
             error = null;
             reportPath = Path.Combine(GetReportsDir(), GetReportFileName(kind));
+
+            // Probes #7 & #8 execute synchronously without forcing PlayMode restart
+            if (kind == ProbeKind.PropSolidity)
+            {
+                if (!EditorApplication.isPlaying && !EnsureSceneOpen(scenePath, requireDoll: false, out error))
+                {
+                    Debug.LogError($"[Seamkeep Diagnostics] {error}");
+                    return false;
+                }
+
+                PropSolidityReport rep = RunPropSolidityAudit();
+                EvaluatePropSolidityReport(rep);
+                reportPath = WriteReport(GetReportFileName(ProbeKind.PropSolidity), rep);
+                return true;
+            }
+
+            if (kind == ProbeKind.LayoutSanity)
+            {
+                if (!EditorApplication.isPlaying && !EnsureSceneOpen(scenePath, requireDoll: false, out error))
+                {
+                    Debug.LogError($"[Seamkeep Diagnostics] {error}");
+                    return false;
+                }
+
+                LayoutSanityReport rep = RunLayoutSanityAudit();
+                EvaluateLayoutSanityReport(rep);
+                reportPath = WriteReport(GetReportFileName(ProbeKind.LayoutSanity), rep);
+                return true;
+            }
 
             bool requireDoll = kind != ProbeKind.SceneReadiness && kind != ProbeKind.EntityIntegrity;
             if (!EditorApplication.isPlaying)
@@ -761,6 +935,7 @@ namespace Seamkeep.Editor
             Clipping_Ledge200,
             Camera_OpenSweep,
             Camera_TunnelSweep,
+            Camera_CornerSweep,
             Closeups_Push,
             Closeups_Crouch,
             Closeups_Ledge,
@@ -850,6 +1025,8 @@ namespace Seamkeep.Editor
         private static ContactCloseupsReport _closeupReport;
         private static SceneReadinessReport _readinessReport;
         private static EntityIntegrityReport _entityReport;
+        private static PropSolidityReport _propSolidityReport;
+        private static LayoutSanityReport _layoutSanityReport;
 
         // Stage scratch state
         private static FootSlipTracker _slipTracker;
@@ -943,6 +1120,8 @@ namespace Seamkeep.Editor
             _closeupReport = null;
             _readinessReport = null;
             _entityReport = null;
+            _propSolidityReport = null;
+            _layoutSanityReport = null;
 
             _stageQueue = new Queue<Stage>();
             _stageQueue.Enqueue(Stage.Warmup);
@@ -991,6 +1170,10 @@ namespace Seamkeep.Editor
                 _camReport = new CameraOcclusionReport { timestampUtc = nowUtc, sceneName = sceneName };
                 _stageQueue.Enqueue(Stage.Camera_OpenSweep);
                 _stageQueue.Enqueue(Stage.Camera_TunnelSweep);
+                if (IsBedroomV3Scene)
+                {
+                    _stageQueue.Enqueue(Stage.Camera_CornerSweep);
+                }
             }
 
             if (kind == ProbeKind.CaptureCloseups || kind == ProbeKind.All)
@@ -1009,6 +1192,16 @@ namespace Seamkeep.Editor
                 {
                     _stageQueue.Enqueue(Stage.Readiness_Fps);
                 }
+            }
+
+            if (kind == ProbeKind.PropSolidity || kind == ProbeKind.All)
+            {
+                _propSolidityReport = RunPropSolidityAudit();
+            }
+
+            if (kind == ProbeKind.LayoutSanity || kind == ProbeKind.All)
+            {
+                _layoutSanityReport = RunLayoutSanityAudit();
             }
 
             _stageQueue.Enqueue(Stage.Finalize);
@@ -1128,10 +1321,13 @@ namespace Seamkeep.Editor
                     TickClippingLedge(_clipReport.ledge200, isHigh200: true);
                     break;
                 case Stage.Camera_OpenSweep:
-                    TickCameraSweep(isTunnel: false, dt);
+                    TickCameraSweep(zoneKind: 0, dt);
                     break;
                 case Stage.Camera_TunnelSweep:
-                    TickCameraSweep(isTunnel: true, dt);
+                    TickCameraSweep(zoneKind: 1, dt);
+                    break;
+                case Stage.Camera_CornerSweep:
+                    TickCameraSweep(zoneKind: 2, dt);
                     break;
                 case Stage.Closeups_Push:
                     TickCloseupsPush();
@@ -1223,6 +1419,13 @@ namespace Seamkeep.Editor
                     if (_camRig != null) _camRig.SetOrbitalYaw(OrbitAngles[0]);
                     break;
 
+                case Stage.Camera_CornerSweep:
+                    SetupCornerCameraSpot();
+                    _camAngleIndex = 0;
+                    _camAngleTimer = 0f;
+                    if (_camRig != null) _camRig.SetOrbitalYaw(OrbitAngles[0]);
+                    break;
+
                 case Stage.Closeups_Push:
                     SetupPushScenario();
                     _capturedPushHands = false;
@@ -1253,15 +1456,18 @@ namespace Seamkeep.Editor
         }
 
         // =====================================================================
-        // Scenario Positioning Helpers (Gym + Bedroom v2 compatible)
+        // Scenario Positioning Helpers (Gym + Bedroom v2 + Bedroom v3 compatible)
         // =====================================================================
         private static bool IsGymScene => string.Equals(SceneManager.GetActiveScene().name, "Gym_MovementTest", StringComparison.Ordinal);
+        private static bool IsBedroomV3Scene => string.Equals(SceneManager.GetActiveScene().name, "Seamkeep_Bedroom_v3", StringComparison.Ordinal);
 
         private static void SetupOpenRunway(float facingYaw)
         {
             if (_doll == null) return;
             if (_camRig != null) _camRig.SetOrbitalYaw(facingYaw);
-            Vector3 pos = IsGymScene ? new Vector3(-14.0f, 0.03f, -18.0f) : new Vector3(0f, 0.03f, -2.0f);
+            Vector3 pos = IsGymScene
+                ? new Vector3(-14.0f, 0.03f, -18.0f)
+                : (IsBedroomV3Scene ? new Vector3(-7.0f, 0.03f, -10.5f) : new Vector3(0f, 0.03f, -2.0f));
             _doll.TeleportTo(pos, Quaternion.Euler(0f, facingYaw, 0f));
         }
 
@@ -1278,6 +1484,11 @@ namespace Seamkeep.Editor
             {
                 _pushBox.transform.SetPositionAndRotation(new Vector3(-3.6f, 0.55f, 3.4f), Quaternion.identity);
             }
+            else if (IsBedroomV3Scene)
+            {
+                // Just South of the beveled rug lip so pushing +Z glides cleanly onto the woven wool rug!
+                _pushBox.transform.SetPositionAndRotation(new Vector3(1.5f, 0.0f, -14.1f), Quaternion.identity);
+            }
             else
             {
                 _pushBox.transform.SetPositionAndRotation(_pushBoxInitialPos, _pushBoxInitialRot);
@@ -1287,7 +1498,6 @@ namespace Seamkeep.Editor
             _pushStartPos = _pushBox.transform.position;
 
             Bounds b = _pushCollider != null ? _pushCollider.bounds : new Bounds(_pushStartPos, Vector3.one);
-            // Position doll cleanly in front of -Z face at ~0.70 UU so it walks into contact and triggers brace-in!
             Vector3 dollStart = new Vector3(b.center.x, 0.03f, b.min.z - 0.72f);
             if (_camRig != null) _camRig.SetOrbitalYaw(0f);
             _doll.TeleportTo(dollStart, Quaternion.identity);
@@ -1301,10 +1511,14 @@ namespace Seamkeep.Editor
             {
                 _doll.TeleportTo(new Vector3(-3.6f, 0.03f, -11.2f), Quaternion.identity);
             }
+            else if (IsBedroomV3Scene)
+            {
+                // Enter deep into the 2.05 UU Under-Bed Living Base cavern from South entrance!
+                _doll.TeleportTo(new Vector3(-18.5f, 0.03f, -0.6f), Quaternion.identity);
+            }
             else
             {
-                // Under-bed zone in Bedroom v2 or fallback open crouch
-                GameObject bed = GameObject.Find("Bed_Frame") ?? GameObject.Find("UnderBed_Zone");
+                GameObject bed = GameObject.Find("Bed_Frame") ?? GameObject.Find("ENV_Bed_v2");
                 Vector3 pos = bed != null
                     ? new Vector3(bed.transform.position.x, 0.03f, bed.transform.position.z - 4.0f)
                     : new Vector3(0f, 0.03f, 0f);
@@ -1327,6 +1541,33 @@ namespace Seamkeep.Editor
                     : new Vector3(3.2f, 0.03f, 5.20f);
                 _doll.TeleportTo(startPos, Quaternion.identity);
             }
+            else if (IsBedroomV3Scene)
+            {
+                if (!isHigh200)
+                {
+                    // BookStack Step 4 (Y=1.40) -> Nightstand (topY=2.85, Delta=1.45 UU!)
+                    GameObject ns = GameObject.Find("Col_Nightstand") ?? GameObject.Find("ENV_Nightstand_v3");
+                    _activeLedgeCollider = ns != null ? ns.GetComponentInChildren<Collider>() : null;
+                    if (_clipReport != null)
+                    {
+                        _clipReport.ledge140.ledgeName = "BookStack_To_Nightstand";
+                        _clipReport.ledge140.targetTopY = 2.85f;
+                    }
+                    _doll.TeleportTo(new Vector3(-10.4f, 1.43f, -5.05f), Quaternion.identity);
+                }
+                else
+                {
+                    // Nightstand (Y=2.85) -> Hero Bed Mattress (topY=4.35, Delta=1.50 UU!)
+                    GameObject bedSlab = GameObject.Find("Col_Bed_MattressSlab") ?? GameObject.Find("ENV_Bed_v3");
+                    _activeLedgeCollider = bedSlab != null ? bedSlab.GetComponentInChildren<Collider>() : null;
+                    if (_clipReport != null)
+                    {
+                        _clipReport.ledge200.ledgeName = "Nightstand_To_Bed";
+                        _clipReport.ledge200.targetTopY = 4.35f;
+                    }
+                    _doll.TeleportTo(new Vector3(-10.2f, 2.88f, -1.05f), Quaternion.identity);
+                }
+            }
             else
             {
                 _doll.TeleportTo(new Vector3(0f, 0.03f, 0f), Quaternion.identity);
@@ -1336,7 +1577,9 @@ namespace Seamkeep.Editor
         private static void SetupOpenCameraSpot()
         {
             if (_doll == null) return;
-            Vector3 pos = IsGymScene ? new Vector3(0f, 0.03f, -14.0f) : new Vector3(0f, 0.03f, 0f);
+            Vector3 pos = IsGymScene
+                ? new Vector3(0f, 0.03f, -14.0f)
+                : (IsBedroomV3Scene ? new Vector3(-2.0f, 0.03f, -9.5f) : new Vector3(0f, 0.03f, 0f));
             _doll.TeleportTo(pos, Quaternion.identity);
             if (_input != null) _input.SetVirtualInput(default);
         }
@@ -1348,9 +1591,14 @@ namespace Seamkeep.Editor
             {
                 _doll.TeleportTo(new Vector3(-3.6f, 0.03f, -7.5f), Quaternion.identity);
             }
+            else if (IsBedroomV3Scene)
+            {
+                // Deep INSIDE the 2.05 UU Under-Bed Living Base cavern!
+                _doll.TeleportTo(new Vector3(-18.2f, 0.03f, 6.2f), Quaternion.identity);
+            }
             else
             {
-                GameObject bed = GameObject.Find("Bed_Frame");
+                GameObject bed = GameObject.Find("Bed_Frame") ?? GameObject.Find("ENV_Bed_v2");
                 Vector3 pos = bed != null ? new Vector3(bed.transform.position.x, 0.03f, bed.transform.position.z) : new Vector3(0f, 0.03f, 0f);
                 _doll.TeleportTo(pos, Quaternion.identity);
             }
@@ -1358,6 +1606,17 @@ namespace Seamkeep.Editor
             if (_input != null)
             {
                 _input.SetVirtualInput(new SeamInputReader.VirtualInputState { CrouchHeld = true });
+            }
+        }
+
+        private static void SetupCornerCameraSpot()
+        {
+            if (_doll == null) return;
+            // Tight corner between L-Desk, Desk Chair & Wardrobe/Storage Boxes in Bedroom v3!
+            _doll.TeleportTo(new Vector3(17.8f, 0.03f, -2.5f), Quaternion.identity);
+            if (_input != null)
+            {
+                _input.SetVirtualInput(default);
             }
         }
 
@@ -1531,15 +1790,26 @@ namespace Seamkeep.Editor
 
         private static void TickClippingLedge(LedgeAuditMetrics metrics, bool isHigh200)
         {
-            if (_doll == null || _input == null || !IsGymScene)
+            bool supportsLedge = IsGymScene || IsBedroomV3Scene;
+            if (_doll == null || _input == null || !supportsLedge)
             {
-                if (metrics != null && !IsGymScene) metrics.completed = true;
-                if (_clipReport != null && !IsGymScene) _clipReport.ledgeClimbCompleted = true;
+                if (metrics != null && !supportsLedge) metrics.completed = true;
+                if (_clipReport != null && !supportsLedge) _clipReport.ledgeClimbCompleted = true;
                 AdvanceStage();
                 return;
             }
 
-            float jumpTriggerZ = isHigh200 ? 5.65f : 5.76f;
+            float jumpTriggerZ;
+            if (IsGymScene)
+            {
+                jumpTriggerZ = isHigh200 ? 5.65f : 5.76f;
+            }
+            else
+            {
+                // Bedroom v3: BookStack4 -> Nightstand (wall Z=-4.075) & Nightstand -> Bed (wall Z=+0.30)
+                jumpTriggerZ = isHigh200 ? -0.30f : -4.60f;
+            }
+
             bool jumpPress = false;
             if (!_ledgeJumpSent && _doll.transform.position.z >= jumpTriggerZ)
             {
@@ -1547,7 +1817,7 @@ namespace Seamkeep.Editor
                 jumpPress = true;
             }
 
-            bool holdJump = isHigh200 && _ledgeJumpSent && !_ledgeSawClimb && _stageTime < 1.25f;
+            bool holdJump = isHigh200 && IsGymScene && _ledgeJumpSent && !_ledgeSawClimb && _stageTime < 1.25f;
             _input.SetVirtualInput(new SeamInputReader.VirtualInputState
             {
                 Move = Vector2.up,
@@ -1685,9 +1955,9 @@ namespace Seamkeep.Editor
         }
 
         // =====================================================================
-        // Probe 3: Camera Occlusion Audit (0, 90, 180, 270 deg Open + Tunnel)
+        // Probe 3: Camera Occlusion Audit (0, 90, 180, 270 deg Open + Tunnel + Corner)
         // =====================================================================
-        private static void TickCameraSweep(bool isTunnel, float dt)
+        private static void TickCameraSweep(int zoneKind, float dt)
         {
             if (_doll == null || _camRig == null || Camera.main == null)
             {
@@ -1695,18 +1965,18 @@ namespace Seamkeep.Editor
                 return;
             }
 
+            bool isTunnel = zoneKind == 1;
             if (isTunnel && _input != null)
             {
                 _input.SetVirtualInput(new SeamInputReader.VirtualInputState { CrouchHeld = true });
             }
 
             _camAngleTimer += dt;
-            if (_camAngleTimer < 0.32f)
+            if (_camAngleTimer < 0.34f)
             {
                 return;
             }
 
-            // Evaluate camera line-of-sight & near-plane clearance at this settled yaw
             Camera mainCam = Camera.main;
             Vector3 camPos = mainCam.transform.position;
             float feetY = _doll.CurrentFeetY;
@@ -1725,9 +1995,10 @@ namespace Seamkeep.Editor
             if (!chestClear && !headClear) _camReport.occludedAngles++;
             if (!nearClear) _camReport.nearPlaneClips++;
 
+            string zoneLabel = zoneKind == 0 ? "open_space" : (zoneKind == 1 ? (IsBedroomV3Scene ? "underbed_living_base" : "crouch_tunnel") : "desk_wardrobe_corner");
             _camReport.samples.Add(new CameraAngleSample
             {
-                zone = isTunnel ? "crouch_tunnel" : "open_space",
+                zone = zoneLabel,
                 yawDeg = OrbitAngles[_camAngleIndex],
                 chestVisible = chestClear,
                 headVisible = headClear,
@@ -1860,7 +2131,9 @@ namespace Seamkeep.Editor
 
             _input.SetVirtualInput(new SeamInputReader.VirtualInputState { Move = Vector2.up, CrouchHeld = true });
 
-            bool inTunnel = IsGymScene ? (_doll.transform.position.z >= -8.6f) : (_stageTime >= 0.70f);
+            bool inTunnel = IsGymScene
+                ? (_doll.transform.position.z >= -8.6f)
+                : (IsBedroomV3Scene ? (_doll.transform.position.z >= 1.8f) : (_stageTime >= 0.70f));
             if (!_capturedCrouch && _doll.IsCrouching && inTunnel)
             {
                 _capturedCrouch = true;
@@ -1888,14 +2161,16 @@ namespace Seamkeep.Editor
 
         private static void TickCloseupsLedge()
         {
-            if (_doll == null || _input == null || !IsGymScene)
+            bool supportsLedge = IsGymScene || IsBedroomV3Scene;
+            if (_doll == null || _input == null || !supportsLedge)
             {
                 AdvanceStage();
                 return;
             }
 
+            float jumpTriggerZ = IsGymScene ? 5.76f : -4.60f;
             bool jumpPress = false;
-            if (!_ledgeJumpSent && _doll.transform.position.z >= 5.76f)
+            if (!_ledgeJumpSent && _doll.transform.position.z >= jumpTriggerZ)
             {
                 _ledgeJumpSent = true;
                 jumpPress = true;
@@ -2358,7 +2633,61 @@ namespace Seamkeep.Editor
                 }
             }
 
+            // RTX 2050 Technical Budgets Audit: Active Triangles, Shadow-Casting Lights, Texture Cap (<= 1024px)
+            HashSet<Texture> checkedTextures = new HashSet<Texture>();
+            MeshFilter[] meshFilters = UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None);
+            for (int i = 0; i < meshFilters.Length; i++)
+            {
+                MeshFilter mf = meshFilters[i];
+                if (mf == null || !mf.gameObject.activeInHierarchy || mf.sharedMesh == null) continue;
+                Renderer mr = mf.GetComponent<Renderer>();
+                if (mr == null || !mr.enabled) continue;
+                rep.totalSceneTriangles += mf.sharedMesh.triangles.Length / 3;
+                InspectMaterialTexturesForCap(mr.sharedMaterials, checkedTextures, rep);
+            }
+
+            SkinnedMeshRenderer[] skinnedMeshes = UnityEngine.Object.FindObjectsByType<SkinnedMeshRenderer>(FindObjectsSortMode.None);
+            for (int i = 0; i < skinnedMeshes.Length; i++)
+            {
+                SkinnedMeshRenderer smr = skinnedMeshes[i];
+                if (smr == null || !smr.gameObject.activeInHierarchy || !smr.enabled || smr.sharedMesh == null) continue;
+                rep.totalSceneTriangles += smr.sharedMesh.triangles.Length / 3;
+                InspectMaterialTexturesForCap(smr.sharedMaterials, checkedTextures, rep);
+            }
+
+            Light[] allLights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+            for (int i = 0; i < allLights.Length; i++)
+            {
+                Light l = allLights[i];
+                if (l == null || !l.gameObject.activeInHierarchy || !l.enabled || l.shadows == LightShadows.None) continue;
+                if (l.type == LightType.Directional) rep.directionalShadowLights++;
+                else rep.localShadowLights++;
+            }
+
             return rep;
+        }
+
+        private static void InspectMaterialTexturesForCap(Material[] mats, HashSet<Texture> visited, SceneReadinessReport rep)
+        {
+            if (mats == null) return;
+            for (int m = 0; m < mats.Length; m++)
+            {
+                Material mat = mats[m];
+                if (mat == null) continue;
+                string[] texProps = mat.GetTexturePropertyNames();
+                for (int p = 0; p < texProps.Length; p++)
+                {
+                    Texture tex = mat.GetTexture(texProps[p]);
+                    if (tex == null || !visited.Add(tex)) continue;
+                    int dim = Mathf.Max(tex.width, tex.height);
+                    if (dim > rep.maxSceneTexturePx) rep.maxSceneTexturePx = dim;
+                    if (dim > 1024)
+                    {
+                        rep.oversizedTextureCount++;
+                        rep.budgetIssues.Add($"Texture '{tex.name}' exceeds 1024px cap ({tex.width}x{tex.height})");
+                    }
+                }
+            }
         }
 
         private static void TickReadinessFps()
@@ -2380,6 +2709,1047 @@ namespace Seamkeep.Editor
 
                 AdvanceStage();
             }
+        }
+
+        // =====================================================================
+        // Probe 7: Prop Solidity & Sub-Part Connectivity Audit
+        // =====================================================================
+        private static readonly string[] NonSolidNameTokens =
+        {
+            "vfx_", "particle", "dust", "rain", "backdrop_", "skydome", "skybackdrop",
+            "vista_", "outsidevista", "windowglass", "glasspane", "decal_", "poster_",
+            "sticker_", "glowsticker", "drawing_", "heightchart", "nonsolid", "curtaincloth"
+        };
+
+        private static readonly string[] ScatterOrShellTokens =
+        {
+            "roomshell", "cluster", "scatter", "scraps", "underbedbase",
+            "storageboxsteps", "bookstack", "futureanchors", "environment", "powerstrip"
+        };
+
+        private static bool IsExcludedNonSolid(GameObject go, Renderer rend)
+        {
+            if (go == null || rend == null || !go.activeInHierarchy || !rend.enabled)
+            {
+                return true;
+            }
+
+            if (rend is ParticleSystemRenderer)
+            {
+                return true;
+            }
+
+            Transform cur = go.transform;
+            while (cur != null)
+            {
+                GameObject cgo = cur.gameObject;
+                if (cgo.GetComponent<SeamDollController>() != null
+                    || string.Equals(cgo.tag, "Player", StringComparison.Ordinal)
+                    || string.Equals(cgo.tag, "NonSolidFX", StringComparison.OrdinalIgnoreCase)
+                    || IsDollHierarchyName(cgo.name))
+                {
+                    return true;
+                }
+
+                string layerName = LayerMask.LayerToName(cgo.layer);
+                if (!string.IsNullOrEmpty(layerName) && (
+                    layerName.IndexOf("NonSolid", StringComparison.OrdinalIgnoreCase) >= 0
+                    || layerName.IndexOf("Ignore Raycast", StringComparison.OrdinalIgnoreCase) >= 0
+                    || layerName.IndexOf("FX", StringComparison.OrdinalIgnoreCase) >= 0
+                    || layerName.IndexOf("UI", StringComparison.OrdinalIgnoreCase) >= 0
+                    || layerName.IndexOf("Sky", StringComparison.OrdinalIgnoreCase) >= 0
+                    || layerName.IndexOf("Vista", StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    return true;
+                }
+
+                string lower = cgo.name.ToLowerInvariant();
+                for (int i = 0; i < NonSolidNameTokens.Length; i++)
+                {
+                    if (lower.Contains(NonSolidNameTokens[i]))
+                    {
+                        return true;
+                    }
+                }
+
+                cur = cur.parent;
+            }
+
+            return false;
+        }
+
+        private static bool IsScatterOrShellName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return true;
+            string lower = name.ToLowerInvariant();
+            for (int i = 0; i < ScatterOrShellTokens.Length; i++)
+            {
+                if (lower.Contains(ScatterOrShellTokens[i]))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static Transform ResolveAssemblyRoot(Transform tf)
+        {
+            if (tf == null) return null;
+            Transform cur = tf;
+            while (cur.parent != null)
+            {
+                Transform p = cur.parent;
+                string pLower = p.name.ToLowerInvariant();
+                bool isEnvContainer = p.GetComponent<Renderer>() == null
+                    && p.GetComponent<Collider>() == null
+                    && (pLower.Contains("environment") || pLower.Contains("props") || pLower.Contains("furniture")
+                        || pLower.Contains("decor") || pLower.Contains("atmosphere") || pLower.Contains("zone_")
+                        || pLower.Contains("gym_"));
+                if (isEnvContainer)
+                {
+                    return cur;
+                }
+
+                cur = p;
+            }
+
+            return cur;
+        }
+
+        private static float BoundsGap(Bounds a, Bounds b)
+        {
+            float dx = Mathf.Max(0f, Mathf.Max(a.min.x - b.max.x, b.min.x - a.max.x));
+            float dy = Mathf.Max(0f, Mathf.Max(a.min.y - b.max.y, b.min.y - a.max.y));
+            float dz = Mathf.Max(0f, Mathf.Max(a.min.z - b.max.z, b.min.z - a.max.z));
+            return Mathf.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        private static PropSolidityReport RunPropSolidityAudit()
+        {
+            Physics.SyncTransforms();
+            Scene scene = SceneManager.GetActiveScene();
+            PropSolidityReport rep = new PropSolidityReport
+            {
+                timestampUtc = DateTime.UtcNow.ToString("O"),
+                sceneName = scene.IsValid() ? scene.name : "<invalid>"
+            };
+
+            if (!scene.IsValid())
+            {
+                rep.failures.Add("Active scene is invalid.");
+                return rep;
+            }
+
+            HashSet<string> offendingSet = new HashSet<string>(StringComparer.Ordinal);
+            Dictionary<Transform, List<Renderer>> assemblies = new Dictionary<Transform, List<Renderer>>();
+
+            Renderer[] allRenderers = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < allRenderers.Length; i++)
+            {
+                Renderer rend = allRenderers[i];
+                if (rend == null || rend.gameObject.scene != scene) continue;
+                if (!(rend is MeshRenderer) && !(rend is SkinnedMeshRenderer)) continue;
+
+                if (IsExcludedNonSolid(rend.gameObject, rend))
+                {
+                    rep.excludedNonSolidCount++;
+                    continue;
+                }
+
+                rep.totalVisibleRenderersChecked++;
+                Transform assemblyRoot = ResolveAssemblyRoot(rend.transform);
+                if (!assemblies.TryGetValue(assemblyRoot, out List<Renderer> list))
+                {
+                    list = new List<Renderer>();
+                    assemblies[assemblyRoot] = list;
+                }
+                list.Add(rend);
+
+                // Check 1: Must have an enabled non-trigger Collider on self, descendants, or covering parent assembly
+                if (!HasSolidColliderCoverage(rend, assemblyRoot))
+                {
+                    rep.missingColliderCount++;
+                    string objLabel = GetHierarchyPath(rend.transform);
+                    rep.missingColliderObjects.Add($"{objLabel}: visible solid mesh lacks enabled non-trigger Collider");
+                    offendingSet.Add(assemblyRoot != null ? assemblyRoot.name : rend.name);
+                }
+            }
+
+            // Check 2: Multi-part assembly connectivity (> 0.03 UU gap between sibling meshes or internal mesh islands)
+            foreach (KeyValuePair<Transform, List<Renderer>> kv in assemblies)
+            {
+                Transform root = kv.Key;
+                List<Renderer> renderers = kv.Value;
+                if (root == null || IsScatterOrShellName(root.name)) continue;
+
+                // 2A. Multi-renderer sibling AABB connectivity inside same assembly
+                if (renderers.Count >= 2)
+                {
+                    for (int i = 0; i < renderers.Count; i++)
+                    {
+                        Bounds bi = renderers[i].bounds;
+                        if (bi.size.magnitude < 0.04f) continue;
+
+                        float minGap = float.MaxValue;
+                        for (int j = 0; j < renderers.Count; j++)
+                        {
+                            if (i == j) continue;
+                            float gap = BoundsGap(bi, renderers[j].bounds);
+                            if (gap < minGap) minGap = gap;
+                        }
+
+                        if (minGap > DetachedSubPartLimitUu)
+                        {
+                            rep.detachedSubPartCount++;
+                            rep.detachedSubPartIssues.Add(
+                                $"{root.name}/{renderers[i].name}: detached sibling sub-part gap={minGap:F4} UU (> {DetachedSubPartLimitUu:F2} UU)");
+                            offendingSet.Add(root.name);
+                        }
+                    }
+                }
+                // 2B. Single-mesh internal disconnected floating island check (catches detached Blender elbows/lids!)
+                else if (renderers.Count == 1 && renderers[0] is MeshRenderer)
+                {
+                    MeshFilter mf = renderers[0].GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh != null)
+                    {
+                        CheckSingleMeshFloatingIslands(root, mf, rep, offendingSet);
+                    }
+                }
+            }
+
+            rep.offendingObjects.AddRange(offendingSet);
+            return rep;
+        }
+
+        private static bool HasSolidColliderCoverage(Renderer rend, Transform assemblyRoot)
+        {
+            // Direct self or descendant collider
+            Collider[] ownCols = rend.GetComponentsInChildren<Collider>(includeInactive: false);
+            for (int i = 0; i < ownCols.Length; i++)
+            {
+                if (ownCols[i] != null && ownCols[i].enabled && !ownCols[i].isTrigger)
+                {
+                    return true;
+                }
+            }
+
+            // Ancestor collider up to assemblyRoot
+            Transform cur = rend.transform.parent;
+            while (cur != null)
+            {
+                Collider[] pCols = cur.GetComponents<Collider>();
+                for (int i = 0; i < pCols.Length; i++)
+                {
+                    if (pCols[i] != null && pCols[i].enabled && !pCols[i].isTrigger)
+                    {
+                        return true;
+                    }
+                }
+
+                if (cur == assemblyRoot) break;
+                cur = cur.parent;
+            }
+
+            // Compound collider children on assemblyRoot whose bounds cover this sub-renderer
+            if (assemblyRoot != null)
+            {
+                Bounds rb = rend.bounds;
+                rb.Expand(0.04f);
+                Collider[] asmCols = assemblyRoot.GetComponentsInChildren<Collider>(includeInactive: false);
+                for (int i = 0; i < asmCols.Length; i++)
+                {
+                    Collider c = asmCols[i];
+                    if (c == null || !c.enabled || c.isTrigger) continue;
+                    if (c.bounds.Intersects(rb))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private static void CheckSingleMeshFloatingIslands(
+            Transform root,
+            MeshFilter mf,
+            PropSolidityReport rep,
+            HashSet<string> offendingSet)
+        {
+            Mesh mesh = mf.sharedMesh;
+            if (mesh == null) return;
+            int vertCount = mesh.vertexCount;
+            if (vertCount < 6 || vertCount > 45000) return;
+
+            string lower = root.name.ToLowerInvariant();
+            if (lower.Contains("rug") || lower.Contains("carpet") || lower.Contains("curtain") || lower.Contains("bookshelf"))
+            {
+                return;
+            }
+
+            Vector3[] verts = mesh.vertices;
+            int[] tris = mesh.triangles;
+            if (verts == null || tris == null || tris.Length < 3) return;
+
+            // Weld coincident split-normal/UV vertices at 2mm local quantization so solid beveled pieces stay connected
+            Dictionary<long, int> quantToRep = new Dictionary<long, int>(vertCount);
+            int[] parent = new int[vertCount];
+            for (int i = 0; i < vertCount; i++)
+            {
+                parent[i] = i;
+                long qx = (long)Mathf.RoundToInt(verts[i].x * 500f);
+                long qy = (long)Mathf.RoundToInt(verts[i].y * 500f);
+                long qz = (long)Mathf.RoundToInt(verts[i].z * 500f);
+                long key = ((qx & 0x1FFFFFL) << 42) | ((qy & 0x1FFFFFL) << 21) | (qz & 0x1FFFFFL);
+                if (quantToRep.TryGetValue(key, out int existing))
+                {
+                    UnionFindUnion(parent, i, existing);
+                }
+                else
+                {
+                    quantToRep[key] = i;
+                }
+            }
+
+            for (int t = 0; t + 2 < tris.Length; t += 3)
+            {
+                int a = tris[t];
+                int b = tris[t + 1];
+                int c = tris[t + 2];
+                UnionFindUnion(parent, a, b);
+                UnionFindUnion(parent, b, c);
+            }
+
+            Matrix4x4 l2w = mf.transform.localToWorldMatrix;
+            Dictionary<int, Bounds> islandBoundsMap = new Dictionary<int, Bounds>();
+            for (int i = 0; i < vertCount; i++)
+            {
+                int r = UnionFindFind(parent, i);
+                Vector3 wp = l2w.MultiplyPoint3x4(verts[i]);
+                if (islandBoundsMap.TryGetValue(r, out Bounds ib))
+                {
+                    ib.Encapsulate(wp);
+                    islandBoundsMap[r] = ib;
+                }
+                else
+                {
+                    islandBoundsMap[r] = new Bounds(wp, Vector3.zero);
+                }
+            }
+
+            if (islandBoundsMap.Count < 2) return;
+
+            List<Bounds> islands = new List<Bounds>(islandBoundsMap.Count);
+            foreach (Bounds ib in islandBoundsMap.Values)
+            {
+                if (ib.size.magnitude >= 0.06f)
+                {
+                    islands.Add(ib);
+                }
+            }
+
+            if (islands.Count < 2) return;
+
+            for (int i = 0; i < islands.Count; i++)
+            {
+                Bounds bi = islands[i];
+                // Skip secondary grounded floor sub-parts (e.g. separate box sitting on the floor beside main prop)
+                if (bi.min.y <= 0.04f) continue;
+
+                float minGap = float.MaxValue;
+                for (int j = 0; j < islands.Count; j++)
+                {
+                    if (i == j) continue;
+                    float gap = BoundsGap(bi, islands[j]);
+                    if (gap < minGap) minGap = gap;
+                }
+
+                if (minGap > DetachedSubPartLimitUu)
+                {
+                    rep.detachedSubPartCount++;
+                    rep.detachedSubPartIssues.Add(
+                        $"{root.name}: detached floating mesh island #{i} (center={bi.center:F2}, size={bi.size:F2}) gap={minGap:F4} UU (> {DetachedSubPartLimitUu:F2} UU)");
+                    offendingSet.Add(root.name);
+                }
+            }
+        }
+
+        private static int UnionFindFind(int[] parent, int x)
+        {
+            while (parent[x] != x)
+            {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+            return x;
+        }
+
+        private static void UnionFindUnion(int[] parent, int a, int b)
+        {
+            int ra = UnionFindFind(parent, a);
+            int rb = UnionFindFind(parent, b);
+            if (ra != rb) parent[ra] = rb;
+        }
+
+        private static void EvaluatePropSolidityReport(PropSolidityReport r)
+        {
+            AddAssert(r.assertions, r.failures, "all_solid_props_have_colliders", r.missingColliderCount == 0,
+                "0 visible solid props/furniture missing enabled non-trigger Collider",
+                $"{r.missingColliderCount} missing ({string.Join(", ", r.missingColliderObjects)})");
+            AddAssert(r.assertions, r.failures, "zero_detached_floating_subparts", r.detachedSubPartCount == 0,
+                $"0 floating detached sub-parts separated by > {DetachedSubPartLimitUu:F2} UU",
+                $"{r.detachedSubPartCount} detached");
+
+            r.passed = r.failures.Count == 0;
+            LogProbeSummary(r.probe, r.passed,
+                $"Checked={r.totalVisibleRenderersChecked}, ExcludedFX={r.excludedNonSolidCount}, MissingCol={r.missingColliderCount}, DetachedParts={r.detachedSubPartCount}",
+                r.failures);
+        }
+
+        // =====================================================================
+        // Probe 8: Layout Sanity, Grounding, UV/Placeholder, Tunnel & Budgets Audit
+        // =====================================================================
+        private sealed class SolidAssemblyInfo
+        {
+            public Transform Root;
+            public string Name;
+            public List<Renderer> Renderers = new List<Renderer>();
+            public List<Collider> Colliders = new List<Collider>();
+            public Bounds VisualBounds;
+            public Bounds ColliderBounds;
+            public bool HasVisualBounds;
+            public bool HasColliderBounds;
+            public bool IsRoomShell;
+            public bool IsRugOrMat;
+            public bool IsWallOrCeilingMounted;
+            public bool IsBed;
+        }
+
+        private static LayoutSanityReport RunLayoutSanityAudit()
+        {
+            Physics.SyncTransforms();
+            Scene scene = SceneManager.GetActiveScene();
+            LayoutSanityReport rep = new LayoutSanityReport
+            {
+                timestampUtc = DateTime.UtcNow.ToString("O"),
+                sceneName = scene.IsValid() ? scene.name : "<invalid>"
+            };
+
+            if (!scene.IsValid())
+            {
+                rep.failures.Add("Active scene is invalid.");
+                return rep;
+            }
+
+            HashSet<string> offendingSet = new HashSet<string>(StringComparer.Ordinal);
+            Dictionary<Transform, SolidAssemblyInfo> asmMap = new Dictionary<Transform, SolidAssemblyInfo>();
+
+            // Collect solid assemblies + compute active tris & texture import caps
+            HashSet<Texture> checkedTextures = new HashSet<Texture>();
+            Renderer[] allRenderers = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < allRenderers.Length; i++)
+            {
+                Renderer rend = allRenderers[i];
+                if (rend == null || rend.gameObject.scene != scene || !rend.enabled || !rend.gameObject.activeInHierarchy) continue;
+
+                Mesh mesh = null;
+                if (rend is MeshRenderer)
+                {
+                    MeshFilter mf = rend.GetComponent<MeshFilter>();
+                    if (mf != null) mesh = mf.sharedMesh;
+                }
+                else if (rend is SkinnedMeshRenderer smr)
+                {
+                    mesh = smr.sharedMesh;
+                }
+
+                if (mesh != null)
+                {
+                    rep.activeTriangles += mesh.triangles.Length / 3;
+                }
+
+                InspectMaterialTexturesForLayoutCap(rend.sharedMaterials, checkedTextures, rep, offendingSet);
+
+                if (!(rend is MeshRenderer) && !(rend is SkinnedMeshRenderer)) continue;
+                if (IsExcludedNonSolid(rend.gameObject, rend)) continue;
+
+                Transform root = ResolveAssemblyRoot(rend.transform);
+                if (root == null) continue;
+
+                if (!asmMap.TryGetValue(root, out SolidAssemblyInfo info))
+                {
+                    string lower = root.name.ToLowerInvariant();
+                    info = new SolidAssemblyInfo
+                    {
+                        Root = root,
+                        Name = root.name,
+                        IsRoomShell = lower.Contains("roomshell") || lower.Contains("floor_main") || lower.Contains("gym_floor"),
+                        IsRugOrMat = lower.Contains("rug") || lower.Contains("carpet") || lower.Contains("doormat"),
+                        IsBed = lower.Contains("bed") && !lower.Contains("underbed") && !lower.Contains("bedroom"),
+                        IsWallOrCeilingMounted = lower.Contains("wall") || lower.Contains("ceiling") || lower.Contains("frame")
+                            || lower.Contains("poster") || lower.Contains("shelf") || lower.Contains("curtain")
+                            || lower.Contains("vent") || lower.Contains("pendant") || lower.Contains("pegboard")
+                            || lower.Contains("corkboard") || lower.Contains("sign") || lower.Contains("clock")
+                    };
+                    asmMap[root] = info;
+                }
+
+                info.Renderers.Add(rend);
+                if (!info.HasVisualBounds)
+                {
+                    info.VisualBounds = rend.bounds;
+                    info.HasVisualBounds = true;
+                }
+                else
+                {
+                    info.VisualBounds.Encapsulate(rend.bounds);
+                }
+            }
+
+            // Attach enabled non-trigger colliders to each solid assembly
+            foreach (SolidAssemblyInfo info in asmMap.Values)
+            {
+                Collider[] cols = info.Root.GetComponentsInChildren<Collider>(includeInactive: false);
+                for (int c = 0; c < cols.Length; c++)
+                {
+                    Collider col = cols[c];
+                    if (col == null || !col.enabled || col.isTrigger) continue;
+                    info.Colliders.Add(col);
+                    if (!info.HasColliderBounds)
+                    {
+                        info.ColliderBounds = col.bounds;
+                        info.HasColliderBounds = true;
+                    }
+                    else
+                    {
+                        info.ColliderBounds.Encapsulate(col.bounds);
+                    }
+                }
+            }
+
+            List<SolidAssemblyInfo> solidList = new List<SolidAssemblyInfo>(asmMap.Values);
+
+            // 1. Solid-furniture interpenetration (> 0.08 UU core overlap between distinct solid roots)
+            for (int i = 0; i < solidList.Count; i++)
+            {
+                SolidAssemblyInfo a = solidList[i];
+                if (a.IsRoomShell || a.IsRugOrMat || !a.HasColliderBounds) continue;
+
+                for (int j = i + 1; j < solidList.Count; j++)
+                {
+                    SolidAssemblyInfo b = solidList[j];
+                    if (b.IsRoomShell || b.IsRugOrMat || !b.HasColliderBounds) continue;
+                    if (!a.ColliderBounds.Intersects(b.ColliderBounds)) continue;
+
+                    // Ignore Bed <-> UnderBedBase interior placement relationship
+                    bool isBedPair = (a.IsBed && b.Name.IndexOf("UnderBed", StringComparison.OrdinalIgnoreCase) >= 0)
+                        || (b.IsBed && a.Name.IndexOf("UnderBed", StringComparison.OrdinalIgnoreCase) >= 0);
+
+                    float worstPen = 0f;
+                    string worstSubPair = string.Empty;
+                    for (int ci = 0; ci < a.Colliders.Count; ci++)
+                    {
+                        Collider colA = a.Colliders[ci];
+                        if (isBedPair && colA.bounds.size.y <= 0.08f) continue;
+
+                        for (int cj = 0; cj < b.Colliders.Count; cj++)
+                        {
+                            Collider colB = b.Colliders[cj];
+                            if (isBedPair && colB.bounds.size.y <= 0.08f) continue;
+                            if (!colA.bounds.Intersects(colB.bounds)) continue;
+
+                            if (Physics.ComputePenetration(
+                                colA, colA.transform.position, colA.transform.rotation,
+                                colB, colB.transform.position, colB.transform.rotation,
+                                out Vector3 sepDir, out float sepDist))
+                            {
+                                // Allow resting-on-top vertical flush contacts up to tolerance
+                                if (sepDist > FurnitureInterpenetrationLimitUu && sepDist > worstPen)
+                                {
+                                    worstPen = sepDist;
+                                    worstSubPair = $"{colA.name} <-> {colB.name} (dir={sepDir:F2})";
+                                }
+                            }
+                        }
+                    }
+
+                    if (worstPen > FurnitureInterpenetrationLimitUu)
+                    {
+                        rep.interpenetrationCount++;
+                        rep.interpenetrations.Add(
+                            $"{a.Name} overlaps {b.Name} by {worstPen:F3} UU (> {FurnitureInterpenetrationLimitUu:F2} UU) [{worstSubPair}]");
+                        offendingSet.Add(a.Name);
+                        offendingSet.Add(b.Name);
+                    }
+                }
+            }
+
+            // 2. Ungrounded floor/surface props hovering > 0.01 UU above support surface
+            for (int i = 0; i < solidList.Count; i++)
+            {
+                SolidAssemblyInfo info = solidList[i];
+                if (info.IsRoomShell || info.IsRugOrMat) continue;
+                if (info.IsWallOrCeilingMounted && info.HasVisualBounds && info.VisualBounds.min.y > 2.5f) continue;
+
+                float bestGap = MeasureAssemblySupportGap(info);
+                if (bestGap > FloatingPropLimitUu)
+                {
+                    rep.ungroundedPropCount++;
+                    string gapText = bestGap > 90f ? "no support below" : $"{bestGap:F4} UU gap";
+                    rep.ungroundedProps.Add($"{info.Name}: ungrounded ({gapText} > {FloatingPropLimitUu:F2} UU)");
+                    offendingSet.Add(info.Name);
+                }
+            }
+
+            // 3. Missing UVs, raw Unity primitive placeholder meshes, or untextured single-color placeholder shaders
+            for (int i = 0; i < solidList.Count; i++)
+            {
+                SolidAssemblyInfo info = solidList[i];
+                if (info.IsRoomShell) continue;
+
+                for (int r = 0; r < info.Renderers.Count; r++)
+                {
+                    Renderer rend = info.Renderers[r];
+                    Mesh mesh = null;
+                    if (rend is MeshRenderer)
+                    {
+                        MeshFilter mf = rend.GetComponent<MeshFilter>();
+                        if (mf != null) mesh = mf.sharedMesh;
+                    }
+                    else if (rend is SkinnedMeshRenderer smr)
+                    {
+                        mesh = smr.sharedMesh;
+                    }
+
+                    if (mesh != null)
+                    {
+                        if (mesh.uv == null || mesh.uv.Length == 0)
+                        {
+                            rep.uvOrPlaceholderCount++;
+                            rep.uvOrPlaceholderIssues.Add($"{info.Name}/{rend.name}: mesh '{mesh.name}' has missing UVs");
+                            offendingSet.Add(info.Name);
+                        }
+
+                        if (!info.IsRugOrMat && IsBuiltInPrimitiveMeshName(mesh.name))
+                        {
+                            rep.uvOrPlaceholderCount++;
+                            rep.uvOrPlaceholderIssues.Add($"{info.Name}/{rend.name}: uses raw Unity primitive '{mesh.name}' placeholder mesh");
+                            offendingSet.Add(info.Name);
+                        }
+                    }
+
+                    Material[] mats = rend.sharedMaterials;
+                    if (mats != null)
+                    {
+                        for (int m = 0; m < mats.Length; m++)
+                        {
+                            Material mat = mats[m];
+                            if (mat == null) continue;
+                            if (IsUntexturedPlaceholderMaterial(mat))
+                            {
+                                rep.uvOrPlaceholderCount++;
+                                rep.uvOrPlaceholderIssues.Add(
+                                    $"{info.Name}/{rend.name}: material '{mat.name}' is an untextured single-color placeholder (no _BaseMap and no _BumpMap)");
+                                offendingSet.Add(info.Name);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Verify rugs do NOT collide/block the ajar door sweep path
+            CheckDoorSweepVsRugs(solidList, rep, offendingSet);
+
+            // 5. Verify zero invisible collider slabs blocking Under-Bed Living Base entry tunnels (1.40 UU & 0.88 UU)
+            CheckUnderBedEntryTunnels(solidList, rep, offendingSet);
+
+            // 6. Shadow-casting light counts
+            Light[] allLights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < allLights.Length; i++)
+            {
+                Light l = allLights[i];
+                if (l == null || !l.gameObject.activeInHierarchy || !l.enabled || l.shadows == LightShadows.None) continue;
+                if (l.type == LightType.Directional) rep.directionalShadowLights++;
+                else rep.localShadowLights++;
+            }
+
+            if (rep.directionalShadowLights > 1 || rep.localShadowLights > 3)
+            {
+                rep.budgetIssues.Add($"Shadow lights exceed budget: {rep.directionalShadowLights} dir (max 1), {rep.localShadowLights} local (max 3)");
+            }
+
+            rep.offendingObjects.AddRange(offendingSet);
+            return rep;
+        }
+
+        private static float MeasureAssemblySupportGap(SolidAssemblyInfo info)
+        {
+            List<Bounds> bottomFootprints = new List<Bounds>();
+            if (info.Colliders.Count > 0)
+            {
+                float minY = info.ColliderBounds.min.y;
+                for (int i = 0; i < info.Colliders.Count; i++)
+                {
+                    Bounds cb = info.Colliders[i].bounds;
+                    if (cb.min.y <= minY + 0.15f)
+                    {
+                        bottomFootprints.Add(cb);
+                    }
+                }
+            }
+            else if (info.HasVisualBounds)
+            {
+                bottomFootprints.Add(info.VisualBounds);
+            }
+
+            if (bottomFootprints.Count == 0) return 0f;
+
+            float bestGap = 999f;
+            const float lift = 0.06f;
+
+            for (int f = 0; f < bottomFootprints.Count; f++)
+            {
+                Bounds b = bottomFootprints[f];
+                float ex = Mathf.Max(0.01f, b.extents.x * 0.72f);
+                float ez = Mathf.Max(0.01f, b.extents.z * 0.72f);
+                Vector3 c = b.center;
+                float startY = b.min.y + lift;
+
+                Vector3[] probes =
+                {
+                    new Vector3(c.x, startY, c.z),
+                    new Vector3(c.x + ex, startY, c.z + ez),
+                    new Vector3(c.x - ex, startY, c.z + ez),
+                    new Vector3(c.x + ex, startY, c.z - ez),
+                    new Vector3(c.x - ex, startY, c.z - ez)
+                };
+
+                for (int p = 0; p < probes.Length; p++)
+                {
+                    int hitCount = Physics.RaycastNonAlloc(probes[p], Vector3.down, DiagRayBuffer, 25.0f, ~0, QueryTriggerInteraction.Ignore);
+                    for (int h = 0; h < hitCount; h++)
+                    {
+                        Collider col = DiagRayBuffer[h].collider;
+                        if (col == null || col.transform.IsChildOf(info.Root)) continue;
+                        float gap = Mathf.Max(0f, DiagRayBuffer[h].distance - lift);
+                        if (gap < bestGap) bestGap = gap;
+                    }
+                }
+            }
+
+            // Also catch visual mesh hovering > 0.03 UU above its own lowest collider
+            if (info.HasVisualBounds && info.HasColliderBounds)
+            {
+                float visualHover = info.VisualBounds.min.y - info.ColliderBounds.min.y;
+                if (visualHover > 0.03f && visualHover > bestGap)
+                {
+                    bestGap = visualHover;
+                }
+            }
+
+            return bestGap;
+        }
+
+        private static bool IsBuiltInPrimitiveMeshName(string meshName)
+        {
+            if (string.IsNullOrEmpty(meshName)) return false;
+            return string.Equals(meshName, "Cube", StringComparison.Ordinal)
+                || string.Equals(meshName, "Sphere", StringComparison.Ordinal)
+                || string.Equals(meshName, "Cylinder", StringComparison.Ordinal)
+                || string.Equals(meshName, "Capsule", StringComparison.Ordinal);
+        }
+
+        private static bool IsUntexturedPlaceholderMaterial(Material mat)
+        {
+            if (mat == null) return false;
+            // Skip intentional emissives (lamp bulbs, sky backdrop, glow stickers)
+            if (mat.HasProperty("_EmissionColor") && mat.GetColor("_EmissionColor").maxColorComponent > 0.35f)
+            {
+                return false;
+            }
+            // Skip transparent glass / water / FX
+            if (mat.HasProperty("_Surface") && mat.GetFloat("_Surface") >= 0.5f)
+            {
+                return false;
+            }
+            // Skip metallic dark-iron / hardware brackets
+            if (mat.HasProperty("_Metallic") && mat.GetFloat("_Metallic") >= 0.65f)
+            {
+                return false;
+            }
+
+            Texture baseMap = mat.HasProperty("_BaseMap") ? mat.GetTexture("_BaseMap") : null;
+            Texture mainTex = mat.HasProperty("_MainTex") ? mat.GetTexture("_MainTex") : null;
+            Texture bumpMap = mat.HasProperty("_BumpMap") ? mat.GetTexture("_BumpMap") : null;
+            return baseMap == null && mainTex == null && bumpMap == null;
+        }
+
+        private static void CheckDoorSweepVsRugs(
+            List<SolidAssemblyInfo> solidList,
+            LayoutSanityReport rep,
+            HashSet<string> offendingSet)
+        {
+            GameObject doorAnchor = GameObject.Find("ExitHook_SouthDoor_Hallway")
+                ?? GameObject.Find("Col_Wall_South_DoorStop")
+                ?? GameObject.Find("ExitHook_Door");
+            if (doorAnchor == null) return;
+
+            Vector3 dp = doorAnchor.transform.position;
+            // Door leaf (~8.5 UU wide) swings inward (+Z on South wall, or toward room origin (0,0,0))
+            Vector3 inward = new Vector3(-dp.x, 0f, -dp.z);
+            inward = Mathf.Abs(inward.z) >= Mathf.Abs(inward.x)
+                ? new Vector3(0f, 0f, Mathf.Sign(inward.z == 0f ? 1f : inward.z))
+                : new Vector3(Mathf.Sign(inward.x), 0f, 0f);
+
+            const float doorWidth = 8.6f;
+            const float sweepDepth = 8.2f;
+            Vector3 sweepCenter = new Vector3(dp.x, 0.25f, dp.z) + inward * (sweepDepth * 0.5f);
+            Vector3 sweepSize = Mathf.Abs(inward.z) > 0.5f
+                ? new Vector3(doorWidth, 1.0f, sweepDepth)
+                : new Vector3(sweepDepth, 1.0f, doorWidth);
+            Bounds sweepBounds = new Bounds(sweepCenter, sweepSize);
+
+            for (int i = 0; i < solidList.Count; i++)
+            {
+                SolidAssemblyInfo info = solidList[i];
+                if (!info.IsRugOrMat || !info.HasVisualBounds) continue;
+
+                Bounds rb = info.HasColliderBounds ? info.ColliderBounds : info.VisualBounds;
+                Bounds flatRug = new Bounds(new Vector3(rb.center.x, 0.25f, rb.center.z), new Vector3(rb.size.x, 0.5f, rb.size.z));
+                if (flatRug.Intersects(sweepBounds))
+                {
+                    rep.doorRugConflictCount++;
+                    rep.doorRugConflicts.Add($"{info.Name} intersects ajar door sweep zone around '{doorAnchor.name}'");
+                    offendingSet.Add(info.Name);
+                }
+            }
+        }
+
+        private static void CheckUnderBedEntryTunnels(
+            List<SolidAssemblyInfo> solidList,
+            LayoutSanityReport rep,
+            HashSet<string> offendingSet)
+        {
+            SolidAssemblyInfo bed = null;
+            for (int i = 0; i < solidList.Count; i++)
+            {
+                if (solidList[i].IsBed)
+                {
+                    bed = solidList[i];
+                    break;
+                }
+            }
+
+            if (bed == null || !bed.HasVisualBounds) return;
+            rep.underBedChecked = true;
+
+            Bounds b = bed.HasColliderBounds ? bed.ColliderBounds : bed.VisualBounds;
+            // Test the 4 cardinal sides; skip any side backed tightly against a room wall or headboard
+            Vector3[] sideNormals = { Vector3.right, Vector3.left, Vector3.back, Vector3.forward };
+            string[] sideLabels = { "East(+X)", "West(-X)", "South(-Z)", "North(+Z)" };
+
+            int openSidesFound = 0;
+            int crouchClearSides = 0;
+            int standClearSides = 0;
+
+            for (int s = 0; s < sideNormals.Length; s++)
+            {
+                Vector3 n = sideNormals[s];
+                Vector3 tang = new Vector3(-n.z, 0f, n.x);
+                float halfDepth = Mathf.Abs(n.x) > 0.5f ? b.extents.x : b.extents.z;
+                float halfSpan = Mathf.Abs(n.x) > 0.5f ? b.extents.z : b.extents.x;
+
+                // Check if outside mouth (1.8 UU outside bed edge) is unobstructed open room floor (not a room wall!)
+                Vector3 outsideCheck = new Vector3(b.center.x, 0.70f, b.center.z) + n * (halfDepth + 1.8f);
+                if (HasTunnelBlockerAt(outsideCheck, 0.24f, 0.88f, out Collider wallHit)
+                    && wallHit.name.IndexOf("Wall", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    continue;
+                }
+
+                // Skip headboard side if bed has a tall headboard collider at this edge
+                Vector3 edgeCenter = new Vector3(b.center.x, 0.70f, b.center.z) + n * (halfDepth - 0.35f);
+                if (HasTunnelBlockerAt(edgeCenter, 0.24f, 0.88f, out Collider hbHit)
+                    && hbHit.name.IndexOf("Headboard", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    continue;
+                }
+
+                openSidesFound++;
+                bool sideCrouchOk = false;
+                bool sideStandOk = false;
+                string lastBlocker = null;
+
+                // Check 3 lanes across the open side (center and +/- 30% span)
+                float laneOff = Mathf.Min(2.0f, halfSpan * 0.35f);
+                float[] lanes = { 0f, -laneOff, laneOff };
+
+                for (int l = 0; l < lanes.Length; l++)
+                {
+                    bool laneCrouchClear = true;
+                    bool laneStandClear = true;
+
+                    for (int step = 0; step <= 6; step++)
+                    {
+                        float dFromEdge = Mathf.Lerp(1.2f, -2.4f, step / 6f);
+                        Vector3 pt = new Vector3(b.center.x, 0f, b.center.z)
+                            + n * (halfDepth + dFromEdge)
+                            + tang * lanes[l];
+
+                        if (laneCrouchClear && HasTunnelBlockerAt(pt, 0.24f, 0.88f, out Collider cBlock))
+                        {
+                            laneCrouchClear = false;
+                            lastBlocker = $"{cBlock.name} (crouch 0.88 UU on {sideLabels[s]})";
+                        }
+
+                        if (laneStandClear && HasTunnelBlockerAt(pt, 0.24f, 1.40f, out Collider sBlock))
+                        {
+                            laneStandClear = false;
+                            if (lastBlocker == null)
+                            {
+                                lastBlocker = $"{sBlock.name} (standing 1.40 UU on {sideLabels[s]})";
+                            }
+                        }
+                    }
+
+                    if (laneCrouchClear) sideCrouchOk = true;
+                    if (laneStandClear) sideStandOk = true;
+                }
+
+                if (sideCrouchOk) crouchClearSides++;
+                if (sideStandOk) standClearSides++;
+
+                // Flag invisible collider slab if bed itself blocks entry on a non-headboard open side
+                if (!sideCrouchOk && lastBlocker != null)
+                {
+                    rep.underBedTunnelBlockerCount++;
+                    rep.underBedTunnelBlockers.Add($"Under-Bed entry blocked on {sideLabels[s]}: {lastBlocker}");
+                    offendingSet.Add(bed.Name);
+                }
+            }
+
+            rep.underBedCrouchClear = openSidesFound > 0 && crouchClearSides >= 1;
+            rep.underBedStandingClear = openSidesFound > 0 && standClearSides >= 1;
+
+            if (openSidesFound > 0 && !rep.underBedCrouchClear)
+            {
+                rep.underBedTunnelBlockerCount++;
+                rep.underBedTunnelBlockers.Add("No clear 0.88 UU crouched entry lane into Under-Bed Living Base");
+                offendingSet.Add(bed.Name);
+            }
+
+            if (openSidesFound > 0 && !rep.underBedStandingClear)
+            {
+                rep.underBedTunnelBlockerCount++;
+                rep.underBedTunnelBlockers.Add("No clear 1.40 UU standing entry lane into Under-Bed Living Base");
+                offendingSet.Add(bed.Name);
+            }
+        }
+
+        private static bool HasTunnelBlockerAt(Vector3 floorPt, float radius, float height, out Collider blocker)
+        {
+            blocker = null;
+            Vector3 p0 = new Vector3(floorPt.x, radius + 0.08f, floorPt.z);
+            Vector3 p1 = new Vector3(floorPt.x, Mathf.Max(p0.y, height - radius), floorPt.z);
+            int count = Physics.OverlapCapsuleNonAlloc(p0, p1, radius, DiagOverlapBuffer, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                Collider col = DiagOverlapBuffer[i];
+                if (col == null || !col.enabled || col.isTrigger) continue;
+                if (string.Equals(col.tag, "Player", StringComparison.Ordinal) || col.GetComponentInParent<SeamDollController>() != null) continue;
+                // Ignore floor & thin floor mats/cardboard mats
+                if (col.bounds.max.y <= 0.08f) continue;
+                blocker = col;
+                return true;
+            }
+            return false;
+        }
+
+        private static void InspectMaterialTexturesForLayoutCap(
+            Material[] mats,
+            HashSet<Texture> visited,
+            LayoutSanityReport rep,
+            HashSet<string> offendingSet)
+        {
+            if (mats == null) return;
+            for (int m = 0; m < mats.Length; m++)
+            {
+                Material mat = mats[m];
+                if (mat == null) continue;
+                string[] texProps = mat.GetTexturePropertyNames();
+                for (int p = 0; p < texProps.Length; p++)
+                {
+                    Texture tex = mat.GetTexture(texProps[p]);
+                    if (tex == null || !visited.Add(tex)) continue;
+                    int dim = Mathf.Max(tex.width, tex.height);
+                    string assetPath = AssetDatabase.GetAssetPath(tex);
+                    if (!string.IsNullOrEmpty(assetPath) && AssetImporter.GetAtPath(assetPath) is TextureImporter ti)
+                    {
+                        dim = Mathf.Max(dim, Mathf.Min(Mathf.Max(tex.width, tex.height), ti.maxTextureSize));
+                    }
+                    if (dim > rep.maxTextureImportSizePx) rep.maxTextureImportSizePx = dim;
+                    if (dim > 1024)
+                    {
+                        rep.oversizedTextureCount++;
+                        rep.budgetIssues.Add($"Texture '{tex.name}' exceeds 1024px cap ({tex.width}x{tex.height})");
+                        offendingSet.Add(tex.name);
+                    }
+                }
+            }
+        }
+
+        private static string GetHierarchyPath(Transform tf)
+        {
+            if (tf == null) return "<null>";
+            string path = tf.name;
+            Transform cur = tf.parent;
+            while (cur != null)
+            {
+                path = cur.name + "/" + path;
+                cur = cur.parent;
+            }
+            return path;
+        }
+
+        private static void EvaluateLayoutSanityReport(LayoutSanityReport r)
+        {
+            AddAssert(r.assertions, r.failures, "zero_furniture_interpenetration", r.interpenetrationCount == 0,
+                $"0 solid-furniture core overlaps > {FurnitureInterpenetrationLimitUu:F2} UU",
+                $"{r.interpenetrationCount} overlap(s)");
+            AddAssert(r.assertions, r.failures, "zero_ungrounded_floating_props", r.ungroundedPropCount == 0,
+                $"0 props hovering > {FloatingPropLimitUu:F2} UU above support",
+                $"{r.ungroundedPropCount} ungrounded");
+            AddAssert(r.assertions, r.failures, "valid_uvs_and_textured_props", r.uvOrPlaceholderCount == 0,
+                "0 missing UVs, raw primitive placeholders, or untextured single-color prop materials",
+                $"{r.uvOrPlaceholderCount} issue(s)");
+            AddAssert(r.assertions, r.failures, "rug_clears_ajar_door_sweep", r.doorRugConflictCount == 0,
+                "0 rugs obstructing ajar door sweep path",
+                $"{r.doorRugConflictCount} conflict(s)");
+            if (r.underBedChecked)
+            {
+                AddAssert(r.assertions, r.failures, "underbed_living_base_entry_clear",
+                    r.underBedCrouchClear && r.underBedStandingClear && r.underBedTunnelBlockerCount == 0,
+                    "Under-Bed Living Base entry tunnels clear at 1.40 UU standing & 0.88 UU crouched",
+                    $"crouchClear={r.underBedCrouchClear}, standClear={r.underBedStandingClear}, blockers={r.underBedTunnelBlockerCount}");
+            }
+            AddAssert(r.assertions, r.failures, "textures_clamped_1024", r.oversizedTextureCount == 0,
+                "All active textures <= 1024px",
+                $"maxPx={r.maxTextureImportSizePx}, oversized={r.oversizedTextureCount}");
+            AddAssert(r.assertions, r.failures, "shadow_lights_budget", r.directionalShadowLights <= 1 && r.localShadowLights <= 3,
+                "<= 1 dir & <= 3 local shadow-casting lights",
+                $"dir={r.directionalShadowLights}, local={r.localShadowLights}");
+            if (r.sceneName != null && r.sceneName.IndexOf("Bedroom", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                AddAssert(r.assertions, r.failures, "bedroom_tris_budget", r.activeTriangles >= 150000 && r.activeTriangles <= 350000,
+                    "Active bedroom geometry within 150k-350k tris",
+                    $"{r.activeTriangles:N0} tris");
+            }
+
+            r.passed = r.failures.Count == 0;
+            LogProbeSummary(r.probe, r.passed,
+                $"Tris={r.activeTriangles:N0}, MaxTex={r.maxTextureImportSizePx}px, ShadLights={r.directionalShadowLights}d+{r.localShadowLights}l, Overlaps={r.interpenetrationCount}, Float={r.ungroundedPropCount}, UV/Placeholder={r.uvOrPlaceholderCount}, DoorRug={r.doorRugConflictCount}, UnderBedBlocker={r.underBedTunnelBlockerCount}",
+                r.failures);
         }
 
         // =====================================================================
@@ -2423,6 +3793,18 @@ namespace Seamkeep.Editor
                 WriteReport(GetReportFileName(ProbeKind.EntityIntegrity), _entityReport);
             }
 
+            if (_propSolidityReport != null)
+            {
+                EvaluatePropSolidityReport(_propSolidityReport);
+                WriteReport(GetReportFileName(ProbeKind.PropSolidity), _propSolidityReport);
+            }
+
+            if (_layoutSanityReport != null)
+            {
+                EvaluateLayoutSanityReport(_layoutSanityReport);
+                WriteReport(GetReportFileName(ProbeKind.LayoutSanity), _layoutSanityReport);
+            }
+
             if (_activeProbe == ProbeKind.All)
             {
                 CombinedDiagnosticsReport all = new CombinedDiagnosticsReport
@@ -2434,7 +3816,9 @@ namespace Seamkeep.Editor
                     cameraOcclusion = _camReport,
                     contactCloseups = _closeupReport,
                     sceneReadiness = _readinessReport,
-                    entityIntegrity = _entityReport
+                    entityIntegrity = _entityReport,
+                    propSolidity = _propSolidityReport,
+                    layoutSanity = _layoutSanityReport
                 };
 
                 if (_footReport != null && !_footReport.passed) all.failures.AddRange(_footReport.failures);
@@ -2443,12 +3827,14 @@ namespace Seamkeep.Editor
                 if (_closeupReport != null && !_closeupReport.passed) all.failures.AddRange(_closeupReport.failures);
                 if (_readinessReport != null && !_readinessReport.passed) all.failures.AddRange(_readinessReport.failures);
                 if (_entityReport != null && !_entityReport.passed) all.failures.AddRange(_entityReport.failures);
+                if (_propSolidityReport != null && !_propSolidityReport.passed) all.failures.AddRange(_propSolidityReport.failures);
+                if (_layoutSanityReport != null && !_layoutSanityReport.passed) all.failures.AddRange(_layoutSanityReport.failures);
                 all.passed = all.failures.Count == 0;
 
                 string allPath = WriteReport(GetReportFileName(ProbeKind.All), all);
                 if (all.passed)
                 {
-                    Debug.Log($"[Seamkeep Diagnostics] ALL 6 PROBES PASSED! Report: {allPath}");
+                    Debug.Log($"[Seamkeep Diagnostics] ALL 8 PROBES PASSED! Report: {allPath}");
                 }
                 else
                 {
@@ -2496,7 +3882,8 @@ namespace Seamkeep.Editor
             AddAssert(r.assertions, r.failures, "crouch_head_ceiling_no_clip", r.crouchHeadCeilingMaxPenetrationUu <= PenetrationLimitUu,
                 $"Crouch crown ceiling penetration <= {PenetrationLimitUu:F3} UU", $"{r.crouchHeadCeilingMaxPenetrationUu:F4} UU");
 
-            if (string.Equals(r.sceneName, "Gym_MovementTest", StringComparison.Ordinal))
+            if (string.Equals(r.sceneName, "Gym_MovementTest", StringComparison.Ordinal)
+                || string.Equals(r.sceneName, "Seamkeep_Bedroom_v3", StringComparison.Ordinal))
             {
                 EvaluateSingleLedgeAudit(r, r.ledge140, "ledge140");
                 EvaluateSingleLedgeAudit(r, r.ledge200, "ledge200");
@@ -2563,7 +3950,8 @@ namespace Seamkeep.Editor
                 r.failures.Add("Failed to capture qa_closeup_push_feet.png");
             if (string.IsNullOrEmpty(r.crouchImage) || !File.Exists(r.crouchImage))
                 r.failures.Add("Failed to capture qa_closeup_crouch.png");
-            if (string.Equals(r.sceneName, "Gym_MovementTest", StringComparison.Ordinal))
+            if (string.Equals(r.sceneName, "Gym_MovementTest", StringComparison.Ordinal)
+                || string.Equals(r.sceneName, "Seamkeep_Bedroom_v3", StringComparison.Ordinal))
             {
                 if (string.IsNullOrEmpty(r.ledgeSideImage) || !File.Exists(r.ledgeSideImage))
                     r.failures.Add("Failed to capture qa_closeup_ledge_side.png");
@@ -2628,6 +4016,18 @@ namespace Seamkeep.Editor
                 "0 walkable geometry missing colliders", $"{r.missingWalkableColliders}");
             AddAssert(r.assertions, r.failures, "console_clean", r.consoleErrors.Count == 0 && r.consoleWarnings.Count == 0,
                 "0 Console errors & 0 warnings", $"errors={r.consoleErrors.Count}, warnings={r.consoleWarnings.Count}");
+            AddAssert(r.assertions, r.failures, "shadow_lights_budget", r.directionalShadowLights <= 1 && r.localShadowLights <= 3,
+                "<= 1 directional & <= 3 local shadow-casting lights",
+                $"dir={r.directionalShadowLights}, local={r.localShadowLights}");
+            AddAssert(r.assertions, r.failures, "textures_clamped_1024", r.oversizedTextureCount == 0,
+                "All active scene textures <= 1024px",
+                $"maxPx={r.maxSceneTexturePx}, oversized={r.oversizedTextureCount}");
+            if (string.Equals(r.sceneName, "Seamkeep_Bedroom_v3", StringComparison.Ordinal))
+            {
+                AddAssert(r.assertions, r.failures, "bedroom_v3_tris_budget", r.totalSceneTriangles >= 150000 && r.totalSceneTriangles <= 350000,
+                    "Active scene geometry within 150k-350k tris",
+                    $"{r.totalSceneTriangles:N0} tris");
+            }
             if (r.fpsMeasured)
             {
                 AddAssert(r.assertions, r.failures, "runtime_fps_target", r.measuredFps >= MinTargetFps,
@@ -2636,7 +4036,7 @@ namespace Seamkeep.Editor
 
             r.passed = r.failures.Count == 0;
             LogProbeSummary(r.probe, r.passed,
-                $"Mats={r.missingMaterials + r.pinkShaders}, Float={r.floatingPropsCount}, MissingCol={r.missingWalkableColliders}, Err={r.consoleErrors.Count}, Warn={r.consoleWarnings.Count}, FPS={r.measuredFps:F1}",
+                $"Mats={r.missingMaterials + r.pinkShaders}, Float={r.floatingPropsCount}, MissingCol={r.missingWalkableColliders}, Tris={r.totalSceneTriangles:N0}, MaxTex={r.maxSceneTexturePx}px, ShadLights={r.directionalShadowLights}d+{r.localShadowLights}l, Err={r.consoleErrors.Count}, Warn={r.consoleWarnings.Count}, FPS={r.measuredFps:F1}",
                 r.failures);
         }
 
@@ -2788,6 +4188,8 @@ namespace Seamkeep.Editor
                 case ProbeKind.CaptureCloseups: return "diag_capture_contact_closeups.json";
                 case ProbeKind.SceneReadiness: return "diag_scene_readiness_audit.json";
                 case ProbeKind.EntityIntegrity: return "diag_entity_integrity_audit.json";
+                case ProbeKind.PropSolidity: return "diag_prop_solidity.json";
+                case ProbeKind.LayoutSanity: return "diag_layout_sanity.json";
                 default: return "diag_all_diagnostics.json";
             }
         }

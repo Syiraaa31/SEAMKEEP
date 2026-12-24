@@ -10,7 +10,7 @@
 
 | Phase | Title | Status | Target Milestone Significance |
 |---|---|---|---|
-| **Phase 4** | Visual Benchmark & Core Character Feel | `[~]` `4A` & `4B-1` locked; `4B-1.5` verified at `[STOP-GATE]`; `4B-2` next | Golden feel, Bedroom Hub v3 diorama, Spool Thread & First Quiet Moment |
+| **Phase 4** | Visual Benchmark & Core Character Feel | `[~]` `4A`, `4B-1`, `4B-1.5` locked; `4B-2` superseded → `4B-2.5a` active, `4B-2.5b` & `4B-3` next | Golden feel, Syira (7–10yo boy) Bedroom Hub v4 diorama, 8-probe QA gate, Spool Thread & First Quiet Moment |
 | **Phase 5** | Living World Engine & Anti-Corrupt Save System | `[ ]` Planned | `asmdef` architecture, permanent-ID Save/Load, 4-mood House Clock, Scrap & Interdependence layer |
 | **Phase 6** | Toy Workshop & Living Base *(Vertical Slice!)* | `[ ]` Planned | **First Public Demo / Steam "Coming Soon" Vertical Slice** (Workshop + Under-Bed Living Base) |
 | **Phase 7** | Semi-Open House Expansion (All 5 Zones) | `[ ]` Planned | Additive room streaming + Hallway/Stairs, Living Room, Balcony/Terrace, Memory Attic |
@@ -34,7 +34,7 @@
   - **Cross-System Links:** Locomotion ↔ Physics Pushable Props ↔ Automated QA Gate.
   - **MCP QA Gate:** All 5 `SeamkeepMCPDiagnostics` probes PASS, `SeamkeepSprint1QA` (18/18), `SeamkeepAutoPlaytester` (7/7), visual close-up inspection PASS.
 
-- `[~]` **4B-1.5 — Duplicate T-Pose Doll Fix, LedgeClimb 4-Limb Contact IK & Entity Integrity Probe #6** *(Verified at `[STOP-GATE]` — awaiting commit)*
+- `[x]` **4B-1.5 — Duplicate T-Pose Doll Fix, LedgeClimb 4-Limb Contact IK & Entity Integrity Probe #6** *(Locked Commit: `f4d8c1c`)*
   - **Deliverables:**
     - Root-caused & eliminated leaked non-preview `HideAndDontSave` `SK_SeamDoll(Clone)` ghost (`scene=''`, `runtimeAnimatorController=null` frozen in T-Pose at `(0,0,0)`) and made both `SeamkeepSprint1GymBuilder` & `SeamkeepSprint2BedroomBuilder` strictly idempotent via `PurgeExistingDollsAndLeakedClones()` + serialized `SeamDollAnimatorIKRelay`.
     - Upgraded `SeamDollController` LedgeClimb to geometry-locked `up-then-over` trajectory with vertical rise headroom capsule check + upgraded `SeamDollAnimatorBridge` (`OnAnimatorIK`, 0 B/frame GC) with 4-limb Ledge Contact IK (top-edge palm lock, wall-braced foot push-up with angled bootie soles, outward knee clearance hints, clean top step-up plant, and mantle head-lift clearance).
@@ -43,16 +43,30 @@
   - **Cross-System Links:** Ledge Traversal ↔ 4-Limb IK Contact ↔ Idempotent Scene Builders ↔ Permanent 6-Probe MCP QA Gate.
   - **MCP QA Gate:** All 6 `SeamkeepMCPDiagnostics` probes PASS (`L140`/`L200`: hand pen `0.0000 UU`, hand gap `0.0320 UU`, wall-foot gap `0.0550 UU`, limb/body pen `0.0000 UU`, exit pop `0.0000 UU`; Entity Integrity `1/1` in Edit & Play Mode on both `Gym_MovementTest` and `Seamkeep_Bedroom_v2`; `192.5 FPS`), `SeamkeepSprint1QA` (`18/18`), `SeamkeepAutoPlaytester` (`7/7`), `read_console` (`0 errors, 0 warnings`), visual inspection of all 5 close-ups + filmstrip PASS.
 
-- `[ ]` **4B-2 — Bedroom Hub v3 Release-Quality Overhaul & Base Tactile Foley**
+- `[x]` **4B-2 — Global Cozy Semi-Realism Style Guide, Shared PBR Palette, 4-Mood System & Base Tactile Foley *(Scene `BedroomV3` Superseded by `4B-2.5a` / `4B-2.5b`)***
+  - **Retained Foundation (Kept Intact):**
+    - Global art constitution **[SEAMKEEP_VISUAL_STYLE_GUIDE.md](file:///d:/FIRST%203D%20GAME/Docs/SEAMKEEP_VISUAL_STYLE_GUIDE.md)**, Canonical Shared PBR Material Palette (`Assets/_Project/Seamkeep/Art/Materials/Shared/`), Hero-to-World Style Cohesion calibration on `SK_SeamDoll`'s 9 materials, 12 clamped `<= 1024px` CC0 texture `.meta` configs, **`SeamkeepAtmosphereController.cs`** + 4 eye-comfort `SeamkeepMoodPreset` assets (**Morning `F5`**, **Evening `F6`**, **Night `F7`**, **Rain `F8`**), **`SeamDollFoleyAudio.cs`** + **`SeamSurfaceTag.cs`** + 21 synthesized Foley `.wav` clips, Cinemachine 3 `CinemachineDeoccluder` tuning, and **`Anim_Push` cadence (`3.20×`, `pushSpeed = 0.78 UU/s`)**.
+  - **Why `Seamkeep_Bedroom_v3.unity` Was Superseded:** Post-review identified four structural gaps that `4B-2.5a` & `4B-2.5b` permanently solve: (1) wrong owner persona (older student/creator studio with laptop instead of **Syira, a 7–10yo boy**), (2) crude script-blob organic props (chairs, lamps, plants, mugs, books built from basic Python primitives instead of real human-crafted CC0 3D models), (3) flat unbaked lighting without Light/Reflection Probes or a living outside-window vista, and (4) missing prop colliders / QA blind spots on non-pushable prop solidity and layout interpenetration.
+
+- `[~]` **4B-2.5a — Canon Lock (Syira 7–10yo Boy), MCP Probes #7/#8 (Solidity & Layout Sanity), Hybrid CC0 Asset/Texture Curation & 144 Hz Frame-Rate Config** *(Active Milestone)*
   - **Deliverables:**
-    - Full release-quality **Kamar Syira (Bedroom Hub)** at `58 × 52 × 28 UU` across 5 richly dressed, asymmetric lived-in zones (Desk Tower, Bookstack Terrace, Cavernous Under-Bed *Living Base* sanctuary, Window/Curtain Skyway, Floor & Rug Plaza).
-    - Future semi-open exit hooks pre-authored cleanly (under-door hallway clearance, wall air-vent grating, curtain-rod highway).
-    - **4 Lighting Moods** (`Morning`, `Evening`, `Night`, `Rain`) with practical warm lamp beacons, volumetric-feel sunbeams, and floating window dust motes.
-    - Strict **`1024px` max** world PBR textures, `150k–350k` tris, `<= 1` directional + `2–3` local shadow-casting lights, `>= 60 FPS`.
-    - **Base Tactile Foley Audio:** Surface-matched footsteps (oak, rug, cardboard, book), landing thuds, push scrapes, cloth rustle, and subtle ambient room/rain bed.
-  - **Emotional Goal:** Stepping into Syira's bedroom immediately triggers cozy awe—it looks and sounds like a warm, lived-in handcrafted miniature world you never want to leave.
-  - **Cross-System Links:** Bedroom Exploration ↔ Under-Bed Base Footprint ↔ Dynamic Lighting/Audio Ecology.
-  - **MCP QA Gate:** All 5 `SeamkeepMCPDiagnostics` probes in Bedroom Hub (`>= 60 FPS`, 0 pink mats, 0 floating props `> 0.01 UU`, 0 occluded camera angles in under-bed/tunnels), `read_console` 0 errors/warnings, visual close-up + 4-mood overview screenshots verified.
+    - Lock Syira's boy (~7–10yo) cool-yet-cute canon, 5 design reference anchors (*Toy Story*, *Unpacking*, *It Takes Two*, *Studio Ghibli*, *Chibi-Robo!/Pikmin 4*), revised ERD data entities (`HouseZone`, `ScrapCatalogItem`, `QuietMomentPerch`, `DailyHouseEvent`, `AudioSurfaceProfile`, Persistent World Weaving, Emergent Toy Community, Workshop Cosmetics), subtle motion-blur policy, and dynamic monitor-matched frame-rate policy (60 FPS floor, up to 144 Hz+) across canonical docs.
+    - Upgrade `SeamkeepMCPDiagnostics.cs` & `AGENTS.md` from 6 → **8 mandatory autonomous probes** by adding **Probe #7 (`seamkeep_prop_solidity_audit`)** (missing prop colliders + detached floating sub-parts `> 0.03 UU`) and **Probe #8 (`seamkeep_layout_sanity_audit`)** (furniture interpenetration `> 0.08 UU`, ungrounded props `> 0.01 UU`, missing UVs/placeholder meshes, door-sweep rug clearance, Under-Bed Living Base tunnel capsule clearances, and RTX 2050 budget JSON), proven live against `Seamkeep_Bedroom_v3.unity`.
+    - Curate **10–18 genuine human-authored CC0 3D models** via the live Poly Haven API (`Tools/Python/fetch_bedroom_v4_cc0_models.py`, verified provenance in `Docs/SOURCES_MODELS_CC0.md`) normalized to SEAMKEEP 10× scale in Blender 5.3.1 (`Tools/Blender/Seamkeep/BedroomV4/normalize_cc0_models.py`, textures clamped `<= 1024px`).
+    - Generate **13 handcrafted kid-room graphic textures** (`Tools/Python/generate_bedroom_v4_textures.py` → `Assets/_Project/Seamkeep/Art/Textures/BedroomV4/Graphics/`, `<= 1024px`, mature warm primary palette, zero AI slop): City Road-Map play rug, Rocket/Dino/Mecha posters, crayon family drawing, *"MARKAS RAHASIA"* fort sign, *"BARANG KEREN"* scrap tray sign, open doodle sketchbook, comic spread, doorframe crayon height chart, star/cloud patchwork quilt, cutting mat, and glow-in-the-dark stickers.
+    - Implement zero-GC **`SeamkeepFrameRateConfig.cs`** (`MatchMonitor` VSync/Hz-sync default for 60/120/144 Hz+ panels + optional cap modes) and audit all runtime locomotion/animation/physics scripts for frame-rate independence and `RigidbodyInterpolation.Interpolate`.
+    - Visually verify both contact sheets (`QA_Reports/phase4b25a_cc0_catalog.png` & `QA_Reports/phase4b25a_textures_sheet.png`) before pausing at `[STOP-GATE]`.
+  - **Emotional Goal:** Lock the authentic childhood warmth of an 8-year-old boy's bedroom and assemble real, tactile building blocks so Bedroom v4 feels like an animated film diorama from frame one.
+  - **Cross-System Links:** Canon & ERD Blueprint ↔ 8-Probe MCP Governance Gate ↔ Hybrid CC0 + Graphic Art Pipeline ↔ Dynamic 144 Hz Runtime Config.
+  - **MCP QA Gate:** Probes #7 & #8 compile clean and catch real defects on `Seamkeep_Bedroom_v3.unity`, all `BedroomV4` textures `<= 1024px`, both visual contact sheets inspected, `read_console` = `0 errors / 0 warnings`.
+
+- `[ ]` **4B-2.5b — Kamar Syira Bedroom Hub v4 Assembly, Custom Kid-Specific Beveled Crafts, Baked Mixed GI + Probes & Full 8-Probe Gate**
+  - **Deliverables:**
+    - Assemble **`Seamkeep_Bedroom_v4.unity` (`58 × 52 × 28 UU`)** fusing curated Poly Haven CC0 furniture/clutter, custom beveled kid-specific items not on Poly Haven (bed with star-cloud quilt & battered bolster, Under-Bed *"MARKAS RAHASIA"* cardboard fort, City Road-Map rug with smooth ramped lip, *"BARANG KEREN"* scrap tray, doorframe height chart, organic parkour routes), and a living *Studio Ghibli*-inspired outside-window vista (rooftops, layered sky, swaying tree silhouettes).
+    - Bake Mixed GI + Light Probes + Reflection Probe + calibrated SSAO & rim lighting across all 4 eye-comfort moods (`F5`–`F8`), with full solid colliders on every single prop and clear Under-Bed Living Base entry tunnels.
+  - **Emotional Goal:** Stepping into Syira's bedroom v4 triggers immediate childhood wonder—lived-in, warm, tactile, solid everywhere you touch, and effortlessly readable at 144 Hz.
+  - **Cross-System Links:** Bedroom Exploration ↔ Under-Bed Living Base ↔ City Road-Map Rug (Phase 8 Race Track & Phase 9 Tactical Map) ↔ 4-Mood Ecology ↔ Phase 4B-3/7 Anchors.
+  - **MCP QA Gate:** ALL **8** `SeamkeepMCPDiagnostics` probes PASS live in `Seamkeep_Bedroom_v4.unity` (`150k–350k` tris, `<= 1024px` textures, `<= 1 dir + 3 local` shadow lights, `>= 60 FPS` floor / Hz-sync smooth, `0` missing prop colliders, `0` interpenetrations, `0` console errors/warnings) + full visual walkthrough inspection.
 
 - `[ ]` **4B-3 — Clean-Slate Spool Thread System & First Quiet Moment Perch** *(Phase 4 Lock Checkpoint!)*
   - **Deliverables:**
@@ -63,7 +77,7 @@
     - Lock Phase 4 Golden Vertical Benchmark checkpoint on `main`.
   - **Emotional Goal:** Both soaring freedom (swinging across giant sunbeams by thread) and breathless stillness (sitting on the rainy sill watching dust motes) live side by side.
   - **Cross-System Links:** Spool Thread Traversal ↔ Persistent World Weaving (stitched bridge stays) ↔ Quiet Moment Audio/Mood Ecology.
-  - **MCP QA Gate:** All 5 `SeamkeepMCPDiagnostics` probes + Spool Swing/Line-Glide/Sit camera & clipping audit + `read_console` 0 errors/warnings + visual inspection of swing arc, stitched bridge, and Quiet Moment frame.
+  - **MCP QA Gate:** All 8 `SeamkeepMCPDiagnostics` probes + Spool Swing/Line-Glide/Sit camera & clipping audit + `read_console` 0 errors/warnings + visual inspection of swing arc, stitched bridge, and Quiet Moment frame.
 
 ---
 
@@ -167,7 +181,7 @@
 
 - `[ ]` **8A — Non-Repetitive Daily Help for Syira (Bespoke Physics Puzzles)**
   - **Deliverables:** Handcrafted multi-zone physics & chain-reaction helper tasks (pulley + hauler keepsake retrieval, Rube-Goldberg desk tidy, peaceful night-lamp rigging) that leave lasting visible proof in Syira's rooms and reward Base comfort + rare scraps.
-  - **Emotional Goal:** Secretly making Syira's day a little brighter without her ever knowing who left the neat ribbon on her desk.
+  - **Emotional Goal:** Secretly making Syira's day a little brighter without him ever knowing who left the neat ribbon on his desk.
   - **Cross-System Links:** Spool Tether/Pulley ↔ Workshop Haulers ↔ Persistent World State ↔ Base Comfort.
   - **MCP QA Gate:** PlayMode puzzle completion + save persistence verification, `read_console` 0 errors/warnings.
 
@@ -255,5 +269,8 @@
 
 Items flagged for human-eye feel inspection during upcoming PlayMode walkthroughs (never silently forgotten between sessions):
 
-1. **`Anim_Push` Leg Cadence Review *(Queued for Phase 4B-2 Live Walkthrough)*:**
-   - Visually inspect `Anim_Push` (`4.60×` clip playback speed vs `0.65 UU/s` push movement speed) in live PlayMode during the Bedroom Hub v3 walkthrough to verify leg cadence feels naturally weighty and never looks overly brisk; tune speed multiplier or stride blend if needed while preserving `0.0000 UU` foot-plant slip and hand contact.
+1. **`Anim_Push` Leg Cadence Review *(Reviewed & Tuned in Phase 4B-2 — Ready for Human PlayMode Feel Check)*:**
+   - Inspected `Anim_Push` (`duration 3.29s`) in live PlayMode during Bedroom Hub v3 walkthrough (`phase4b2_push_cadence_strip.png`); tuned playback speed from `4.60× → 3.20×` (`~1.03s` full 2-step heave cycle) and `pushSpeed` from `0.65 → 0.78 UU/s` so leg stride feels deliberately weighty and grounded while maintaining `0.0000 UU` planted-foot slip and `0.0000 UU` hand penetration across oak planks and the beveled rug lip.
+2. **Phase 4B-2.5a / 4B-2.5b Human Review Backlog:**
+   - **4B-2.5a `[STOP-GATE]`:** Review the Poly Haven CC0 model contact sheet (`QA_Reports/phase4b25a_cc0_catalog.png`), the 13 handcrafted kid-room graphic textures sheet (`QA_Reports/phase4b25a_textures_sheet.png`), Probe #7/#8 v3 defect proof, and `SeamkeepFrameRateConfig` before green-lighting `4B-2.5b` (`Seamkeep_Bedroom_v4.unity`).
+   - **4B-2.5b PlayMode Walkthrough (Upcoming):** Cycle `F5`–`F8` (`Morning`, `Evening`, `Night`, `Rain`), explore Syira's boy-canon room, City Road-Map rug, *"MARKAS RAHASIA"* Under-Bed Base, Ghibli window vista, baked Mixed GI + probes, and 144 Hz silky motion before locking Phase 4B-2.5.

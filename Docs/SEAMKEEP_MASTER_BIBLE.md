@@ -18,10 +18,14 @@
 - **Target Playtime:** **50–100+ hours** of organically interwoven exploration, crafting, base nurturing, companionship, side stories, and main narrative—with zero artificial filler or padding.
 - **World Scale (10× Toy Scale Law):** `1 Unity unit (UU) = 10 cm` real-world (`10×` miniature proportion). Every doorknob, bookstack, teacup, sofa canyon, and sunlit dust mote is authored so the player feels genuinely **14 cm tall (`1.40 UU`)** inside a beloved lived-in home.
 
-### 1.3 Core Premise (Spoiler-Free Canon)
+### 1.3 Core Premise & Owner Canon (Spoiler-Free)
 Toys in this world do **not** wake up on factory assembly lines. Fresh from a workshop or store shelf, they are simply cloth, wood, button, and tin. Life enters a toy only when the sincere affection, care, and imagination of a child—**Syira**—leaves a warm spark stitched into its seams.
 
-You play as **Syira's very first handmade cloth doll** (`SK_SeamDoll`, 14 cm / `1.40 UU` tall), wearing a wooden thread spool strapped to your back (`SpoolSocket`). Whenever Syira is busy with school, sleeping peacefully, or away from the room, her home awakens into a sunlit, towering miniature kingdom. Rooms become valleys and skylines; furniture becomes cliffs and catwalks; forgotten household scraps become treasures waiting to be mended into purpose.
+- **Who Is Syira? (Locked Canon — ~7–10-Year-Old Boy):** Syira is a young boy (~7–10 years old) who tries hard to act *cool*, yet remains undeniably sweet and kid-like:
+  - *Cool side:* retro space, mecha, and dinosaur posters taped slightly crooked to the wall, a favorite cap and kicked-off sneakers, a hand-lettered corrugated cardboard ***"MARKAS RAHASIA"*** fort sign, and a ***"BARANG KEREN"*** scrap tray where he hoards household parts for building robots.
+  - *Cute side:* a faded star-and-cloud patchwork blanket, a battered bolster pillow, crooked glow-in-the-dark ceiling/wall stickers, colorful crayon height marks along the doorframe (`6 thn`, `7 thn`, `8 thn`), and an innocent pencil doodle sketchbook.
+
+You play as **Syira's very first handmade cloth doll** (`SK_SeamDoll`, 14 cm / `1.40 UU` tall), wearing a wooden thread spool strapped to your back (`SpoolSocket`). Whenever Syira is busy with school, sleeping peacefully, or away from the room, his home awakens into a sunlit, towering miniature kingdom. Rooms become valleys and skylines; furniture becomes cliffs and catwalks; forgotten household scraps become treasures waiting to be mended into purpose.
 
 ### 1.4 Emotional North Star & Creative Red Lines
 - **Core Emotional Pillars:** Warmth, repair, belonging, tender memory, quiet wonder, tactile craft, and **chosen family**.
@@ -52,8 +56,8 @@ Every feature in SEAMKEEP belongs to one or more of the eight interlocking pilla
 The entire house is a seamless vertical and horizontal playground stitched together through plausible miniature passages: under-door clearances, wall air-vents, baseboard gaps, curtain-rod skyways, banister slides, and laundry chutes. Rooms stream dynamically in the background—**never** jarring empty loading corridors.
 
 1. **Zone 1 — Kamar Syira (Bedroom Hub)**
-   - The warm, lived-in emotional anchor (`58 × 52 × 28 UU` release-quality layout).
-   - Landmarks: tower-like study desk with lamp beacon & pencil canyon, cavernous **Under-Bed Living Base** sanctuary, sunlit curtain rails, floating wall-shelf skyways, stacked books, radiator nook, and sealed/unlockable vents leading onward.
+   - The warm, lived-in emotional anchor (`58 × 52 × 28 UU` release-quality boy's bedroom diorama).
+   - Landmarks: Syira's boy-scale study & robot-tinkering desk with lamp beacon & *"BARANG KEREN"* scrap tray, cavernous **Under-Bed Living Base** sanctuary fronted by his crooked *"MARKAS RAHASIA"* cardboard fort sign, classic City Road-Map play rug (doubling as Phase 8's race track & Phase 9's tactical map), sunlit curtain rails & living Ghibli-inspired outside-window vista, floating wall-shelf skyways, stacked books, crayon doorframe height marks, and unlockable passages leading onward.
 2. **Zone 2 — Lorong & Tangga (Hallway & Stairs)**
    - Vertical mountain-pass feel: cliff-like wooden stair risers, sweeping banister thread-rails, towering hallway storage cabinets, umbrella-stand coves, and the first **Supply-Route Outpost** linking upstairs and downstairs.
 3. **Zone 3 — Ruang Keluarga (Living Room)**
@@ -117,7 +121,7 @@ SEAMKEEP deliberately rejects the "solo overpowered action hero" fantasy:
 - **Tactile Environmental Storytelling:** Pencil doodles on desk edges, forgotten cinema tickets and family photos wedged deep between sofa cushions, corkboard sticky notes, and hand-labeled attic boxes tell Syira's story through physical discovery rather than text dumps.
 
 ### 2.7 Pillar G — Side-Play, Daily Help & Cross-System Synergy (Anti-Filler Law)
-- **Non-Repetitive Daily Help for Syira:** Bespoke physical and chain-reaction puzzles that gently help Syira's real-world day—rigging a thread pulley + hauler squad to retrieve a dropped keepsake from behind the dresser, orchestrating Rube-Goldberg desk tidy setups, or calming flickering lights so her room stays peaceful at night.
+- **Non-Repetitive Daily Help for Syira:** Bespoke physical and chain-reaction puzzles that gently help Syira's real-world day—rigging a thread pulley + hauler squad to retrieve a dropped keepsake from behind the dresser, orchestrating Rube-Goldberg desk tidy setups, or calming flickering lights so his room stays peaceful at night.
 - **Joyful Free-Play & Minigames:**
   - *Wheeled-Toy Race Tracks* routed through rooms using custom Workshop builds.
   - *Aerial Thread-Swing Time Trials* weaving through curtain rods and lamp arms.
@@ -133,12 +137,33 @@ SEAMKEEP deliberately rejects the "solo overpowered action hero" fantasy:
 - **Seamless Swing-Back Into Action:** Release Commander's Thread View and immediately **swing straight back down into 14 cm cloth-doll POV**—fighting alongside your creations, dodging sweeping hazards, stitching fallen companions back onto their feet mid-battle, and springing stitched environmental traps.
 - **Real-Time In-Engine Cutscenes:** All emotional milestones—toy awakenings, partner evolutions, Attic heirloom reinforcements, and the Act V climax—are authored using Unity `Timeline` (`1.8.13`) + `Cinemachine` (`3.1.8`) directly inside the live rendered scene. This keeps final disk size lean, guarantees visual unity (your customized toys and woven room threads appear inside the cutscenes!), and avoids bloated pre-rendered video files.
 
+### 2.9 Canonical ERD Data Entities & Persistent World Systems (Phase 5+ Blueprint)
+Every runtime progression, save-file, and ecology system introduced in Phase 5 through Phase 10 maps cleanly to these permanent-string-ID data entities (design spec locked here; C# implementation begins in Phase 5):
+
+| Entity / System | Permanent Key Pattern | Data Scope & Gameplay Role |
+|---|---|---|
+| **`HouseZone`** | `zone.<slug>` (e.g., `zone.bedroom_syira`) | Streaming scene metadata, physical room bounds, mood/lighting override presets, NavMesh asset handle, and unlocked passage portal states across all 5 house zones. |
+| **`ScrapCatalogItem`** | `scrap.<category>.<id>` | Kid-found household parts (pen springs, fridge magnets, bottle caps, wooden buttons, paperclips, cardboard, batteries, toy wheels, thread spools) storing Workshop slot compatibility, weight/backpack cost, and material micro-physics traits. |
+| **`QuietMomentPerch`** | `perch.<zone>.<id>` | Handcrafted sit spots (rainy window sill, bookstack overlook, cozy under-bed corner, balcony terracotta rim) defining gentle camera pullback vectors, acoustic/music-box audio stems, and nearby partner sit-alongside reactions. |
+| **`DailyHouseEvent`** | `event.daily.<id>` | Syira's living daily room shifts (moved comic/sketchbook, freshly kicked sneakers, new scrap drops, night-lamp toggles, and daily helper puzzle hooks) so the home feels genuinely inhabited by a 7–10yo boy. |
+| **`AudioSurfaceProfile`** | `audio.surface.<kind>` | Tactile Foley profile mapping `SeamSurfaceTag` materials (`Wood`, `Rug`, `Cardboard`, `Cloth`, `Paper`, `Ceramic`, `Metal`) to footstep/land/scrape clip pools, pitch jitter, and speed-scaled attenuation curves. |
+| **Persistent World Weaving** | `weave.<zone>.<id>` | Permanent player-stitched fabric bridges, taut zip-threads, hung button lanterns, and room supply outposts serialized via permanent string IDs so every stitched shortcut endures across sessions and cutscenes. |
+| **Emergent Toy Community** | `resident.<toy_id>` | Time-sliced (`0.25–0.5s`, 0 GC) Under-Bed Base & Outpost AI schedule controller governing sleeping on sponges during rain/night, gesture-blip chatter, play-corner routines, scrap bin sorting, and delighted curiosity reactions to newly crafted Workshop toys. |
+| **Workshop Cosmetic Customization** | `cosmetic.<toy_id>` | Per-toy visual ownership metadata persisting applied Syira stickers, colored thread wraps, patchwork fabric swatches, felt-marker doodles, and player-chosen custom toy names across Base, Squad, and Timeline cutscenes. |
+
 ---
 
-## 3. Visual Craft, Audio Direction & RTX 2050 Technical Budgets
+## 3. Visual Craft, Design References, Audio Direction & RTX 2050 Budgets
 
-### 3.1 Visual Bar — "Handcrafted Diorama" (0% AI Slop)
-- **Tactile Material Truth:** Celebrate authentic real-world micro-materials at 10× scale: woven linen and felt fibers, warm honey-oak and walnut wood grain, brushed brass hardware, corrugated cardboard flutes, matte cotton paper, ceramic glaze, and drifting sunlit dust motes.
+### 3.1 Visual Bar — "Cozy Tactile Semi-Realism" & Handcrafted Diorama (0% AI Slop)
+> **Mandatory Technical Spec:** Every room, prop, Workshop part, character, UI element, and cutscene MUST strictly follow **[SEAMKEEP_VISUAL_STYLE_GUIDE.md](file:///d:/FIRST%203D%20GAME/Docs/SEAMKEEP_VISUAL_STYLE_GUIDE.md)** (Canonical PBR Calibration Table, Eye-Comfort Soft-Shadow & Post-FX ranges, Cohesive Color Grammar, and Hero-to-World Style Cohesion).
+- **Design Reference Anchors (Emulated in SEAMKEEP's Own Voice):**
+  - ***Toy Story* (Andy's Room):** Mature warm primary palette—faded brick red, denim blue, mustard, sage, warm cream, and walnut—with zero neon eye-burn.
+  - ***Unpacking*:** "Just-used human imperfection"—one sneaker kicked sideways, a hoodie slung over a chair, an open comic face-down on the rug, and posters taped slightly crooked.
+  - ***It Takes Two*:** Organic parkour emerging naturally from human room logic—a cracked-open drawer, a trailing star-cloud quilt, a leaning wooden ruler—never artificial floating stairs.
+  - ***Studio Ghibli*:** Living outside-window vista—warm neighboring rooftops, layered sky gradients, swaying tree branch silhouettes, and gentle rain streaks on glass.
+  - ***Chibi-Robo! / Pikmin 4*:** Tactile physical mass, soft bevels everywhere, crisp roughness contrast across wood/cloth/ceramic/cardboard, and grounded contact AO anchoring objects heavily to surfaces.
+- **Tactile Material Truth & Lighting Depth:** Celebrate real-world micro-materials at 10× scale using genuine handcrafted CC0 PBR models and custom kid-room graphics (zero script-blob cubes/spheres for organic props). Depth and weight come primarily from **SSAO + Baked Mixed GI + Light Probes + Reflection Probe + gentle rim lighting**, paired with an optional ultra-subtle toggleable camera motion blur (`enableSubtleMotionBlur`, intensity `0.06–0.12`, Low/Medium).
 - **Lived-In Asymmetric Composition:** Rooms must never look like sterile rectangular boxes or grid-aligned furniture stores. Tilt stacks of books naturally, angle rugs slightly, cluster cozy clutter with clear sightlines, and build multi-layered verticality (floor → under-bed → chair/desk → high shelf/curtain skyway).
 - **Cross-Room Cohesion:** All 5 zones share one curated master color grammar, lighting exposure curve, and CC0 PBR shader baseline so moving from Bedroom to Hallway to Balcony to Attic feels like one continuous, handcrafted home.
 - **Hero Character Expressiveness:** `SK_SeamDoll` and key awakened companions carry unmistakable craft silhouettes enhanced by procedural life (`SeamDollSoulFX` squash-blink, damped spring scarf & pom-pom lag, Foot-Plant IK, Push Hand Surface IK, subtle head look-at, and gesture blips).
@@ -148,11 +173,11 @@ SEAMKEEP deliberately rejects the "solo overpowered action hero" fantasy:
 - **Environmental Soundscapes:** Soft room tone evolving with the 4 lighting moods—morning birdsong outside glass, golden-hour breeze, quiet clock ticking at night, gentle rain pattering on windowpanes and balcony leaves.
 - **Musical Soul:** Tender acoustic guitar, felt piano, wooden marimba, and celesta/music-box leitmotifs that swell gently during Quiet Moments, awakenings, and Attic discoveries. **Never** use harsh horror stingers or jarring industrial drones.
 
-### 3.3 Hard Performance & Resource Budgets (RTX 2050 4 GB Laptop — Locked 60 FPS)
+### 3.3 Hard Performance & Resource Budgets (RTX 2050 4 GB Floor — 60 FPS Min, Dynamic 144 Hz+ Display Sync)
 
 | Budget Domain | Hard Target / Cap | Enforcement & Engineering Practice |
 |---|---|---|
-| **Frame Rate** | **Locked 60 FPS** (`<= 16.6 ms` total; target `< 11 ms` GPU, `< 6 ms` CPU) | Verified via Unity Profiler + `seamkeep_scene_readiness_audit` (`>= 60 FPS` post-warmup) |
+| **Frame Rate & Display Sync** | **Minimum 60 FPS floor** on RTX 2050 4 GB (`<= 16.6 ms` worst-case); **dynamic monitor-matched target up to 144 Hz+** (e.g., 144 Hz panel → 144 FPS) | `SeamkeepFrameRateConfig` (`MatchMonitor` default: `vSyncCount = 1`, `targetFrameRate = -1`) + frame-rate-independent `dt` math + `RigidbodyInterpolation.Interpolate` on physics props; verified via `seamkeep_scene_readiness_audit` (`>= 60 FPS` post-warmup) |
 | **Scene Geometry** | **`150k–350k` triangles** per active room zone | Clean Blender bevels, LODs on hero clutter, convex collision hulls `< 255` tris |
 | **Shadow-Casting Lights** | **Max `1` Directional + `2–3` Local shadow-casting lights** per active zone | Use baked/non-shadow warm bounce fill lights liberally for cozy glow without shadow-atlas thrash |
 | **Texture Resolution** | **`1024px` max** for standard world PBR textures (Albedo/Normal/Mask) | Selective hero exceptions allowed *only* if Profiler confirms VRAM headroom on 4 GB GPU |
@@ -194,7 +219,9 @@ All active SEAMKEEP production work lives exclusively under **`Assets/_Project/S
 - **Automated Verification Stack (`Assets/_Project/Seamkeep/Scripts/Editor/`):**
   - `SeamkeepAutoPlaytester` (**7/7 PASS** live locomotion & state verification)
   - `SeamkeepSprint1QA` (**18/18 PASS** structural, animation, & rig audit)
-  - `SeamkeepMCPDiagnostics` (**5 live MCP probes**: `seamkeep_foot_slide_audit`, `seamkeep_contact_clipping_audit`, `seamkeep_camera_occlusion_audit`, `seamkeep_capture_contact_closeups`, `seamkeep_scene_readiness_audit` — verified at `0.0000 UU` slip/clipping and `215 FPS` in Gym)
+  - `SeamkeepMCPDiagnostics` (**8 live MCP probes**: `seamkeep_foot_slide_audit`, `seamkeep_contact_clipping_audit`, `seamkeep_camera_occlusion_audit`, `seamkeep_capture_contact_closeups`, `seamkeep_scene_readiness_audit`, `seamkeep_entity_integrity_audit`, `seamkeep_prop_solidity_audit`, `seamkeep_layout_sanity_audit`)
 - **Locked Permanent Git Checkpoints:**
   - `2cb2685` — **Phase 4A:** Clean-slate `SK_SeamDoll` Humanoid T-Pose + `CC0_SourceAvatar` + 13 CC0 clips + Foot IK + zero-drift centered camera + `unityMCP` bridge (7/7 Playtest PASS).
-  - `1ea7889` — **Phase 4B-1:** `SeamkeepMCPDiagnostics` 5 autonomous QA probes + Auto-Bug-Hunt Gate + Push Hand Surface IK & Foot-Plant IK (`0.0000 UU` slip/clipping, 215 FPS, 18/18 QA & 7/7 Playtest PASS).
+  - `1ea7889` — **Phase 4B-1:** `SeamkeepMCPDiagnostics` autonomous QA probes + Auto-Bug-Hunt Gate + Push Hand Surface IK & Foot-Plant IK (`0.0000 UU` slip/clipping, 215 FPS, 18/18 QA & 7/7 Playtest PASS).
+  - `281091c` — **Governance:** Canonical SEAMKEEP constitution (`AGENTS.md`, `SEAMKEEP_MASTER_BIBLE.md`, `SEAMKEEP_ROADMAP_TRACKER.md`).
+  - `f4d8c1c` — **Phase 4B-1.5:** Duplicate T-Pose doll fix, 4-limb LedgeClimb Contact IK, and Entity Integrity Probe #6.

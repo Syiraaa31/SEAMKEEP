@@ -104,11 +104,13 @@ namespace Seamkeep.Player
 
             float runThresholdStart = config.WalkSpeed + 0.35f;
             float runThresholdEnd = Mathf.Max(runThresholdStart + 0.25f, config.RunSpeed);
-            float targetBreath = (dollController.State == SeamLocomotionState.Grounded && !dollController.IsCrouching)
+            bool groundedStanding = dollController.State == SeamLocomotionState.Grounded && !dollController.IsCrouching;
+            float targetBreath = groundedStanding
                 ? Mathf.InverseLerp(runThresholdStart, runThresholdEnd, dollController.HorizontalSpeed)
-                : (_breathFactor * 0.85f);
+                : 0f;
+            float smoothRate = groundedStanding ? config.CameraBreathSmoothSpeed : (config.CameraBreathSmoothSpeed * 0.16f);
 
-            float smooth = 1f - Mathf.Exp(-config.CameraBreathSmoothSpeed * dt);
+            float smooth = 1f - Mathf.Exp(-smoothRate * dt);
             _breathFactor = Mathf.Lerp(_breathFactor, targetBreath, smooth);
 
             if (orbitalFollow != null)
