@@ -1,3 +1,12 @@
+> [!CAUTION]
+> **DEPRECATED — DO NOT EXTEND OR REFERENCE**
+> This is an outdated pre-SEAMKEEP v1 draft (retired "Bedroom Doll Game" working title, outdated room list `Kitchen_Pantry`/`Study_AtticNook`, cramped `40 × 50 × 29 UU` bedroom, 3 moods missing `Rain`, outdated roadmap order, and references to legacy horror/stealth-era scripts like `NoiseSystem` and `Dev_Greybox.unity`).
+>
+> **Use the canonical living documents instead:**
+> - [SEAMKEEP_MASTER_BIBLE.md](file:///d:/FIRST%203D%20GAME/Docs/SEAMKEEP_MASTER_BIBLE.md)
+> - [SEAMKEEP_ROADMAP_TRACKER.md](file:///d:/FIRST%203D%20GAME/Docs/SEAMKEEP_ROADMAP_TRACKER.md)
+> - [AGENTS.md](file:///d:/FIRST%203D%20GAME/AGENTS.md)
+
 # Living House Architecture Bible — Bedroom Doll Game (Phase 4 → Phase 10)
 
 > **Document Purpose**: Permanent, spoiler-free engineering & technical design reference for the **Bedroom Doll Game** (working title). All future sprints (Phase 4B through Phase 10) build directly onto these interfaces, budgets, and data contracts so systems compose cleanly without rewrites or regressions.

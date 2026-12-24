@@ -1,28 +1,90 @@
-# Project Rules — Bedroom Doll Game (Unity 6 URP, PC)
-- World scale: 10x real-world scale. Player cloth doll height is ~1.2–1.5 Unity units.
-- Project layout: Custom assets live under `Assets/_Project/`.
-  - Script folders: `Core/`, `Player/`, `AI/`, `Interactions/`, `Systems/`, `Editor/`.
-- Allowed edit zones: Create or edit files inside `Assets/_Project/Scripts/` (including `Editor/`).
-- Restricted zones: Do not manually edit `.meta`, `.unity`, `.prefab`, `Library/`, `Logs/`, `Temp/`, `Builds/`, or `Packages/manifest.json` unless explicitly approved.
-- Context hygiene: Exclude `Library/`, `Temp/`, `Logs/`, `Builds/`, and binary art files from broad context scans.
-- Installed packages baseline: URP `17.0.4`, Shader Graph `17.0.4`, Input System `1.20.0`, AI Navigation `2.0.14`, Cinemachine (verify exact installed version/API before writing camera scripts).
-- Architecture: Keep scripts modular and single-responsibility using interfaces (`IInteractable`, `ILightZone`), centralized events (`NoiseSystem`), and ScriptableObjects for data/config.
-- API safety: Target Unity 6 URP and verify installed package namespaces before generating code.
-- Workflow: Present a brief plan before multi-file changes. Fix compile errors surgically without rewriting unrelated working scripts.
-- Unity MCP fallback: If native `unityMCP` tools are not attached in a session, use `Tools/Python/unity_cmd.py` (connects directly via stdio to Unity's `StdioBridgeHost` on port `6400`).
+# AGENTS.md — SEAMKEEP Engineering & Creative Constitution
+
+> **Project:** **SEAMKEEP** (`D:\FIRST 3D GAME`) — Cozy-Magical 3D Miniature Adventure (50–100+ Hour Indie Adventure, Phase 4 → Phase 10).
+> **Engine Baseline:** Unity `6000.0.84f1` · URP `17.0.4` (Shader Graph `17.0.4`) · Input System `1.20.0` · AI Navigation `2.0.14` · Cinemachine `3.1.8` · Timeline `1.8.13` · Test Framework `1.6.0` · Blender `5.3.1` (`D:\SteamLibrary\steamapps\common\Blender\blender.exe`) · `unityMCP` `v10.3.0`.
+> **Canonical Locked Checkpoints:** `2cb2685` (Phase 4A) · `1ea7889` (Phase 4B-1).
+
+---
+
+## 1. Mandatory Session Boot Protocol (Run Before ANY Plan or Edit)
+
+Before designing, coding, or modifying assets in **any** session, every agent MUST:
+1. Read **`Docs/SEAMKEEP_MASTER_BIBLE.md`** (emotional soul, spoiler-free canon, 8 pillars, RTX 2050 budgets, 7 mega-project risk mitigations).
+2. Read **`Docs/SEAMKEEP_ROADMAP_TRACKER.md`** (confirm exact active sub-phase, deliverables, Cross-System links, and queued Visual Feel notes).
+3. Run a quick `git status --short` check, and if the Unity Editor is open, run `read_console` via `unityMCP` (or `Tools/Python/unity_cmd.py`) to confirm a clean baseline before starting work.
+
+---
+
+## 2. Absolute Creative Red Lines (Zero Drift Back to Legacy Prototypes)
+
+- **ZERO Horror or Stealth-Monster Tropes:** SEAMKEEP is warm, cozy-magical, slow-paced, and deeply emotional. Never introduce jumpscares, stalking shadow entities, "noisy prop alerts scary monster" stealth loops, dark grimdark tones, or petty toy-jealousy plots. Danger is always stylized (the subtle cold *Grey Screen / Static* drain) and strictly on the player's terms.
+- **ZERO Bare Symmetrical Boxes or AI-Slop Plastic:** Every room must meet the **"Handcrafted Diorama"** bar—10× real-world scale (`1 UU = 10 cm`; player cloth doll `SK_SeamDoll` = `1.40 UU`), lived-in asymmetric composition, warm tactile CC0 PBR materials, multi-layer verticality, and environmental storytelling instead of text walls.
+- **Mandatory Dual Design Filter (Before Adding Any Side Feature or Mechanic):**
+  1. **Cross-System Synergy Check (Anti-Filler Law):** Every side activity, minigame, or collectible MUST meaningfully feed into **at least 2 other core systems** (e.g., Workshop blueprints + Base comfort, or Partner bond + Sketchbook lore). Zero disposable filler.
+  2. **Human Soul Check:** Must deliver genuine warmth, tactility, agency, wonder, chosen-family care, or quiet delight (*Duduk & Menikmati Suasana*).
+
+---
+
+## 3. Architecture, Workspace & Performance Laws
+
+### 3.1 Workspace Isolation & File Safety
+- **Active Production Zone:** Create and edit custom SEAMKEEP code and assets exclusively inside **`Assets/_Project/Seamkeep/`** (and companion generators/tools inside `Tools/Blender/Seamkeep/` and `Tools/Python/`).
+- **Strictly Protected Files (NEVER Manually Text-Edit):** Do NOT hand-edit `.meta`, `.unity`, `.prefab`, `.inputactions`, `Packages/manifest.json`, `ProjectSettings/`, `Library/`, `Logs/`, `Temp/`, or `Builds/` unless explicitly approved by the user. Mutate scenes, prefabs, URP profiles, and assets strictly via Unity Editor C# APIs / `unityMCP`.
+- **Open Editor Safety:** **NEVER** run `Unity.exe -batchmode` against an already open Unity Editor workspace.
+- **Context Hygiene:** Exclude `Library/`, `Temp/`, `Logs/`, `Builds/`, and raw binary art files from broad context scans.
+- **Workflow Discipline:** Present a brief plan before multi-file changes. Fix compile errors surgically without rewriting unrelated working scripts. Verify installed package namespaces before writing Unity 6 URP / Cinemachine 3 / Input System code.
+
+### 3.2 Live Unity MCP & Fallback Bridge
+- **Primary Channel:** Native `unityMCP` (`v10.3.0`, `com.coplaydev.unity-mcp`, `Stdio` port `6400`).
+- **Documented Fallback:** If native `unityMCP` tools are not attached in a session, use `Tools/Python/unity_cmd.py` (connects directly via stdio to Unity's `StdioBridgeHost` on port `6400`):
   - List tools: `python Tools/Python/unity_cmd.py list`
   - Call tool: `python Tools/Python/unity_cmd.py call <tool_name> '<json_args>'`
 
-## Autonomous MCP Verification Gate (Every Task — Non-Negotiable)
+### 3.3 Hard Engineering & RTX 2050 (4 GB VRAM, 60 FPS Locked) Budgets
+- **Zero Hot-Path GC:** Strictly **`0 B/frame GC`** inside `Update`, `FixedUpdate`, and `LateUpdate` across locomotion, IK, camera, AI, weather, and VFX scripts (use `*NonAlloc` physics, cached delegates, `MaterialPropertyBlock`, object pooling).
+- **Room Geometry & Lighting Caps:** `150k–350k` triangles per active room zone; **max `1` directional shadow-casting light + `2–3` local shadow-casting lights** per active zone (use baked/non-shadow warm bounce fills freely).
+- **Texture & VRAM Caps:** **`1024px` max** for standard world PBR textures (hero exceptions only with Profiler VRAM headroom verified); keep active VRAM `<= 2.2 GB` via additive room streaming (max 2 rooms resident).
+- **Scalability Laws (Phase 5 → Phase 10):**
+  - *Phase 5+:* Split scripts into modular **Assembly Definitions (`asmdef`)** + decoupled event bus; author **Versioned JSON Save/Load** using **permanent string IDs** (never Unity instance IDs) with atomic `.tmp` → `.bak` backup rotation.
+  - *Phase 6+:* All Modular Toy Workshop creations MUST use **`Single Root Controller + Socketed Modules`** (one root `Collider`/motor + collider-free visual/procedural Layer-2 child modules — **zero** chained multi-Rigidbody joints).
+  - *Phase 7+:* Use **Object Pooling**, time-sliced resident AI (`0.25–0.5s` ticks, 0 GC), **additive room streaming**, and real-time in-engine `Timeline` + `Cinemachine 3` cutscenes (never bloated pre-rendered videos).
+
+---
+
+## 4. Autonomous MCP Verification & Governance Gate (Every Task — Non-Negotiable)
+
 Before concluding or pausing at `[STOP-GATE]` on **any** gameplay, animation, physics, camera, or level-design task, you MUST run an automated bug-hunt via `unityMCP` (or `Tools/Python/unity_cmd.py`):
+
 1. **Run Relevant `SeamkeepMCPDiagnostics` Probes** (native MCP tools or `Tools/Seamkeep/QA/*` menu items):
-   - `seamkeep_foot_slide_audit` (Walk/Crouch/Push planted-foot slip `<= 0.06 UU`, Run `<= 0.09 UU`, zero pre-brace Push sliding)
-   - `seamkeep_contact_clipping_audit` (Push hand/head/chest penetration `<= 0.025 UU`, Crouch ceiling clearance, clean LedgeClimb)
-   - `seamkeep_camera_occlusion_audit` (0 occluded orbit angles & 0 near-plane clips in open space and crouch tunnels)
-   - `seamkeep_capture_contact_closeups` (saves `QA_Reports/qa_closeup_push_hands.png`, `qa_closeup_push_feet.png`, `qa_closeup_crouch.png`)
-   - `seamkeep_scene_readiness_audit` (0 missing/pink materials, 0 missing scripts, 0 props floating `> 0.01 UU`, 0 missing walkable colliders, `>= 60 FPS` after warmup)
-2. **Console & Visual Gate**:
-   - Run `read_console` and verify **0 errors and 0 warnings**.
+   - `seamkeep_foot_slide_audit` — Walk/Crouch/Push planted-foot slip `<= 0.06 UU`, Run `<= 0.09 UU`, zero pre-brace Push sliding.
+   - `seamkeep_contact_clipping_audit` — Push hand/head/chest penetration `<= 0.025 UU`, Crouch ceiling clearance, clean `LedgeClimb`.
+   - `seamkeep_camera_occlusion_audit` — `0` occluded orbit angles & `0` near-plane clips in open space and crouch tunnels.
+   - `seamkeep_capture_contact_closeups` — Saves `QA_Reports/qa_closeup_push_hands.png`, `qa_closeup_push_feet.png`, `qa_closeup_crouch.png`.
+   - `seamkeep_scene_readiness_audit` — `0` missing/pink materials, `0` missing scripts, `0` props floating `> 0.01 UU`, `0` missing walkable colliders, `>= 60 FPS` after warmup.
+2. **Console & Visual Gate:**
+   - Run `read_console` and verify **`0` errors and `0` warnings**.
    - Visually inspect live PlayMode close-up (`qa_closeup_*.png`) and overview/filmstrip screenshots with `read_file` before reporting success.
-3. **Autonomous Self-Correction Loop**:
+3. **Autonomous Self-Correction Loop:**
    - If **any** probe hard-fails or visual inspection reveals clipping, foot-sliding, camera occlusion, floating props, or Console warnings, diagnose and fix the root cause autonomously (up to **3 attempts**) and re-verify until all gates pass — never hand a buggy build to the user.
+4. **Governance & Roadmap Sync Gate (6th Gate Law):**
+   - Before committing any sub-phase checkpoint, update the corresponding checkbox, commit hash, and Visual Feel notes in **`Docs/SEAMKEEP_ROADMAP_TRACKER.md`** AND verify zero creative or technical drift against **`Docs/SEAMKEEP_MASTER_BIBLE.md`**.
+
+---
+
+## 5. Legacy Quarantine Map — `DEPRECATED — DO NOT EXTEND OR REFERENCE`
+
+The repository still retains early prototype files outside `Assets/_Project/Seamkeep/` for historical/compile safety. **Do NOT delete them without explicit approval, and NEVER extend, reference, copy architecture from, or resurrect them in SEAMKEEP:**
+
+### Deprecated Documentation
+- `Docs/ARCHITECTURE_LivingHouse.md` — **`DEPRECATED`** pre-SEAMKEEP v1 architecture doc (outdated "Bedroom Doll Game" title, wrong Room 4/5 names `Kitchen_Pantry`/`Study_AtticNook`, cramped `40×50×29 UU` bedroom, 3 moods missing `Rain`, outdated roadmap order, references legacy `NoiseSystem`/`CHAR_PlayerDoll`/`Dev_Greybox.unity`). Superseded completely by `Docs/SEAMKEEP_MASTER_BIBLE.md` and `Docs/SEAMKEEP_ROADMAP_TRACKER.md`.
+
+### Deprecated Horror/Stealth-Era & Pre-Seamkeep Scripts/Configs (`Assets/_Project/Scripts/` & `ScriptableObjects/`)
+- `Assets/_Project/Scripts/AI/` (`ShadowEntityAI.cs`, `EntityAIConfig.cs`) & `Assets/_Project/ScriptableObjects/DefaultEntityAIConfig.asset` — **`DEPRECATED`** abandoned scary-entity stealth prototype.
+- `Assets/_Project/Scripts/Systems/` (`NoiseSystem.cs`, `ChildSleepSystem.cs`, `ILightZone.cs`, `DebugHudOverlay.cs`, `RoomMoodController.cs`) — **`DEPRECATED`** legacy stealth/v1 systems.
+- `Assets/_Project/Scripts/Interactions/` (`NoisyProp.cs`, `GrappleAnchor.cs`, `IInteractable.cs`, `LampSwitchInteractable.cs`) — **`DEPRECATED`** legacy pre-`Seamkeep/` interactions (`NoisyProp` is a retired horror-stealth concept).
+- `Assets/_Project/Scripts/Player/` (`DollInputReader.cs`, `DollMotor.cs`, `DollMovementConfig.cs`, `DollProceduralAnimator.cs`, `DollSwingConfig.cs`, `DollSwingController.cs`, `DollThreadVisual.cs`, `PlayerInteractor.cs`) & `Assets/_Project/ScriptableObjects/` (`DefaultDollMovementConfig.asset`, `DefaultDollSwingConfig.asset`) — **`DEPRECATED`** superseded by `Assets/_Project/Seamkeep/Scripts/Player/` (`SK_SeamDoll` + `SeamDollController` + Phase 4B-3 clean-slate Spool Thread).
+- `Assets/_Project/Scripts/Editor/` (`BedroomBlockoutSceneMenu.cs`, `BedroomLookDevAssetGenerator.cs`, `DevGreyboxSetupMenu.cs`, `PipelineSelfCheck.cs`, `BlenderFbxPrefabMenu.cs`, `BlenderModelImportPostprocessor.cs`, `BlenderPipelineRules.cs`) — **`DEPRECATED`** superseded by `Assets/_Project/Seamkeep/Scripts/Editor/`.
+
+### Deprecated Legacy Scenes, Settings & Blender Generators
+- `Assets/_Project/Scenes/` (`Dev_Greybox.unity`, `Dev_Greybox_NavMesh.asset`, `Bedroom_Blockout.unity`, `Bedroom_Blockout_NavMesh.asset`) & `Assets/_Project/Settings/Bedroom_PostProcessProfile.asset` — **`DEPRECATED`** frozen pre-`Seamkeep/` scenes.
+- `Tools/Blender/` root scripts (`bedroom_layout.py`, `build_bedroom_blockout.py`, `build_player_doll.py`) — **`DEPRECATED`** superseded by `Tools/Blender/Seamkeep/`.
