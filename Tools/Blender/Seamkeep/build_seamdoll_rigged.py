@@ -616,17 +616,21 @@ def w_neck_scarf(co):
     return {"Chest": w_chest, "Neck": w_neck}
 
 
-def w_scarf_tail(co):
-    t = clamp((0.860 - co.z) / (0.860 - 0.580), 0.0, 1.0)
-    w_chest = 1.0 - smoothstep(0.0, 0.28, t)
-    w_s1 = smoothstep(0.0, 0.28, t) * (1.0 - smoothstep(0.45, 0.72, t))
-    w_s2 = smoothstep(0.45, 0.72, t)
-    return {"Chest": w_chest, "Scarf_01": w_s1, "Scarf_02": w_s2}
+def _w_scarf_tail_for(bone_name):
+    def _fn(co):
+        t = clamp((0.860 - co.z) / (0.860 - 0.580), 0.0, 1.0)
+        w_chest = 1.0 - smoothstep(0.0, 0.22, t)
+        return {"Chest": w_chest, bone_name: 1.0 - w_chest}
+    return _fn
+
+
+w_scarf_tail = _w_scarf_tail_for("ScarfTail_L")
+w_scarf_tail_r = _w_scarf_tail_for("ScarfTail_R")
 
 
 def w_pompom(co):
     t = smoothstep(1.300, 1.335, co.z)
-    return {"Head": 1.0 - t, "PomPom": t}
+    return {"Head": 1.0 - t, "Beanie_Pom": t}
 
 
 def make_arm_weight_fn(side_sign):
@@ -829,6 +833,12 @@ def build_seamdoll_mesh(scene):
         thick = 0.020 - 0.003 * t
         tail_rings.append((p, w_half, thick, None))
     b.add_loft_tube(tail_rings, "Mat_SeamDoll_Terracotta", w_scarf_tail, segs=12)
+
+    # Mirrored right-hand scarf tail (skin-weighted to ScarfTail_R)
+    tail_rings_r = []
+    for (p, w_half, thick, hint) in tail_rings:
+        tail_rings_r.append((Vector((-p.x, p.y, p.z)), w_half, thick, hint))
+    b.add_loft_tube(tail_rings_r, "Mat_SeamDoll_Terracotta", w_scarf_tail_r, segs=12)
 
     stripe_p = SCARF_02_HEAD.lerp(SCARF_02_TAIL, 0.74)
     b.add_beveled_box(
@@ -1200,6 +1210,11 @@ def build_seamdoll_armature(scene):
         eye_center = eye_pt + eye_n * 0.005
         add_bone(eye_name, eye_center, eye_center + Vector((0.0, 0.0, 0.045)), "Head", False, eye_n)
 
+    # Phase 4R-2.5 secondary-motion bones (non-humanoid, parented under Neck/Head; 28 core bones untouched)
+    add_bone("ScarfTail_L", SCARF_01_HEAD, SCARF_02_TAIL, "Neck", False, Vector((0.0, 1.0, 0.0)))
+    add_bone("ScarfTail_R", Vector((-SCARF_01_HEAD.x, SCARF_01_HEAD.y, SCARF_01_HEAD.z)),
+             Vector((-SCARF_02_TAIL.x, SCARF_02_TAIL.y, SCARF_02_TAIL.z)), "Neck", False, Vector((0.0, 1.0, 0.0)))
+    add_bone("Beanie_Pom", POMPOM_BASE, (0.0, 0.056, POMPOM_TOP_Z), "Head", False, Vector((0.0, -1.0, 0.0)))
     add_bone("Scarf_01", SCARF_01_HEAD, SCARF_02_HEAD, "Chest", False, Vector((0.0, 1.0, 0.0)))
     add_bone("Scarf_02", SCARF_02_HEAD, SCARF_02_TAIL, "Scarf_01", True, Vector((0.0, 1.0, 0.0)))
     add_bone("SpoolSocket", SPOOL_HEAD, SPOOL_TAIL, "Chest", False, Vector((0.0, 0.0, 1.0)))
@@ -1416,7 +1431,8 @@ def main():
         "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes",
         "RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes",
     ]
-    required_soul = ["Eye_L", "Eye_R", "PomPom", "Scarf_01", "Scarf_02", "SpoolSocket"]
+    required_soul = ["Eye_L", "Eye_R", "PomPom", "Scarf_01", "Scarf_02", "SpoolSocket",
+                     "ScarfTail_L", "ScarfTail_R", "Beanie_Pom"]
     present_bones = set(bn.name for bn in arm_obj.data.bones)
     missing_bones = [bn for bn in (required_humanoid + required_soul) if bn not in present_bones]
 

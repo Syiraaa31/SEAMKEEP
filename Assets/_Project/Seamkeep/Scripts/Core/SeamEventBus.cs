@@ -91,6 +91,38 @@ namespace Seamkeep.Core
         }
     }
 
+    public readonly struct SeamStoryChapterChangedEvent
+    {
+        public readonly int storyChapterIndex;
+        public readonly string storyBeatId;
+
+        public SeamStoryChapterChangedEvent(int storyChapterIndex, string storyBeatId)
+        {
+            this.storyChapterIndex = storyChapterIndex;
+            this.storyBeatId = storyBeatId ?? string.Empty;
+        }
+    }
+
+    public readonly struct SeamSquadRallyEvent
+    {
+        public readonly SeamRallyCommand command;
+        public readonly Vector3 targetWorldPoint;
+        public readonly Vector3 leaderForward;
+        public readonly string zoneId;
+
+        public SeamSquadRallyEvent(
+            SeamRallyCommand command,
+            Vector3 targetWorldPoint,
+            Vector3 leaderForward,
+            string zoneId)
+        {
+            this.command = command;
+            this.targetWorldPoint = targetWorldPoint;
+            this.leaderForward = leaderForward;
+            this.zoneId = zoneId ?? string.Empty;
+        }
+    }
+
     public readonly struct SeamSettingsChangedEvent
     {
         public readonly SeamkeepFrameRateMode frameRateMode;

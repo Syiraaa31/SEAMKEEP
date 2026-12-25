@@ -1,104 +1,80 @@
 # SEAMKEEP — Global Visual Style Guide ("Soft Semi-Realism")
 
-> **Canonical Art Direction Law (Phase 4R-1 → Phase 10)**
+> **Canonical Art Direction Law (Phase 4R-2.5 → Phase 10)**
 > Linked with [AGENTS.md](file:///d:/FIRST%203D%20GAME/AGENTS.md), [SEAMKEEP_MASTER_BIBLE.md](file:///d:/FIRST%203D%20GAME/Docs/SEAMKEEP_MASTER_BIBLE.md), and [SEAMKEEP_ROADMAP_TRACKER.md](file:///d:/FIRST%203D%20GAME/Docs/SEAMKEEP_ROADMAP_TRACKER.md).
-> Every room, prop, household scrap, Workshop toy part, hero/companion character, UI widget, VFX emitter, and in-engine Timeline cutscene MUST obey this guide so Syira's entire home shares **one unified, handcrafted animated-film visual language** designed for **100+ hours of zero-fatigue play**.
+> Every room, custom story prop, household scrap, 4-slot Workshop module, Freeform Base item, hero/companion character (**`SK_SeamDoll`** & **Bulu**), UI badge, and in-engine Timeline cutscene MUST obey this guide so Syira's home reads as **one unified, sunlit animated feature film** (*Toy Story 4* / *Pikmin 4* / *It Takes Two*).
 
 ---
 
-## 1. Core Visual Identity — "Soft Semi-Realism" (Pixar *Toy Story 4* / *Pikmin 4* / *It Takes Two*)
+## 1. Core Visual Identity — Warm Honey-Gold "Soft Semi-Realism"
 
-**SEAMKEEP** blends **authentic physical PBR material response** with **soft, charming miniature craft silhouettes** inside the lived-in home of **Syira (~7–10-year-old boy)**:
+**SEAMKEEP** pairs **tactile physical PBR material truth** with **huggable handcrafted miniature silhouettes** inside the space-and-honey-oak bedroom of **Syira (~7–10-year-old boy)**:
 
-- **Real Physical Material Response:** Wood catches warm glancing sunlight along real pores and beveled edges; woven cloth stays richly matte with fine linen/yarn micro-weave; matte plaster breathes with subtle lime tooth; satin painted toy wood and glazed ceramic/button accents provide unmistakable roughness separation.
-- **14 cm Doll-Scale Micro-Detail (`URP Detail Normal Maps`):** Because `1 UU = 10 cm` and `SK_SeamDoll` stands `1.40 UU` tall, standard macro textures go blurry right next to the camera. Every close-up fabric, wood, and plaster material MUST layer crisp, tileable `512×512` **URP Detail Normal maps** (`Assets/_Project/Seamkeep/Art/Textures/DetailMaps/`) so surfaces remain tactile and rich right beside the doll's boots and hands.
-- **Warm Sunlit Key vs Cool Sky Shadow Contrast (NO Flat Ambient Soup!):** Light sculpts form! Golden afternoon sunbeams slice crisply across wood grain and fabric while shaded pockets carry cool, luminous sky-blue fill and baked GI bounce—creating immediate film depth without horror-black crush or washed-out flat grey.
-- **Subtle Miniature Depth of Field:** Gentle far-field Gaussian/Bokeh softening starting past `~20–45 UU` keeps the 14 cm cloth doll razor-sharp while cushioning background depth like *Pikmin 4* and *It Takes Two*.
-- **Unified Human-Authored Environment Packs:** Rooms are composed in Unity Scene View using cohesive, unified artist-authored asset packs coupled with our **Art-Agnostic Prefab + Semantic Socket** architecture (`Assets/_Project/Seamkeep/Prefabs/Sockets/`).
+- **Genuine Warm Honey-Gold Key vs Cool Indigo Shadow Contrast (ZERO Washed-Out Haze!):**
+  Sunlight is directional, rich, and sculpting — **never** drowned out by overpowered omnidirectional fill lights! Low-raking **warm honey-gold late afternoon sun (`#FFCA7A`)** pours directly through the bedroom window across honey-oak grain, space-blue duvet folds, and **Bulu**'s plush fur, while shaded alcoves rest in **cool sky-indigo GI bounce (`#7889A6`)** and the ajar bed drawer beckons with a **warm amber hideout glow (`#FFB454`)**.
+- **Razor-Sharp Toy & Midground Clarity (Far-Only Miniature DoF):**
+  Players spend 50–100+ hours admiring 14 cm stitches, wood grain, base furniture, and companion expressions. Depth of Field MUST NEVER blur furniture right behind `SK_SeamDoll`! Near and midground (`0 → ~42+ UU`) stay **100% razor-sharp**, while only the farthest corners soften delicately (`gSharp >= 38f`, `gSpan >= 75f`, `gMaxRad <= 0.30f`, `HighQualitySampling = true`).
+- **Tactile Roughness & Micro-Normal Separation:**
+  Honey-oak floors and beech furniture carry crisp normal relief (`_BumpScale ~1.15–1.28`) and satin glancing sheen (`_Smoothness ~0.52–0.62`); woven rugs, duvets, pillows, and plush stay soft velvety matte (`_Smoothness ~0.08–0.14`); painted cabinets gleam cleanly; window linen breathes with warm backlit translucency and gentle breeze sway.
+- **100% Grounded Physical Weight (`0.000 UU` Air Gap):**
+  Every pillow (`Pillow_FloorStar`, `Pillow_Floor_01`, `Pillow_Floor_02`), plush (**Bulu**), stool, drawer track, and desk item sits flush on its supporting surface anchored by tight URP Depth SSAO (`Radius = 0.22`, `Intensity = 0.38`).
 
-### Explicit Visual & Pipeline Prohibitions (Zero Tolerance)
-- **BANNED — Python Procedural 3D Props:** Never generate furniture, clothes, shoes, or room props via Python Blender scripts.
-- **BANNED — Hardcoded C# Room Builders:** Never hardcode room layouts in C# `Builder.cs` scripts that wipe/re-place furniture via `Vector3` coordinates.
-- **BANNED — Disconnected Asset Soup:** Never mix disconnected photoreal scans (e.g., antique Poly Haven scans) with stylized low-poly meshes and flat 2D procedural rugs.
-- **BANNED — Flat Ambient Soup or Horror Crush:** Never wash out shadows with over-bright uniform ambient, and never crush shadows to pitch black.
-- **BANNED — Premature Multi-Mood Sprawl:** Always prove and lock **1 Master Lighting setup (Golden-Bright Afternoon)** first before authoring secondary moods.
+### Explicit Visual & Asset Pipeline Bans (Zero Tolerance)
+- **BANNED — Overpowered Non-Shadow Fill Lights:** Never place giant high-intensity point/area fill lights in the middle of rooms that wash out shadow relief into pale chalky haze. Rely on Baked Mixed GI + HDRI Skybox (`ambientIntensity 0.46–0.54`) + targeted low-radius practical accents (e.g. inside the `"MARKAS RAHASIA"` drawer hideout).
+- **BANNED — Heavy Near-Field Blur:** Never set Gaussian DoF start `< 35 UU` or `gaussianMaxRadius > 0.35` during normal gameplay.
+- **BANNED — Raw Untextured Blender Primitives & Procedural Furniture Blobs:** Never ship raw untextured cubes/spheres/cylinders or Python-generated furniture rooms.
 - **BANNED — Eye-Strain Post-FX:** Chromatic Aberration = **OFF**, Film Grain = **OFF**, Lens Flare = **OFF**.
 
 ---
 
-## 2. Micro-Detail Maps & Reusable Master Materials (`Soft Semi-Realism LookDev Kit`)
+## 2. High-Craft Custom Blender Asset Law (Blender `5.3.1` Production Standard)
 
-### 2.1 High-Frequency Micro-Detail Maps (`Assets/_Project/Seamkeep/Art/Textures/DetailMaps/`)
-All three maps are seamless, tileable `512×512` normal maps imported cleanly as `NormalMap` (`<= 512px` cap):
-- **`T_Detail_WovenFabric_N.png`** — Fine linen/burlap cross-weave normal for `SK_SeamDoll`, quilts, curtains, cushions, and rugs at 14 cm scale.
-- **`T_Detail_WoodGrain_N.png`** — Fine oak/walnut wood pore & fiber normal so floors and furniture stay tactile up close.
-- **`T_Detail_PlasterMatte_N.png`** — Subtle organic plaster micro-bump so walls catch grazing sun without ever reading as flat solid plastic.
-
-### 2.2 Master Calibration Materials (`Assets/_Project/Seamkeep/Art/Materials/Master/`)
-Reusable URP `Universal Render Pipeline/Lit` reference materials proving our Soft Semi-Realism material separation:
-
-| Master Material | Base Albedo / Map | Detail Normal (`_DetailNormalMap`) | `_Metallic` | `_Smoothness` | Visual Role |
-| :--- | :--- | :--- | :---: | :---: | :--- |
-| **`MAT_Master_WarmOak`** | CC0 Warm Oak + warm honey tint | `T_Detail_WoodGrain_N` (tiled finely) | `0.00` | **`0.48–0.58`** | Glancing sunlit specular sheen across floors & oak planks—never matte chalk, never wet mirror. |
-| **`MAT_Master_MattePlaster`** | Soft warm off-white `#EFE8DC` | `T_Detail_PlasterMatte_N` | `0.00` | **`0.10`** | Breathable matte architectural plaster with subtle organic tooth. |
-| **`MAT_Master_SoftFabric`** | Muted warm denim/cream + linen | `T_Detail_WovenFabric_N` | `0.00` | **`0.09`** | Soft fibrous woven cloth with crisp micro-weave and zero plastic shine. |
-| **`MAT_Master_SatinToyWood`** | Warm painted toy wood | `T_Detail_WoodGrain_N` | `0.00` | **`0.38`** | Tactile hand-painted satin craft wood catching gentle highlight rims. |
+While room architecture uses unified human-authored packs (*Cosmic Kids Bedroom*), any future bespoke 3D asset (broken-toy parts, household scraps, 4-slot Workshop modules, Freeform Base props, or story keepsakes) MUST match *Cosmic Kids Bedroom*'s visual craft using full Blender `5.3.1` production technique:
+1. **Silhouette & Bevel Discipline:** Use Subdivision Surface and/or weighted 2-to-3-segment bevels (`Weighted Normal`) so edges catch warm honey-gold rim highlights cleanly at 14 cm scale — zero razor-sharp 90° CG edges.
+2. **Organic Fabric & Cushion Volume:** Use Blender Cloth pressure/pinning or subtle multi-octave Displace creases for textile seams, pillows, and patches.
+3. **Baked Multi-Layer PBR Maps (`<= 1024px`):** Author multi-layer procedural shader node networks in Blender (wood fiber, painted edge wear, woven cloth tooth, subtle cavity darkening) and bake clean, non-overlapping UV islands into **`<= 1024px` Albedo, Tangent-Space Normal, Roughness/Mask, and AO maps** assigned to `Seamkeep/TactileEnvironment` or `Seamkeep/PlushCloth`.
 
 ---
 
-## 3. Master Lighting Benchmark (Golden-Bright Afternoon) & URP Post-Processing
+## 3. Custom URP `17.0.4` HLSL Shader Suite (`Assets/_Project/Seamkeep/Art/Shaders/`)
 
-Every new room starts by matching our **1 Master Lighting Benchmark** proven in `Assets/_Project/Seamkeep/Scenes/LookDev_SoftSemiRealism.unity`:
+All custom SEAMKEEP shaders compile with `0` errors/warnings across all 5 mandatory URP 17 passes (`UniversalForward` + Forward+, `ShadowCaster`, `DepthOnly`, clean `DepthNormals`, and `Meta`):
 
-### 3.1 Film-Grade Lighting Hierarchy (Warm Key vs Cool Shadow)
-- **Key Light (Sun — Directional, `1` shadow caster):**
-  - Warm angled afternoon sunlight (`#FFE4BC`), Intensity **`~2.8`**, URP Soft Shadows (PCF High), `shadowStrength = 0.62`, clean bias (`0.035` / normalBias `0.24`), casting clear sunlit patches and window-mullion contrast across oak floors and onto `SK_SeamDoll`.
-- **Ambient / Fill (Cool-Soft Sky Gradient):**
-  - `RenderSettings.ambientMode = AmbientMode.Trilight`, `ambientIntensity = 0.78`
-  - Sky: **`#9BB8D8`** (cool crisp afternoon sky) · Equator: **`#DFD4C4`** (warm soft bounce) · Ground: **`#7E6A58`** (grounded warm timber shadow).
-- **Baked GI + Light Probes + Reflection Probe:**
-  - Mixed GI lightmaps (`<= 1024px`) + `LightProbeGroup` + box-projected `ReflectionProbe` so shadowed sides stay softly luminous and oak/ceramic surfaces reflect real room warmth.
-- **Shadow-Caster Budget:** Strictly **`<= 1` directional + `<= 2` local** shadow-casting lights per active zone.
-
-### 3.2 URP Renderer SSAO & Post-Processing (`LookDev_SoftSemiRealism_Profile.asset`)
-- **URP SSAO (`Assets/Settings/PC_Renderer.asset`):**
-  - Enabled, **`AfterOpaque = true`**, `Source = DepthNormals`, `Downsample = true`, tight 14 cm doll-scale **`Radius = 0.35`**, **`Intensity = 0.48`**, `DirectLightingStrength = 0.10` — anchors doll boots, spheres, and props crisply to oak planks without muddy halos.
-- **Post-Processing Volume (`LookDev_SoftSemiRealism_Profile.asset`):**
-  - **Tonemapping:** `ACES`
-  - **Bloom:** `threshold = 1.20`, `intensity = 0.18`, `scatter = 0.62`
-  - **Color Adjustments:** `postExposure = 0.10`, `contrast = +8`, `saturation = +6`
-  - **Vignette:** `intensity = 0.12`, `smoothness = 0.48`
-  - **Depth of Field (Subtle Miniature Scale):** `Gaussian` mode, `gaussianStart = 20f`, `gaussianEnd = 45f`, `gaussianMaxRadius = 0.65f` — keeps the 14 cm doll razor-sharp while gently softening distant depth.
-  - **Chromatic Aberration / Film Grain:** **OFF**.
-
----
-
-## 4. Hero-to-World Style Cohesion (`SK_SeamDoll` Tactile Upgrade)
-
-`SK_SeamDoll` (`1.40 UU` handmade cloth doll) keeps its **100% locked rig, bones, `CC0_SourceAvatar`, and `4B-1.5` animations/IK** while upgrading its 9 URP Lit materials (`Assets/_Project/Seamkeep/Art/Materials/SeamDoll/`) with high-frequency micro-detail and crisp material contrast:
-
-| `SK_SeamDoll` Material | Surface Identity | Detail Normal Map | `_Smoothness` | `_Metallic` | Tactile Finish Note |
-| :--- | :--- | :--- | :---: | :---: | :--- |
-| `Mat_SeamDoll_Linen` | Hand-stitched cotton/linen body | `T_Detail_WovenFabric_N` | **`0.10`** | `0.00` | Matte cross-woven linen cloth with crisp thread relief |
-| `Mat_SeamDoll_Denim` | Indigo stitched overalls | `T_Detail_WovenFabric_N` | **`0.12`** | `0.00` | Tighter woven denim twill with zero plastic shine |
-| `Mat_SeamDoll_Terracotta` | Knit wool beanie & scarf | `T_Detail_WovenFabric_N` | **`0.09`** | `0.00` | Soft knit yarn micro-texture |
-| `Mat_SeamDoll_Cream` | Knit pom-pom & trim | `T_Detail_WovenFabric_N` | **`0.11`** | `0.00` | Warm ivory yarn micro-weave |
-| `Mat_SeamDoll_Blush` | Soft felt cheek blush | `T_Detail_WovenFabric_N` | **`0.08`** | `0.00` | Ultra-matte stitched felt |
-| `Mat_SeamDoll_Booties` | Soft brown suede booties | `T_Detail_WovenFabric_N` | **`0.14`** | `0.00` | Matte brushed suede |
-| `Mat_SeamDoll_Thread` | Spun golden embroidery thread | `T_Detail_WovenFabric_N` | **`0.14`** | `0.00` | Soft spun embroidery sheen |
-| `Mat_SeamDoll_Wood` | Turned wooden back spool | `T_Detail_WoodGrain_N` | **`0.42`** | `0.00` | Satin painted/turned wood contrasting clearly against matte cloth |
-| `Mat_SeamDoll_ButtonEye` | Polished glossy button eyes | *(smooth glaze)* | **`0.78`** | `0.00` | Crisp lively glossy catchlights |
-
----
-
-## 5. Hard RTX 2050 (4 GB VRAM, 60 FPS Floor / Dynamic 144 Hz+ Sync) Technical Budgets
-
-Enforced automatically by **`seamkeep_perf_budget_audit`**:
-
-| Domain | Hard Cap | Automated Enforcement |
+| Shader | Target Surfaces | Key Visual & Technical Features |
 | :--- | :--- | :--- |
-| **Active Scene Geometry** | **`<= 350k` triangles** per active room zone (`150k–350k` full room target) | `seamkeep_perf_budget_audit` |
-| **Shadow-Casting Lights** | **Max `1` Directional + `<= 2` Local** shadow-casting lights per active zone | `seamkeep_perf_budget_audit` |
-| **World & Detail Textures** | **All `<= 1024px`** (Detail Normal maps `512×512`) | `seamkeep_perf_budget_audit` |
-| **Runtime Memory / GC** | **`0 B/frame` GC** in `Update`, `FixedUpdate`, `LateUpdate` on core runtime scripts | `seamkeep_perf_budget_audit` |
-| **VRAM & Frame Rate** | **`<= 2.2 GB` active VRAM**; **`>= 60 FPS` worst-case floor** with `MatchMonitor` 144 Hz+ Hz-sync & `RigidbodyInterpolation.Interpolate` | `seamkeep_perf_budget_audit` |
+| **`Seamkeep/PlushCloth`** | `SK_SeamDoll` fabrics, button eyes (`ClearCoat`), plush accents | Anti-aliased object-space triplanar micro-weave (cotton/felt, knit wool, denim twill — zero UV stretch), velvet peach-fuzz Fresnel sheen, warm subsurface wrap diffuse, ClearCoat catchlights. |
+| **`Seamkeep/TactileEnvironment`** | Honey-oak planks, beech furniture, space duvet/pillows, striped rug, walls, props | Full URP 17 Lit PBR + crisp normal relief (`_BumpScale 1.15–1.28` on wood/woven maps), analytic world-space macro/micro roughness breakup, warm sunlit specular boost, cool-sky shadow cavity tint. |
+| **`Seamkeep/SoftCurtainWind`** | `Curtain_Window` & hanging window textiles | Layered sinusoidal breeze vertex sway **strictly pinned `0.0` at `Curtain_Rod`** (top height/pin gradient) + warm honey-gold backlit linen translucency + full shadow/depth pass sync. |
+
+---
+
+## 4. Master Lighting Benchmark — Warm Honey-Gold Late Afternoon (`Seamkeep_Bedroom.unity`)
+
+### 4.1 Lighting Hierarchy (`1 Dir + 0 Local` Shadow Casters)
+- **Key Sun (`Sun_GoldenAfternoon_Key` — Directional, Mixed GI, `1` Soft Shadow Caster):**
+  - Color: **Warm Honey-Gold `#FFCA7A`** (`RGB 1.000, 0.792, 0.478`)
+  - Intensity: **`3.35`** (`3.2–3.6` calibrated range)
+  - Pitch: **Low raking late-afternoon angle (`~23°–24°` elevation)** aligned directly through `Window_Frame` so warm golden shafts reach deep across the striped rug, `SK_SeamDoll`, **Bulu**, and the ajar drawer!
+  - Soft Shadows: `shadowStrength = 0.74` (deep, readable soft shadows without black crush), `shadowBias = 0.022`, `shadowNormalBias = 0.20`.
+- **Environment Skybox & Baked Mixed GI (`No Washed-Out Fill Lights!`):**
+  - `MAT_Skybox_SunlitSoft.mat` (`HDRI_SunlitAfternoon_2k.hdr`, Poly Haven CC0), `RenderSettings.ambientMode = AmbientMode.Skybox`, **`RenderSettings.ambientIntensity = 0.50`** (`0.46–0.54` range — restores rich 3D shadow depth!).
+  - Progressive GPU Mixed GI (`IndirectOnly`, `4` bounces, `<= 1024px` lightmaps) + dense 3D `LightProbeGroup` (including dedicated interior probes inside the hollowed Ajar-Drawer `"MARKAS RAHASIA"` hideout!) + interior box-projected `ReflectionProbe`.
+- **Practical Sanctuary Accent (`Light_Hideout_WarmAmber_NoShadow` — Point, `LightShadows.None`):**
+  - Tucked **inside** the hollowed Ajar-Drawer `"MARKAS RAHASIA"` cavity: warm cozy amber **`#FFB454`**, gentle local range (`~5.5 UU`), `intensity ~1.85`, `shadows = None` — casting an inviting golden sanctuary glow out through the ajar drawer gap while keeping shadow casters strictly `1 dir + 0 local`!
+
+### 4.2 Filmic URP Post-Processing (`LookDev_SoftSemiRealism_Profile.asset`) & Sharp Dynamic DoF
+- **Tonemapping:** `ACES`
+- **Color Adjustments:** `PostExposure = +0.00` (`-0.04..+0.04`), `Contrast = +13`, `Saturation = +8`, warm `ColorFilter = #FFF7EA`
+- **Split Toning:** Highlights **`#FFE0A8`** (warm honey-gold) · Shadows **`#7889A6`** (cool slate-indigo) · `Balance = +12`
+- **Bloom:** `Threshold = 1.15`, `Intensity = 0.24`, `Scatter = 0.72`
+- **Vignette:** `Intensity = 0.13`, `Smoothness = 0.48`
+- **Razor-Sharp Far-Only Depth of Field (`SeamDynamicDofFocus.cs` + Profile):**
+  - `SoftGaussian` default: `gaussianSharpMargin = 40.0f` (`>= 38f`), `gaussianFarBlurSpan = 80.0f` (`>= 75f`), `gaussianMaxRadius = 0.26f` (`<= 0.30f`), `highQualitySampling = true`.
+  - Result: `SK_SeamDoll`, **Bulu**, the ajar drawer hideout, space bed, striped rug, and desk stay **100% razor-sharp** at every gameplay camera angle.
+
+---
+
+## 5. Living Character & Companion Tactility (`SK_SeamDoll` & Bulu)
+
+- **`SK_SeamDoll` (`1.40 UU`):** Preserves its 9 calibrated `Seamkeep/PlushCloth` & `Seamkeep/TactileEnvironment` materials, `28` core Humanoid/Soul bones + `CC0_SourceAvatar`, enhanced by smooth forward-pole knee IK (`AvatarIKHint.LeftKnee`/`RightKnee`), camera-aimed `SeamDollHeadLook` (`yaw ±55°`, `pitch ±25°`), and `0-GC` spring-driven `ScarfTail_L`, `ScarfTail_R`, and `Beanie_Pom` secondary motion (`SeamDollSecondaryMotion`).
+- **Bulu (`Plush_BlueBunny`):** Grouped cleanly under a living parent root running `SeamLivingPlushNpc` (`0 B/frame GC`) — subtle `~0.26 Hz` chest breathing, `4–7s` intermittent soft eye blinks on `EyeL`/`EyeR`, and a warm curious lean toward `SK_SeamDoll` within `8 UU`.

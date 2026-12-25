@@ -650,26 +650,33 @@ namespace Seamkeep.Player
             Vector3 sideDir,
             float ledgeTopY)
         {
+            // Strictly forward (+wallInward) & gently wide (+sideDir) knee-pole hints so human knees
+            // ALWAYS bend forward cleanly (zero backward hyperextension or sudden IK pop!).
             Vector3 mid = (hipsPos + footPos) * 0.5f;
-            if (u < stepStartU)
+
+            Vector3 wallPhaseHint = mid + wallInward * 0.22f + sideDir * 0.24f;
+            wallPhaseHint.y = mid.y + 0.06f;
+
+            Vector3 clearPhaseHint = mid + wallInward * 0.26f + sideDir * 0.18f;
+            clearPhaseHint.y = Mathf.Max(mid.y + 0.16f, ledgeTopY + 0.28f);
+
+            Vector3 standPhaseHint = mid + wallInward * 0.28f + sideDir * 0.10f;
+            standPhaseHint.y = Mathf.Max(mid.y + 0.12f, ledgeTopY + 0.24f);
+
+            if (u <= stepStartU)
             {
-                // Bow knees gently outward & laterally wide so shins/knees never poke into the vertical front face!
-                return mid + wallNormal * 0.22f + sideDir * 0.20f;
+                return wallPhaseHint;
             }
 
-            if (u < stepStartU + 0.12f)
+            float clearSpan = 0.12f;
+            if (u < stepStartU + clearSpan)
             {
-                // Lift knee high & slightly outward right as the shin clears the sharp corner lip!
-                Vector3 clearHint = mid + wallNormal * 0.14f + sideDir * 0.18f;
-                clearHint.y = Mathf.Max(mid.y + 0.14f, ledgeTopY + 0.28f);
-                return clearHint;
+                float t = Mathf.SmoothStep(0f, 1f, (u - stepStartU) / clearSpan);
+                return Vector3.Lerp(wallPhaseHint, clearPhaseHint, t);
             }
 
-            // During step-up & stand: guide knees above the lip and naturally forward
-            float minY = Mathf.Max(mid.y + 0.10f, ledgeTopY + 0.24f);
-            Vector3 hint = mid + wallInward * 0.14f + sideDir * 0.10f;
-            hint.y = minY;
-            return hint;
+            float standT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((u - (stepStartU + clearSpan)) / 0.18f));
+            return Vector3.Lerp(clearPhaseHint, standPhaseHint, standT);
         }
 
         private void UpdatePushHandSurfaceIK(float dt)

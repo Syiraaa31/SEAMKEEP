@@ -98,7 +98,7 @@ namespace Seamkeep.Editor
         // =====================================================================
         // Menu Entry Points
         // =====================================================================
-        [MenuItem("Tools/Seamkeep/LookDev/1. Build 8 ERD Socket Prefabs", false, 10)]
+        [MenuItem("Tools/Seamkeep/LookDev/1. Build 7 ERD Socket Prefabs", false, 10)]
         public static void BuildAllSocketPrefabs()
         {
             EnsureFolder(PrefabsSocketsFolder);
@@ -108,7 +108,7 @@ namespace Seamkeep.Editor
                 "bedroom.stitch.fort_flap",
                 "zone.bedroom",
                 SeamRoadmapPillar.CoreTraversal_4B3,
-                "Attach to torn fabric bridges, cardboard flaps, or frayed toys.",
+                "Attach to torn fabric seams, frayed plush toys (Bulu), or persistent stitched repairs.",
                 (go, sock) =>
                 {
                     SphereCollider trig = go.AddComponent<SphereCollider>();
@@ -116,13 +116,6 @@ namespace Seamkeep.Editor
                     trig.radius = 1.25f;
                     trig.center = new Vector3(0f, 0.55f, 0f);
                 });
-
-            CreateSocketPrefab<SeamThreadAnchorSocket>(
-                "PF_Socket_ThreadAnchor",
-                "bedroom.thread.curtain_rod",
-                "zone.bedroom",
-                SeamRoadmapPillar.CoreTraversal_4B3,
-                "Attach to curtain rods, lamp arms, corkboard pins, or brass hooks.");
 
             CreateSocketPrefab<SeamQuietPerchSocket>(
                 "PF_Socket_QuietPerch",
@@ -209,14 +202,14 @@ namespace Seamkeep.Editor
 
             CreateSocketPrefab<SeamPlayArenaSocket>(
                 "PF_Socket_PlayArena",
-                "bedroom.arena.center_floor",
+                "bedroom.rally.center_rug",
                 "zone.bedroom",
-                SeamRoadmapPillar.FreePlay_P8,
-                "Play arena bounds for Phase 8 wheeled races & Phase 9 Commander's Thread View.");
+                SeamRoadmapPillar.WorkshopBase_P6,
+                "Open floor/rug bounds for Freeform Base Expansion & 14 cm POV Field Squad Rally.");
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[Seamkeep LookDev] Created/updated all 8 ERD Socket Prefabs under Prefabs/Sockets/.");
+            Debug.Log("[Seamkeep LookDev] Created/updated all 7 ERD Socket Prefabs under Prefabs/Sockets/.");
         }
 
         [MenuItem("Tools/Seamkeep/LookDev/2. Upgrade Doll & Master Materials + LookDev Profile", false, 11)]
@@ -1089,13 +1082,13 @@ namespace Seamkeep.Editor
             DepthOfField dof = GetOrAddPersistentOverride<DepthOfField>(profile);
             dof.active = true;
             dof.mode.overrideState = true;
-            dof.mode.value = DepthOfFieldMode.Gaussian; // Calibrated smooth Gaussian (default SoftGaussian — 144 Hz, zero pop!)
+            dof.mode.value = DepthOfFieldMode.Gaussian; // Razor-sharp far-only Gaussian (gSharp >= 38, gSpan >= 75, gMaxRad <= 0.30)
             dof.gaussianStart.overrideState = true;
-            dof.gaussianStart.value = 12.2f;
+            dof.gaussianStart.value = 44.0f;
             dof.gaussianEnd.overrideState = true;
-            dof.gaussianEnd.value = 34.2f;
+            dof.gaussianEnd.value = 124.0f;
             dof.gaussianMaxRadius.overrideState = true;
-            dof.gaussianMaxRadius.value = 0.72f;
+            dof.gaussianMaxRadius.value = 0.26f;
             dof.highQualitySampling.overrideState = true;
             dof.highQualitySampling.value = false;
 
@@ -1452,13 +1445,12 @@ namespace Seamkeep.Editor
             (string prefabName, string id, Vector3 pos)[] samples =
             {
                 ("PF_Socket_StitchPoint",  "lookdev.stitch.sample",    new Vector3(7.6f, 0.0f, -5.0f)),
-                ("PF_Socket_ThreadAnchor", "lookdev.thread.sample",    new Vector3(7.6f, 3.2f, -2.5f)),
                 ("PF_Socket_QuietPerch",   "lookdev.perch.sample",     new Vector3(7.6f, 0.0f,  0.0f)),
                 ("PF_Socket_Workshop",     "lookdev.workshop.sample",  new Vector3(7.6f, 0.0f,  2.8f)),
                 ("PF_Socket_LivingBase",   "lookdev.base.sample",      new Vector3(11.5f, 0.0f, -2.5f)),
                 ("PF_Socket_Sidequest",    "lookdev.sidequest.sample", new Vector3(7.6f, 0.0f,  6.2f)),
                 ("PF_Socket_ZoneExit",     "lookdev.exit.sample",      new Vector3(11.5f, 0.0f,  4.0f)),
-                ("PF_Socket_PlayArena",    "lookdev.arena.sample",     new Vector3(0.0f, 0.0f, 16.0f)),
+                ("PF_Socket_PlayArena",    "lookdev.rally.sample",     new Vector3(0.0f, 0.0f, 16.0f)),
             };
 
             for (int i = 0; i < samples.Length; i++)
@@ -1698,6 +1690,22 @@ namespace Seamkeep.Editor
             soulSo.FindProperty("scarfBone2").objectReferenceValue = FindChildRecursive(dollInstance.transform, "Scarf_02");
             soulSo.FindProperty("pomPomBone").objectReferenceValue = FindChildRecursive(dollInstance.transform, "PomPom");
             soulSo.ApplyModifiedPropertiesWithoutUndo();
+
+            SeamDollHeadLook headLook = playerRoot.AddComponent<SeamDollHeadLook>();
+            SerializedObject headLookSo = new SerializedObject(headLook);
+            headLookSo.FindProperty("controller").objectReferenceValue = controller;
+            headLookSo.FindProperty("animatorBridge").objectReferenceValue = bridge;
+            headLookSo.FindProperty("headBone").objectReferenceValue = FindChildRecursive(dollInstance.transform, "Head");
+            headLookSo.FindProperty("neckBone").objectReferenceValue = FindChildRecursive(dollInstance.transform, "Neck");
+            headLookSo.ApplyModifiedPropertiesWithoutUndo();
+
+            SeamDollSecondaryMotion secondaryMotion = playerRoot.AddComponent<SeamDollSecondaryMotion>();
+            SerializedObject secSo = new SerializedObject(secondaryMotion);
+            secSo.FindProperty("controller").objectReferenceValue = controller;
+            secSo.FindProperty("scarfBone1").objectReferenceValue = FindChildRecursive(dollInstance.transform, "Scarf_01");
+            secSo.FindProperty("scarfBone2").objectReferenceValue = FindChildRecursive(dollInstance.transform, "Scarf_02");
+            secSo.FindProperty("pomPomBone").objectReferenceValue = FindChildRecursive(dollInstance.transform, "PomPom");
+            secSo.ApplyModifiedPropertiesWithoutUndo();
 
             WireFoleyAudio(playerRoot, controller, animator);
             return playerRoot;

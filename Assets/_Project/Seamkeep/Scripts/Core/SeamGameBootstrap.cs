@@ -62,11 +62,12 @@ namespace Seamkeep.Core
             // Initialize dynamic monitor-matched 144 Hz+ frame-rate policy from Resources asset first
             SeamkeepFrameRateConfig.InitializeFromResources();
 
-            // Sync default Save settings with loaded FrameRateConfig asset so they agree cleanly
+            // Sync default Save settings & initial canon residents (Bulu) into WorldStateRegistry
             SeamPlayerSettingsData settings = _saveService.CurrentData.settings;
             settings.frameRateMode = SeamkeepFrameRateConfig.ActiveMode;
             settings.enableSubtleMotionBlur = SeamkeepFrameRateConfig.SubtleMotionBlurEnabled;
             _worldState.SetActiveZone(_saveService.CurrentData.activeHouseZoneId);
+            _worldState.SyncResidentsFromSave(_saveService.CurrentData);
 
             if (Application.isPlaying && _instance == null)
             {

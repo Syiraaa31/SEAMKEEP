@@ -4,8 +4,8 @@
   "assetBaseId": "82749d70-8cdd-4be0-b79f-6d999a1ec6bf",
   "author": "nova 3d blender",
   "license": "BlenderKit Royalty Free License (Free Asset)",
-  "objectCount": 81,
-  "totalTriangles": 166252,
+  "objectCount": 83,
+  "totalTriangles": 166312,
   "maxTexturePx": 1024,
   "materials": {
     "MAT_Curtain_BlueOmbre": {
@@ -46,6 +46,17 @@
       ],
       "metallic": 0.0,
       "roughness": 0.395
+    },
+    "MAT_BookPages_Cream": {
+      "cleanName": "MAT_BookPages_Cream",
+      "baseColorSrgb": [
+        0.96,
+        0.93,
+        0.86
+      ],
+      "metallic": 0.0,
+      "roughness": 0.88,
+      "surfaceKind": "Paper"
     },
     "MAT_Wardrobe_RocketDoodle": {
       "cleanName": "MAT_Wardrobe_RocketDoodle",
@@ -148,16 +159,6 @@
       "metallic": 0.0,
       "roughness": 0.5
     },
-    "MAT_Wall_WarmIvory": {
-      "cleanName": "MAT_Wall_WarmIvory",
-      "baseColorSrgb": [
-        0.95,
-        0.92,
-        0.87
-      ],
-      "metallic": 0.0,
-      "roughness": 0.88
-    },
     "MAT_Plush_BunnyBlue": {
       "cleanName": "MAT_Plush_BunnyBlue",
       "baseColorSrgb": [
@@ -200,17 +201,6 @@
       ],
       "metallic": 0.0,
       "roughness": 0.32
-    },
-    "MAT_BookPages_Cream": {
-      "cleanName": "MAT_BookPages_Cream",
-      "baseColorSrgb": [
-        0.96,
-        0.93,
-        0.86
-      ],
-      "metallic": 0.0,
-      "roughness": 0.88,
-      "surfaceKind": "Paper"
     },
     "MAT_Plush_BunnyTrim": {
       "cleanName": "MAT_Plush_BunnyTrim",
@@ -327,6 +317,17 @@
       "roughness": 0.4,
       "bumpScale": 0.25,
       "surfaceKind": "Wood"
+    },
+    "MAT_Window_Glass": {
+      "cleanName": "MAT_Window_Glass",
+      "baseColorSrgb": [
+        0.9,
+        0.95,
+        0.99
+      ],
+      "metallic": 0.0,
+      "roughness": 0.06,
+      "isGlass": true
     },
     "MAT_Bed_DuvetSpaceCream": {
       "cleanName": "MAT_Bed_DuvetSpaceCream",
@@ -577,28 +578,60 @@
       "metallic": 0.0,
       "roughness": 0.45
     },
-    "MAT_Window_Glass": {
-      "cleanName": "MAT_Window_Glass",
+    "MAT_Wall_WarmIvory": {
+      "cleanName": "MAT_Wall_WarmIvory",
       "baseColorSrgb": [
-        0.9,
         0.95,
-        0.99
+        0.92,
+        0.87
       ],
       "metallic": 0.0,
-      "roughness": 0.06,
-      "isGlass": true
+      "roughness": 0.88
     }
   },
   "objects": {
+    "Bed_Drawer_Ajar": {
+      "tris": 108,
+      "minBlenderM": [
+        0.792,
+        0.227,
+        0.028
+      ],
+      "maxBlenderM": [
+        1.767,
+        0.287,
+        0.18
+      ],
+      "materials": [
+        "MAT_Cabinet_DenimBlue",
+        "MAT_Cabinet_WarmCream"
+      ]
+    },
+    "Bed_Drawer_AjarTray": {
+      "tris": 60,
+      "minBlenderM": [
+        0.802,
+        0.287,
+        0.026
+      ],
+      "maxBlenderM": [
+        1.757,
+        1.207,
+        0.18
+      ],
+      "materials": [
+        "MAT_Furniture_BeechWood"
+      ]
+    },
     "Bed_DrawerFronts": {
-      "tris": 216,
+      "tris": 108,
       "minBlenderM": [
         -0.184,
         0.607,
         0.028
       ],
       "maxBlenderM": [
-        1.767,
+        0.79,
         0.627,
         0.305
       ],
@@ -1068,7 +1101,7 @@
       "maxBlenderM": [
         1.551,
         0.604,
-        0.226
+        0.227
       ],
       "materials": [
         "MAT_Pillow_SpaceBlue"
@@ -1079,7 +1112,7 @@
       "minBlenderM": [
         0.744,
         -0.257,
-        0.01
+        0.011
       ],
       "maxBlenderM": [
         1.324,
@@ -1095,7 +1128,7 @@
       "minBlenderM": [
         0.423,
         -0.907,
-        0.076
+        0.077
       ],
       "maxBlenderM": [
         0.816,

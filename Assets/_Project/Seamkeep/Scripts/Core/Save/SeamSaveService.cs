@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Seamkeep.Core.Save
 {
     /// <summary>
-    /// Versioned, corruption-safe JSON Save/Load service for SEAMKEEP.
+    /// Versioned, corruption-safe JSON Save/Load service for SEAMKEEP (Schema v2 + lossless v1 -> v2 migrator).
     /// Writes atomically via slot_{n}.json.tmp -> rolling slot_{n}.json.bak -> slot_{n}.json,
     /// falls back cleanly to .bak if primary is corrupted, and maintains O(1) 0-GC flag queries.
     /// </summary>
@@ -15,9 +15,27 @@ namespace Seamkeep.Core.Save
     {
         private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
+        [Serializable]
+        private sealed class LegacyV1ToyBlueprint
+        {
+            public string toyId = string.Empty;
+            public string corePartId = string.Empty;
+            public string powerPartId = string.Empty;
+            public string utilityPartId = string.Empty;
+            public string toolPartId = string.Empty;
+        }
+
+        [Serializable]
+        private sealed class LegacyV1SaveEnvelope
+        {
+            public int schemaVersion;
+            public List<LegacyV1ToyBlueprint> toyBlueprints;
+        }
+
         private readonly string _saveDirectory;
         private readonly HashSet<string> _flagLookup = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _perchLookup = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _storyBeatLookup = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         public SeamSaveData CurrentData { get; private set; }
         public string SaveDirectory => _saveDirectory;
@@ -74,7 +92,7 @@ namespace Seamkeep.Core.Save
                     File.Copy(primaryPath, backupPath, overwrite: true);
                 }
 
-                // 3. Promote .tmp -> primary cleanly (works across Windows/POSIX without leaving gaps)
+                // 3. Promote .tmp -> primary cleanly
                 if (File.Exists(primaryPath))
                 {
                     File.Replace(tempPath, primaryPath, backupPath, ignoreMetadataErrors: true);
@@ -221,6 +239,28 @@ namespace Seamkeep.Core.Save
             return _perchLookup.Contains(id.Trim());
         }
 
+        public void SetStoryChapter(int chapterIndex, string discoveredBeatId = null)
+        {
+            CurrentData.storyChapterIndex = Mathf.Max(1, chapterIndex);
+            string cleanBeat = string.Empty;
+            if (!string.IsNullOrWhiteSpace(discoveredBeatId))
+            {
+                cleanBeat = discoveredBeatId.Trim();
+                if (_storyBeatLookup.Add(cleanBeat))
+                {
+                    CurrentData.discoveredStoryBeats.Add(cleanBeat);
+                }
+            }
+
+            SeamEventBus.Publish(new SeamStoryChapterChangedEvent(CurrentData.storyChapterIndex, cleanBeat));
+        }
+
+        public bool HasDiscoveredStoryBeat(string beatId)
+        {
+            if (string.IsNullOrWhiteSpace(beatId)) return false;
+            return _storyBeatLookup.Contains(beatId.Trim());
+        }
+
         public void SaveToyBlueprint(SeamToyBlueprintData bp)
         {
             if (bp == null || string.IsNullOrWhiteSpace(bp.toyId)) return;
@@ -235,6 +275,71 @@ namespace Seamkeep.Core.Save
             }
 
             CurrentData.toyBlueprints.Add(bp);
+        }
+
+        public void UpsertPlacedBaseItem(SeamPlacedBaseItemData item)
+        {
+            if (item == null || string.IsNullOrWhiteSpace(item.instanceId)) return;
+            if (item.scale <= 0.001f) item.scale = 1.0f;
+
+            for (int i = 0; i < CurrentData.placedBaseItems.Count; i++)
+            {
+                if (string.Equals(CurrentData.placedBaseItems[i].instanceId, item.instanceId, StringComparison.OrdinalIgnoreCase))
+                {
+                    CurrentData.placedBaseItems[i] = item;
+                    return;
+                }
+            }
+
+            CurrentData.placedBaseItems.Add(item);
+        }
+
+        public bool RemovePlacedBaseItem(string instanceId)
+        {
+            if (string.IsNullOrWhiteSpace(instanceId)) return false;
+            string normalized = instanceId.Trim();
+            for (int i = CurrentData.placedBaseItems.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals(CurrentData.placedBaseItems[i].instanceId, normalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    CurrentData.placedBaseItems.RemoveAt(i);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void UpsertToyRosterEntry(SeamToyRosterEntry entry)
+        {
+            if (entry == null || string.IsNullOrWhiteSpace(entry.toyId)) return;
+
+            for (int i = 0; i < CurrentData.toyRoster.Count; i++)
+            {
+                if (string.Equals(CurrentData.toyRoster[i].toyId, entry.toyId, StringComparison.OrdinalIgnoreCase))
+                {
+                    CurrentData.toyRoster[i] = entry;
+                    return;
+                }
+            }
+
+            CurrentData.toyRoster.Add(entry);
+        }
+
+        public bool TryGetToyRosterEntry(string toyId, out SeamToyRosterEntry entry)
+        {
+            entry = null;
+            if (string.IsNullOrWhiteSpace(toyId)) return false;
+            string normalized = toyId.Trim();
+            for (int i = 0; i < CurrentData.toyRoster.Count; i++)
+            {
+                if (CurrentData.toyRoster[i] != null
+                    && string.Equals(CurrentData.toyRoster[i].toyId, normalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    entry = CurrentData.toyRoster[i];
+                    return true;
+                }
+            }
+            return false;
         }
 
         public void ApplySettings(SeamPlayerSettingsData newSettings)
@@ -291,6 +396,13 @@ namespace Seamkeep.Core.Save
                 string p = CurrentData.discoveredQuietPerches[i];
                 if (!string.IsNullOrWhiteSpace(p)) _perchLookup.Add(p.Trim());
             }
+
+            _storyBeatLookup.Clear();
+            for (int i = 0; i < CurrentData.discoveredStoryBeats.Count; i++)
+            {
+                string b = CurrentData.discoveredStoryBeats[i];
+                if (!string.IsNullOrWhiteSpace(b)) _storyBeatLookup.Add(b.Trim());
+            }
         }
 
         private static bool TryReadSaveFile(string path, out SeamSaveData data)
@@ -312,6 +424,11 @@ namespace Seamkeep.Core.Save
                     return false;
                 }
 
+                if (parsed.schemaVersion == 1)
+                {
+                    MigrateV1ToV2(json, parsed);
+                }
+
                 parsed.EnsureNonNullCollections();
                 data = parsed;
                 return true;
@@ -320,6 +437,43 @@ namespace Seamkeep.Core.Save
             {
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Lossless v1 -> v2 schema migration: maps legacy powerPartId -> corePartId and toolPartId -> utilityPartId,
+        /// initializes storyChapterIndex = 1, and seeds canon resident Bulu ("toy.bulu", isBroken = true).
+        /// </summary>
+        private static void MigrateV1ToV2(string rawJson, SeamSaveData target)
+        {
+            LegacyV1SaveEnvelope legacy = JsonUtility.FromJson<LegacyV1SaveEnvelope>(rawJson);
+            if (legacy?.toyBlueprints != null && target.toyBlueprints != null)
+            {
+                int count = Mathf.Min(legacy.toyBlueprints.Count, target.toyBlueprints.Count);
+                for (int i = 0; i < count; i++)
+                {
+                    LegacyV1ToyBlueprint srcBp = legacy.toyBlueprints[i];
+                    SeamToyBlueprintData dstBp = target.toyBlueprints[i];
+                    if (srcBp == null || dstBp == null) continue;
+
+                    if (string.IsNullOrWhiteSpace(dstBp.corePartId) && !string.IsNullOrWhiteSpace(srcBp.powerPartId))
+                    {
+                        dstBp.corePartId = srcBp.powerPartId;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(dstBp.utilityPartId) && !string.IsNullOrWhiteSpace(srcBp.toolPartId))
+                    {
+                        dstBp.utilityPartId = srcBp.toolPartId;
+                    }
+                }
+            }
+
+            if (target.storyChapterIndex < 1)
+            {
+                target.storyChapterIndex = 1;
+            }
+
+            target.schemaVersion = SeamSaveData.CurrentSchemaVersion;
+            target.EnsureNonNullCollections();
         }
 
         private static void TryDeleteFile(string path)

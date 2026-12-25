@@ -17,12 +17,15 @@ namespace Seamkeep.World
         [SerializeField] private string ambientCueId = "audio.quiet.afternoon_breeze";
 
         [Header("Interaction Contract")]
+        [Tooltip("False until Phase 4B-3 wires real sit/camera/music-box Quiet Moment gameplay (prevents dummy HUD prompts).")]
+        [SerializeField] private bool hasActiveGameplayHandler = false;
         [SerializeField] private string sitPromptLabel = "Sit & Rest";
         [SerializeField] private string standPromptLabel = "Stand Up";
         [SerializeField] private int interactionPriority = 15;
 
         private bool _isRestingHere;
 
+        public bool HasActiveGameplayHandler => hasActiveGameplayHandler;
         public Transform SeatTransform => seatTransform != null ? seatTransform : transform;
         public Transform CameraFramingTransform => cameraFramingTransform;
         public string AmbientCueId => ambientCueId;
@@ -57,9 +60,14 @@ namespace Seamkeep.World
             base.OnDisable();
         }
 
+        public void SetActiveGameplayHandler(bool active)
+        {
+            hasActiveGameplayHandler = active;
+        }
+
         public bool CanInteract(GameObject interactor)
         {
-            return HasValidSocketId;
+            return hasActiveGameplayHandler && HasValidSocketId;
         }
 
         public void OnInteractStart(GameObject interactor) { }

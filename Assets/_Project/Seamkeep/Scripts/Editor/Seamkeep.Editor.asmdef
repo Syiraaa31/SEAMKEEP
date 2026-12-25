@@ -6,6 +6,7 @@
     "Seamkeep.World",
     "Seamkeep.Gameplay",
     "Seamkeep.UI",
+    "Unity.AI.Navigation",
     "Unity.InputSystem",
     "Unity.Cinemachine",
     "Unity.RenderPipelines.Universal.Runtime",

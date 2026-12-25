@@ -21,11 +21,14 @@ namespace Seamkeep.World
         [SerializeField] private GameObject linkedPersistentVisual;
 
         [Header("Interaction Contract")]
+        [Tooltip("False until Phase 4B-3 wires real needle-and-thread stitching gameplay (prevents dummy HUD prompts).")]
+        [SerializeField] private bool hasActiveGameplayHandler = false;
         [SerializeField] private string promptLabel = "Stitch Seam";
         [Min(0.25f)]
         [SerializeField] private float holdDuration = 1.10f;
         [SerializeField] private int interactionPriority = 20;
 
+        public bool HasActiveGameplayHandler => hasActiveGameplayHandler;
         public float TearLength => tearLength;
         public int StitchCount => stitchCount;
         public GameObject LinkedPersistentVisual => linkedPersistentVisual;
@@ -41,9 +44,14 @@ namespace Seamkeep.World
         public bool RequiresHold => true;
         public float HoldDuration => holdDuration;
 
+        public void SetActiveGameplayHandler(bool active)
+        {
+            hasActiveGameplayHandler = active;
+        }
+
         public bool CanInteract(GameObject interactor)
         {
-            return HasValidSocketId && !IsWorldFlagCompleted;
+            return hasActiveGameplayHandler && HasValidSocketId && !IsWorldFlagCompleted;
         }
 
         public void OnInteractStart(GameObject interactor)

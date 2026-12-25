@@ -597,6 +597,22 @@ namespace Seamkeep.Editor
             soulSo.FindProperty("dustPuffs").objectReferenceValue = dustPs;
             soulSo.ApplyModifiedPropertiesWithoutUndo();
 
+            SeamDollHeadLook headLook = playerRoot.AddComponent<SeamDollHeadLook>();
+            SerializedObject headLookSo = new SerializedObject(headLook);
+            headLookSo.FindProperty("controller").objectReferenceValue = controller;
+            headLookSo.FindProperty("animatorBridge").objectReferenceValue = bridge;
+            headLookSo.FindProperty("headBone").objectReferenceValue = FindChildRecursive(dollInstance.transform, "Head");
+            headLookSo.FindProperty("neckBone").objectReferenceValue = FindChildRecursive(dollInstance.transform, "Neck");
+            headLookSo.ApplyModifiedPropertiesWithoutUndo();
+
+            SeamDollSecondaryMotion secondaryMotion = playerRoot.AddComponent<SeamDollSecondaryMotion>();
+            SerializedObject secSo = new SerializedObject(secondaryMotion);
+            secSo.FindProperty("controller").objectReferenceValue = controller;
+            secSo.FindProperty("scarfBone1").objectReferenceValue = FindChildRecursive(dollInstance.transform, "Scarf_01");
+            secSo.FindProperty("scarfBone2").objectReferenceValue = FindChildRecursive(dollInstance.transform, "Scarf_02");
+            secSo.FindProperty("pomPomBone").objectReferenceValue = FindChildRecursive(dollInstance.transform, "PomPom");
+            secSo.ApplyModifiedPropertiesWithoutUndo();
+
             return playerRoot;
         }
 

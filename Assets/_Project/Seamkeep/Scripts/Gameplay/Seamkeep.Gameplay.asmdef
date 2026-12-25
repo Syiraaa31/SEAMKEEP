@@ -4,6 +4,7 @@
   "references": [
     "Seamkeep.Core",
     "Seamkeep.World",
+    "Unity.AI.Navigation",
     "Unity.InputSystem",
     "Unity.Cinemachine",
     "Unity.RenderPipelines.Core.Runtime",

@@ -48,11 +48,13 @@ MonoBehaviour:
   socketId: bedroom.stitch.fort_flap
   houseZoneId: zone.bedroom
   pillarTag: 0
-  designerNote: Attach to torn fabric bridges, cardboard flaps, or frayed toys.
+  designerNote: Attach to torn fabric seams, frayed plush toys (Bulu), or persistent
+    stitched repairs.
   alwaysShowGizmo: 1
   tearLength: 1.6
   stitchCount: 6
   linkedPersistentVisual: {fileID: 0}
+  hasActiveGameplayHandler: 0
   promptLabel: Stitch Seam
   holdDuration: 1.1
   interactionPriority: 20

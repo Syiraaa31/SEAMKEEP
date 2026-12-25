@@ -1092,27 +1092,55 @@ namespace Seamkeep.Editor
             try
             {
                 const int testSlot = 99;
+                const int legacyV1Slot = 98;
+
+                // -------------------------------------------------------------
+                // Part A: Full Schema v2 Round-Trip + Atomic .tmp -> .bak Test
+                // -------------------------------------------------------------
                 SeamSaveService writer = new SeamSaveService(tempDir);
                 writer.ResetInMemoryState();
                 writer.CurrentData.activeHouseZoneId = "zone.hallway";
                 writer.CurrentData.currentDayIndex = 7;
                 writer.CurrentData.currentTimeOfDay = "Evening";
                 writer.CurrentData.currentWeather = "Rain";
+                writer.SetStoryChapter(2, "beat.bedroom.bulu_met");
                 writer.SetFlag("bedroom.stitch.fort_flap", true);
                 writer.SetFlag("bedroom.sidequest.broken_toy", true);
-                writer.RecordQuietPerch("bedroom.perch.window_sill");
+                writer.RecordQuietPerch("bedroom.quiet.window_sill");
                 writer.AddScrap("scrap.spring.pen", 4);
                 writer.AddScrap("scrap.button.brass", 2);
                 writer.SaveToyBlueprint(new SeamToyBlueprintData
                 {
                     toyId = "toy.custom.pip",
                     customName = "Pip",
+                    corePartId = "core.musicbox",
                     chassisPartId = "chassis.teacup",
                     locomotionPartId = "loco.spider_legs",
-                    powerPartId = "core.musicbox",
-                    toolPartId = "tool.magnet",
+                    utilityPartId = "utility.magnet",
                     cosmeticStickerId = "sticker.star_gold",
                     threadColorHex = "#D98C3B"
+                });
+                writer.UpsertPlacedBaseItem(new SeamPlacedBaseItemData
+                {
+                    instanceId = "baseitem.sponge_01",
+                    propDefId = "baseprop.sponge_bed",
+                    zoneId = "zone.bedroom",
+                    posX = 3.25f,
+                    posY = 0.20f,
+                    posZ = 9.50f,
+                    rotY = 35.0f,
+                    scale = 1.0f
+                });
+                writer.UpsertToyRosterEntry(new SeamToyRosterEntry
+                {
+                    toyId = "toy.tin_drummer",
+                    displayName = "Tika",
+                    archetype = "ClockworkScout",
+                    homeZoneId = "zone.bedroom",
+                    assignedRole = SeamToyRole.Guard,
+                    isBroken = false,
+                    isRestored = true,
+                    trustLevel = 3
                 });
                 writer.CurrentData.settings = new SeamPlayerSettingsData
                 {
@@ -1125,33 +1153,44 @@ namespace Seamkeep.Editor
                 };
 
                 bool savedFirst = writer.SaveSlot(testSlot);
-                // Save twice so .bak rotation is also exercised and verified
                 bool savedSecond = writer.SaveSlot(testSlot);
 
                 SeamSaveService reader = new SeamSaveService(tempDir);
                 bool loadedPrimary = reader.LoadSlot(testSlot);
                 SeamSaveData d = reader.CurrentData;
 
-                bool fieldsMatch = savedFirst && savedSecond && loadedPrimary
+                bool hasBuluV2 = reader.TryGetToyRosterEntry(SeamSaveData.CanonBuluToyId, out SeamToyRosterEntry buluV2)
+                    && buluV2.displayName == "Bulu" && buluV2.isBroken;
+                bool hasRecruitV2 = reader.TryGetToyRosterEntry("toy.tin_drummer", out SeamToyRosterEntry tikaV2)
+                    && tikaV2.isRestored && tikaV2.assignedRole == SeamToyRole.Guard && tikaV2.trustLevel == 3;
+
+                bool v2Match = savedFirst && savedSecond && loadedPrimary
                     && d.schemaVersion == SeamSaveData.CurrentSchemaVersion
                     && d.activeHouseZoneId == "zone.hallway"
+                    && d.storyChapterIndex == 2
+                    && reader.HasDiscoveredStoryBeat("beat.bedroom.bulu_met")
                     && d.currentDayIndex == 7
                     && d.currentTimeOfDay == "Evening"
                     && d.currentWeather == "Rain"
                     && reader.HasFlag("bedroom.stitch.fort_flap")
                     && reader.HasFlag("bedroom.sidequest.broken_toy")
-                    && reader.HasDiscoveredQuietPerch("bedroom.perch.window_sill")
+                    && reader.HasDiscoveredQuietPerch("bedroom.quiet.window_sill")
                     && reader.GetScrapCount("scrap.spring.pen") == 4
                     && reader.GetScrapCount("scrap.button.brass") == 2
                     && d.toyBlueprints.Count == 1
                     && d.toyBlueprints[0].toyId == "toy.custom.pip"
                     && d.toyBlueprints[0].customName == "Pip"
+                    && d.toyBlueprints[0].corePartId == "core.musicbox"
                     && d.toyBlueprints[0].chassisPartId == "chassis.teacup"
                     && d.toyBlueprints[0].locomotionPartId == "loco.spider_legs"
-                    && d.toyBlueprints[0].powerPartId == "core.musicbox"
-                    && d.toyBlueprints[0].toolPartId == "tool.magnet"
+                    && d.toyBlueprints[0].utilityPartId == "utility.magnet"
                     && d.toyBlueprints[0].cosmeticStickerId == "sticker.star_gold"
                     && d.toyBlueprints[0].threadColorHex == "#D98C3B"
+                    && d.placedBaseItems.Count == 1
+                    && d.placedBaseItems[0].instanceId == "baseitem.sponge_01"
+                    && d.placedBaseItems[0].propDefId == "baseprop.sponge_bed"
+                    && Mathf.Approximately(d.placedBaseItems[0].rotY, 35.0f)
+                    && hasBuluV2 && hasRecruitV2
                     && d.settings.frameRateMode == SeamkeepFrameRateMode.MatchMonitor
                     && d.settings.dofMode == SeamDofQualityMode.SoftGaussian
                     && !d.settings.enableSubtleMotionBlur
@@ -1159,18 +1198,55 @@ namespace Seamkeep.Editor
                     && Mathf.Approximately(d.settings.musicVolume, 0.75f)
                     && Mathf.Approximately(d.settings.sfxVolume, 0.88f);
 
-                // Verify .bak corruption fallback cleanly without spamming Console warnings during probe
+                // -------------------------------------------------------------
+                // Part B: Schema v1 -> v2 Lossless Migration Test
+                // -------------------------------------------------------------
+                Directory.CreateDirectory(tempDir);
+                string v1Json = "{\n"
+                    + "  \"schemaVersion\": 1,\n"
+                    + "  \"activeHouseZoneId\": \"zone.bedroom\",\n"
+                    + "  \"currentDayIndex\": 3,\n"
+                    + "  \"completedWorldFlags\": [\"bedroom.stitch.curtain_hem\"],\n"
+                    + "  \"toyBlueprints\": [\n"
+                    + "    {\n"
+                    + "      \"toyId\": \"toy.legacy.v1\",\n"
+                    + "      \"customName\": \"Bolt\",\n"
+                    + "      \"chassisPartId\": \"chassis.box\",\n"
+                    + "      \"locomotionPartId\": \"loco.wheels\",\n"
+                    + "      \"powerPartId\": \"core.spring_windup\",\n"
+                    + "      \"toolPartId\": \"utility.micro_lamp\"\n"
+                    + "    }\n"
+                    + "  ]\n"
+                    + "}";
+                File.WriteAllText(reader.GetSlotPath(legacyV1Slot), v1Json);
+
+                SeamSaveService migratorReader = new SeamSaveService(tempDir);
+                bool loadedV1 = migratorReader.LoadSlot(legacyV1Slot);
+                SeamSaveData md = migratorReader.CurrentData;
+                bool v1Migrated = loadedV1
+                    && md.schemaVersion == SeamSaveData.CurrentSchemaVersion
+                    && md.storyChapterIndex == 1
+                    && migratorReader.HasFlag("bedroom.stitch.curtain_hem")
+                    && md.toyBlueprints.Count == 1
+                    && md.toyBlueprints[0].corePartId == "core.spring_windup"
+                    && md.toyBlueprints[0].chassisPartId == "chassis.box"
+                    && md.toyBlueprints[0].locomotionPartId == "loco.wheels"
+                    && md.toyBlueprints[0].utilityPartId == "utility.micro_lamp"
+                    && migratorReader.TryGetToyRosterEntry(SeamSaveData.CanonBuluToyId, out SeamToyRosterEntry migBulu)
+                    && migBulu.isBroken && !migBulu.isRestored;
+
                 string primaryPath = reader.GetSlotPath(testSlot);
                 string bakPath = reader.GetSlotBackupPath(testSlot);
                 bool bakExists = File.Exists(bakPath);
 
                 writer.DeleteSlotFiles(testSlot);
+                writer.DeleteSlotFiles(legacyV1Slot);
                 bool cleanedUp = !File.Exists(primaryPath) && !File.Exists(bakPath);
 
-                rep.saveRoundTripPassed = fieldsMatch && bakExists && cleanedUp;
+                rep.saveRoundTripPassed = v2Match && v1Migrated && bakExists && cleanedUp;
                 rep.saveRoundTripDetail = rep.saveRoundTripPassed
-                    ? "All ERD fields matched exact round-trip + atomic .tmp/.bak verified + temp deleted"
-                    : $"saved=({savedFirst},{savedSecond}), loaded={loadedPrimary}, fieldsMatch={fieldsMatch}, bakExists={bakExists}, cleaned={cleanedUp}";
+                    ? "SaveData v2 (4-slot core/chassis/loco/utility + placedBaseItems + toyRoster/Bulu + storyChapter) + v1->v2 migration + atomic .tmp/.bak PASS"
+                    : $"v2Match={v2Match}, v1Migrated={v1Migrated}, bakExists={bakExists}, cleaned={cleanedUp}";
             }
             catch (Exception ex)
             {
@@ -1193,20 +1269,31 @@ namespace Seamkeep.Editor
             if (_coreReport != null)
             {
                 _coreReport.playMode = CaptureEntitySnapshot(isPlayMode: true);
-                _coreReport.coreBootstrapInitialized = SeamGameBootstrap.IsInitialized && SeamGameBootstrap.Instance != null;
+                bool hasBuluResident = SeamGameBootstrap.IsInitialized
+                    && SeamGameBootstrap.WorldState.TryGetResident(SeamSaveData.CanonBuluToyId, out _);
+                _coreReport.coreBootstrapInitialized = SeamGameBootstrap.IsInitialized
+                    && SeamGameBootstrap.Instance != null
+                    && hasBuluResident;
                 _coreReport.interactionSensorCount = UnityEngine.Object.FindObjectsByType<SeamInteractionSensor>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
                 _coreReport.hudControllerCount = UnityEngine.Object.FindObjectsByType<SeamHudController>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
 
-                // Verify SeamEventBus zero-GC struct round-trip
+                // Verify SeamEventBus zero-GC struct round-trip (Scrap + SquadRally)
                 int received = 0;
                 void TestHandler(SeamScrapCollectedEvent evt)
                 {
                     if (evt.scrapId == "__diag_probe_ping" && evt.newTotal == 1) received++;
                 }
+                void TestRallyHandler(SeamSquadRallyEvent evt)
+                {
+                    if (evt.command == SeamRallyCommand.Follow && evt.zoneId == "__diag_rally") received++;
+                }
                 SeamEventBus.Subscribe<SeamScrapCollectedEvent>(TestHandler);
+                SeamEventBus.Subscribe<SeamSquadRallyEvent>(TestRallyHandler);
                 SeamEventBus.Publish(new SeamScrapCollectedEvent("__diag_probe_ping", 1));
+                SeamEventBus.Publish(new SeamSquadRallyEvent(SeamRallyCommand.Follow, Vector3.zero, Vector3.forward, "__diag_rally"));
                 SeamEventBus.Unsubscribe<SeamScrapCollectedEvent>(TestHandler);
-                _coreReport.eventBusRoundTripPassed = (received == 1);
+                SeamEventBus.Unsubscribe<SeamSquadRallyEvent>(TestRallyHandler);
+                _coreReport.eventBusRoundTripPassed = (received == 2);
             }
 
             AdvanceStage();

@@ -117,6 +117,7 @@ MonoBehaviour:
   seatTransform: {fileID: 8953437408477477518}
   cameraFramingTransform: {fileID: 6501131849834398522}
   ambientCueId: audio.quiet.afternoon_breeze
+  hasActiveGameplayHandler: 0
   sitPromptLabel: Sit & Rest
   standPromptLabel: Stand Up
   interactionPriority: 15

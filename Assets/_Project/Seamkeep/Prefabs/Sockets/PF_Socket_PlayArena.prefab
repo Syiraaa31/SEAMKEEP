@@ -44,13 +44,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 50f085eea7d7ae24d8a769e31fd0c193, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  socketId: bedroom.arena.center_floor
+  socketId: bedroom.rally.center_rug
   houseZoneId: zone.bedroom
-  pillarTag: 4
-  designerNote: Play arena bounds for Phase 8 wheeled races & Phase 9 Commander's
-    Thread View.
+  pillarTag: 2
+  designerNote: Open floor/rug bounds for Freeform Base Expansion & 14 cm POV Field
+    Squad Rally.
   alwaysShowGizmo: 1
-  arenaBoundsSize: {x: 12, y: 4.5, z: 10}
-  supportsPhase8Races: 1
-  supportsPhase9CommanderView: 1
-  overheadCameraHeight: 14
+  arenaRole: 0
+  arenaBoundsSize: {x: 14, y: 4.5, z: 12}
+  maxRallySquadCapacity: 8
+  allowFreeformBaseExpansion: 1

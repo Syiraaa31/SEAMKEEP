@@ -31,10 +31,10 @@ namespace Seamkeep.CameraFX
         [SerializeField] private float minFocusDistance = 0.65f;
         [SerializeField] private float maxFocusDistance = 40f;
 
-        [Header("Soft Gaussian Mode (Default — 144 Hz Smooth & Zero Pop)")]
-        [SerializeField] private float gaussianSharpMargin = 8.0f;
-        [SerializeField] private float gaussianFarBlurSpan = 22.0f;
-        [SerializeField] private float gaussianMaxRadius = 0.72f;
+        [Header("Soft Gaussian Mode (Default — Razor-Sharp Far-Only, 144 Hz Smooth)")]
+        [SerializeField] private float gaussianSharpMargin = 40.0f;
+        [SerializeField] private float gaussianFarBlurSpan = 80.0f;
+        [SerializeField] private float gaussianMaxRadius = 0.26f;
         [SerializeField] private bool gaussianHighQualitySampling = false;
 
         [Header("Photo Bokeh Mode (Optional Photo Mode / High-End Setting)")]

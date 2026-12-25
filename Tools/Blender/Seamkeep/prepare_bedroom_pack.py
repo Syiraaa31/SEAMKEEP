@@ -25,7 +25,7 @@ from pathlib import Path
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 PROJECT_ROOT = Path(r"D:\FIRST 3D GAME")
 OUT_ENV_DIR = PROJECT_ROOT / "Assets" / "_Project" / "Seamkeep" / "Art" / "Environment" / "BedroomPack"
@@ -315,6 +315,140 @@ def extract_all_textures() -> dict[str, str]:
     return extracted
 
 
+def _add_box(bm, x0, x1, y0, y1, z0, z1, uv_scale=1.0):
+    """Axis-aligned cuboid (world coords) with box-projected UVs for honey-oak PBR."""
+    uv_layer = bm.loops.layers.uv.verify()
+    v = [bm.verts.new(Vector(p)) for p in (
+        (x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+        (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1))]
+    quads = ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7))
+    for q in quads:
+        f = bm.faces.new([v[i] for i in q])
+        f.normal_update()
+        n = f.normal
+        ax, ay, az = abs(n.x), abs(n.y), abs(n.z)
+        for loop in f.loops:
+            co = loop.vert.co
+            if az >= ax and az >= ay:
+                uv = (co.x, co.y)
+            elif ax >= ay:
+                uv = (co.y, co.z)
+            else:
+                uv = (co.x, co.z)
+            loop[uv_layer].uv = (uv[0] * uv_scale, uv[1] * uv_scale)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+
+
+def build_ajar_drawer_hideout() -> None:
+    """Separate ONE front bed drawer (Bed_Drawer_Ajar), slide it ~38% ajar on a real wooden tray supported by the
+    frame's bottom slab, and leave the already-hollow Bed_FrameMain cavity (2.8 UU clear height at 10x) as the
+    'MARKAS RAHASIA' hideout interior. The tray rim doubles as a climb step (~1.8 UU at 10x)."""
+    fronts = bpy.data.objects.get("Bed_DrawerFronts")
+    frame = bpy.data.objects.get("Bed_FrameMain")
+    if fronts is None or frame is None:
+        print("[Hideout] Bed_DrawerFronts / Bed_FrameMain missing - skipped")
+        return
+
+    SPLIT_X = 0.7914
+    TRAVEL_DEPTH = 1.00
+    SLIDE = 0.38 * TRAVEL_DEPTH
+    RIM_Z = 0.18
+    mw = fronts.matrix_world.copy()
+
+    # 1. Split island: right drawer -> Bed_Drawer_Ajar
+    ajar_mesh = fronts.data.copy()
+    ajar_mesh.name = "Bed_Drawer_Ajar_Mesh"
+    for mesh, keep_right in ((fronts.data, False), (ajar_mesh, True)):
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        kill = [f for f in bm.faces if ((mw @ f.calc_center_median()).x > SPLIT_X) != keep_right]
+        bmesh.ops.delete(bm, geom=kill, context="FACES")
+        bm.to_mesh(mesh)
+        bm.free()
+    ajar = bpy.data.objects.new("Bed_Drawer_Ajar", ajar_mesh)
+    for coll in fronts.users_collection:
+        coll.objects.link(ajar)
+    ajar.matrix_world = mw
+
+    # 2. Bake to world space, lower the front panel to the climbable rim, thicken it and slide it ajar
+    bm = bmesh.new()
+    bm.from_mesh(ajar_mesh)
+    bmesh.ops.transform(bm, matrix=mw, verts=bm.verts)
+    zs = [v.co.z for v in bm.verts]
+    ys = [v.co.y for v in bm.verts]
+    zmin, zmax = min(zs), max(zs)
+    ymin, ymax = min(ys), max(ys)
+    xs = [v.co.x for v in bm.verts]
+    x0, x1 = min(xs), max(xs)
+    k = (RIM_Z - zmin) / max(1e-4, (zmax - zmin))
+    ymid = (ymin + ymax) * 0.5
+    for v in bm.verts:
+        v.co.z = zmin + (v.co.z - zmin) * k
+        v.co.y = (ymin + 0.06) if v.co.y > ymid else ymin
+        v.co.y -= SLIDE
+    bm.to_mesh(ajar_mesh)
+    bm.free()
+    ajar.matrix_world = Matrix.Identity(4)
+    ajar_mesh.update()
+
+    # 3. Wooden tray (bottom board + side/back rails) supported on the frame's bottom slab
+    wood_mat = frame.data.materials[0] if len(frame.data.materials) else None
+    tray_mesh = bpy.data.meshes.new("Bed_Drawer_AjarTray_Mesh")
+    tbm = bmesh.new()
+    panel_back = ymin + 0.06 - SLIDE
+    tray_len = 0.92
+    y0, y1 = panel_back, panel_back + tray_len
+    slab_top = 0.0264
+    _add_box(tbm, x0 + 0.01, x1 - 0.01, y0, y1, slab_top, slab_top + 0.02)                    # bottom board
+    _add_box(tbm, x0 + 0.01, x0 + 0.06, y0, y1, slab_top, RIM_Z)                              # side rail L
+    _add_box(tbm, x1 - 0.06, x1 - 0.01, y0, y1, slab_top, RIM_Z)                              # side rail R
+    _add_box(tbm, x0 + 0.01, x1 - 0.01, y1 - 0.04, y1, slab_top, RIM_Z)                       # back rail
+    _add_box(tbm, x0 + 0.06, x1 - 0.06, y0 + 0.30, y0 + 0.34, slab_top + 0.02, slab_top + 0.05)  # inner bevel runner
+    tbm.to_mesh(tray_mesh)
+    tbm.free()
+    if wood_mat is not None:
+        tray_mesh.materials.append(wood_mat)
+    tray = bpy.data.objects.new("Bed_Drawer_AjarTray", tray_mesh)
+    for coll in fronts.users_collection:
+        coll.objects.link(tray)
+    print(f"[Hideout] Bed_Drawer_Ajar slid {SLIDE:.2f} m (38%) ; rim={RIM_Z:.3f} m ; tray y=[{y0:.2f},{y1:.2f}] x=[{x0:.2f},{x1:.2f}]")
+
+
+def ground_floor_props_exactly() -> None:
+    """Zero air-gap: seat every floor cushion exactly on the rug top (both directions) AFTER decimation."""
+    RUG_TOP = 0.0105
+    for name in ("Pillow_FloorStar", "Pillow_Floor_01", "Pillow_Floor_02"):
+        obj = bpy.data.objects.get(name)
+        if obj is None:
+            continue
+        mn, _ = world_bounds(obj)
+        obj.location.z += (RUG_TOP - mn.z)
+        bpy.context.view_layer.update()
+        print(f"[Ground] {name}: bottom {mn.z:+.4f} -> {world_bounds(obj)[0].z:+.4f}")
+    for name in ("Stool_RoundBlue", "Bench_KidsDesk", "Shelf_OpenTower", "Wardrobe_RocketPanel", "Wardrobe_LeftSection"):
+        obj = bpy.data.objects.get(name)
+        if obj is not None:
+            mn, _ = world_bounds(obj)
+            if abs(mn.z) > 0.003:
+                obj.location.z -= mn.z
+                bpy.context.view_layer.update()
+                print(f"[Ground] {name}: corrected {mn.z:+.4f} -> 0")
+
+
+def triangulate_curtain() -> None:
+    curtain = bpy.data.objects.get("Curtain_Window")
+    if curtain is None:
+        return
+    bm = bmesh.new()
+    bm.from_mesh(curtain.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")
+    bm.to_mesh(curtain.data)
+    bm.free()
+    curtain.data.update()
+    print(f"[Curtain] Triangulated (self-intersecting ngon fix): {len(curtain.data.polygons)} tris")
+
+
 def cleanup_scene_objects() -> None:
     # 1. Remove non-mesh archviz items (cameras, lights, empties, stray curves) & external backdrop / subfloor
     remove_names = {"Plane.004", "Plane", "01.005"}  # 01.005 is redundant lower-res overlapping copy of 01.009 duvet
@@ -550,6 +684,11 @@ def cleanup_scene_objects() -> None:
                 vv = (v.z - cmn.z) / dz
                 uv_layer.data[li].uv = (u, vv)
         print("[UV] Mapped Curtain_Window UV vertically for artist ombre gradient.")
+
+    # 13b. Phase 4R-2.5 surgical room fixes: ajar-drawer MARKAS RAHASIA hideout, grounded floor props, clean curtain tris
+    build_ajar_drawer_hideout()
+    ground_floor_props_exactly()
+    triangulate_curtain()
 
     # 14. Ensure every mesh has a UVMap (fixes Window_Frame which had no UVs) and clean normals
     bpy.ops.object.select_all(action="DESELECT")

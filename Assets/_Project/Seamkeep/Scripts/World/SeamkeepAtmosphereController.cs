@@ -1,16 +1,14 @@
 using Seamkeep.Core;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 namespace Seamkeep.World
 {
     /// <summary>
-    /// 0 B/frame GC Living-House Mood & Atmosphere Controller for SEAMKEEP.
-    /// Smoothly cross-fades Morning (F5), Evening (F6), Night (F7), and Rain (F8) lighting,
-    /// soft eye-comfort post-processing, dust motes, window rain streaks, condensation sheen,
-    /// and cozy room-tone/rain ambient audio beds.
+    /// 0 B/frame GC Story-Chapter Driven Atmosphere & Lighting Transition Helper for SEAMKEEP.
+    /// Transitions lighting, warm eye-comfort post-processing, dust motes, rain glass, and ambient audio
+    /// strictly in response to story chapter progression (escalating naturally across Acts I-V toward The Final Stitch).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class SeamkeepAtmosphereController : MonoBehaviour
@@ -18,13 +16,13 @@ namespace Seamkeep.World
         private static readonly int PropBaseColor = Shader.PropertyToID("_BaseColor");
         private static readonly int PropEmissionColor = Shader.PropertyToID("_EmissionColor");
 
-        [Header("4 Mood Presets (F5=Morning, F6=Evening, F7=Night, F8=Rain)")]
+        [Header("Story-Chapter Atmosphere Presets (Acts I-V)")]
         [SerializeField] private SeamkeepMoodPreset morningPreset;
         [SerializeField] private SeamkeepMoodPreset eveningPreset;
         [SerializeField] private SeamkeepMoodPreset nightPreset;
         [SerializeField] private SeamkeepMoodPreset rainPreset;
         [SerializeField] private SeamkeepMoodKind initialMood = SeamkeepMoodKind.Evening;
-        [SerializeField] private float transitionSpeed = 3.2f;
+        [SerializeField] private float transitionSpeed = 2.4f;
 
         [Header("Scene Lights (Strict <= 1 Dir + <= 2 Local Shadow Casters)")]
         [SerializeField] private Light sunDirectionalLight;
@@ -112,6 +110,16 @@ namespace Seamkeep.World
             CacheVolumeOverrides();
         }
 
+        private void OnEnable()
+        {
+            SeamEventBus.Subscribe<SeamStoryChapterChangedEvent>(HandleStoryChapterChanged);
+        }
+
+        private void OnDisable()
+        {
+            SeamEventBus.Unsubscribe<SeamStoryChapterChangedEvent>(HandleStoryChapterChanged);
+        }
+
         private void Start()
         {
             _mainCam = Camera.main;
@@ -132,8 +140,6 @@ namespace Seamkeep.World
 
         private void Update()
         {
-            PollMoodHotkeys();
-
             if (!_initialized || _targetPreset == null)
             {
                 return;
@@ -148,6 +154,35 @@ namespace Seamkeep.World
             float blend = 1f - Mathf.Exp(-transitionSpeed * dt);
             LerpStateToward(_targetPreset, blend);
             ApplyCurrentStateToScene();
+        }
+
+        public void ApplyStoryChapter(int storyChapterIndex, bool immediate = false)
+        {
+            SeamkeepMoodKind chapterMood;
+            switch (Mathf.Max(1, storyChapterIndex))
+            {
+                case 1:
+                    chapterMood = SeamkeepMoodKind.Evening; // Act I: Warm Honey-Gold Late Afternoon
+                    break;
+                case 2:
+                    chapterMood = SeamkeepMoodKind.Morning; // Act II: Widening House & Crisp Daylight
+                    break;
+                case 3:
+                    chapterMood = SeamkeepMoodKind.Rain;    // Act III: Gathering Storm & Grey Static Chill
+                    break;
+                case 4:
+                    chapterMood = SeamkeepMoodKind.Night;   // Act IV: The Coldest Hour
+                    break;
+                default:
+                    chapterMood = SeamkeepMoodKind.Evening; // Act V / Post-Game: Restored Warmth
+                    break;
+            }
+            SetMood(chapterMood, immediate);
+        }
+
+        private void HandleStoryChapterChanged(SeamStoryChapterChangedEvent evt)
+        {
+            ApplyStoryChapter(evt.storyChapterIndex, immediate: false);
         }
 
         public void SetMood(SeamkeepMoodKind kind, bool immediate = false)
@@ -186,20 +221,6 @@ namespace Seamkeep.World
                 case SeamkeepMoodKind.Rain: return rainPreset ?? eveningPreset;
                 default: return eveningPreset;
             }
-        }
-
-        private void PollMoodHotkeys()
-        {
-            Keyboard kb = Keyboard.current;
-            if (kb == null)
-            {
-                return;
-            }
-
-            if (kb.f5Key.wasPressedThisFrame) SetMood(SeamkeepMoodKind.Morning, immediate: false);
-            else if (kb.f6Key.wasPressedThisFrame) SetMood(SeamkeepMoodKind.Evening, immediate: false);
-            else if (kb.f7Key.wasPressedThisFrame) SetMood(SeamkeepMoodKind.Night, immediate: false);
-            else if (kb.f8Key.wasPressedThisFrame) SetMood(SeamkeepMoodKind.Rain, immediate: false);
         }
 
         private void CacheVolumeOverrides()

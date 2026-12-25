@@ -59,6 +59,7 @@ namespace Seamkeep.Player
         private float _pomPitchVel;
         private float _pomRoll;
         private float _pomRollVel;
+        private SeamDollSecondaryMotion _secondaryMotion;
 
         // Public readouts for Autonomous Playtester
         public bool IsBlinking => _blinkElapsed >= 0f;
@@ -66,8 +67,8 @@ namespace Seamkeep.Player
         public float MinEyeScaleYObserved { get; private set; } = 1f;
         public int BlinkCount { get; private set; }
         public int DustBurstCount { get; private set; }
-        public float CurrentScarfTrailAngle => _scarf1Pitch;
-        public float CurrentPomBounceAngle => _pomPitch;
+        public float CurrentScarfTrailAngle => _secondaryMotion != null && _secondaryMotion.enabled ? _secondaryMotion.CurrentScarfTrailAngle : _scarf1Pitch;
+        public float CurrentPomBounceAngle => _secondaryMotion != null && _secondaryMotion.enabled ? _secondaryMotion.CurrentPomBounceAngle : _pomPitch;
 
         public void ResetTelemetry()
         {
@@ -88,6 +89,7 @@ namespace Seamkeep.Player
                 controller = GetComponent<SeamDollController>();
             }
 
+            _secondaryMotion = GetComponent<SeamDollSecondaryMotion>();
             ResolveSoulBones();
             CacheBaseTransforms();
             _prevRootPos = transform.position;
@@ -150,7 +152,10 @@ namespace Seamkeep.Player
             }
 
             UpdateButtonEyeBlink(dt);
-            UpdateClothAndPomSprings(Mathf.Min(dt, 0.05f));
+            if (_secondaryMotion == null || !_secondaryMotion.enabled)
+            {
+                UpdateClothAndPomSprings(Mathf.Min(dt, 0.05f));
+            }
         }
 
         private void UpdateButtonEyeBlink(float dt)
