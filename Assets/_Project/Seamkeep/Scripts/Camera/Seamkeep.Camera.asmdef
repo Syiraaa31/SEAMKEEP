@@ -1,0 +1,19 @@
+{
+  "name": "Seamkeep.Camera",
+  "rootNamespace": "Seamkeep.CameraFX",
+  "references": [
+    "Seamkeep.Core",
+    "Seamkeep.Player",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

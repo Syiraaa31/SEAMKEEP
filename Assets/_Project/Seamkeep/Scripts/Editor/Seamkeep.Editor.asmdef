@@ -5,6 +5,7 @@
     "Seamkeep.Core",
     "Seamkeep.Player",
     "Seamkeep.World",
+    "Seamkeep.Camera",
     "Unity.InputSystem",
     "Unity.Cinemachine",
     "Unity.RenderPipelines.Universal.Runtime",

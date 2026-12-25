@@ -485,6 +485,70 @@ class SkinnedDollBuilder:
 
         self._merge(sub, mat, weight_fn, smooth=True)
 
+    def add_beanie_dome(
+        self,
+        center,
+        radii,
+        mat,
+        weight_fn,
+        u_segs=36,
+        v_segs=18,
+        rot_matrix=None,
+        taper_z=0.14,
+        bottom_tuck_angle_deg=-6.0,
+    ):
+        """Build a clean upper knit beanie dome whose lower rim tucks snugly inside the rolled cuff
+        (never protruding underneath the cuff onto the forehead or back of the head)."""
+        sub = bmesh.new()
+        rx, ry, rz = radii
+        min_lat = math.radians(bottom_tuck_angle_deg)
+        max_lat = math.pi * 0.5
+
+        ring_verts = []
+        # Latitude rings from tucked bottom rim up to just below crown pole
+        for j in range(v_segs):
+            t = j / float(v_segs)
+            lat = min_lat + (max_lat - min_lat) * t
+            cos_l = math.cos(lat)
+            sin_l = math.sin(lat)
+            # Gently curve the very bottom tucked lip inward so it buries cleanly inside the cuff torus
+            rim_tuck = 0.935 if j == 0 else (0.978 if j == 1 else 1.0)
+            t_scale = (1.0 - taper_z * max(0.0, sin_l)) * rim_tuck
+            ring = []
+            for i in range(u_segs):
+                lon = (2.0 * math.pi * i) / float(u_segs)
+                x = math.cos(lon) * cos_l * rx * t_scale
+                y = math.sin(lon) * cos_l * ry * t_scale
+                z = sin_l * rz
+                ring.append(sub.verts.new(Vector((x, y, z))))
+            ring_verts.append(ring)
+
+        top_pole = sub.verts.new(Vector((0.0, 0.0, rz)))
+        # Close bottom underside well inside the head/cuff so the dome is manifold with outward normals
+        bottom_cap_center = sub.verts.new(Vector((0.0, 0.0, math.sin(min_lat) * rz + 0.015)))
+
+        for j in range(v_segs - 1):
+            ra, rb = ring_verts[j], ring_verts[j + 1]
+            for i in range(u_segs):
+                ni = (i + 1) % u_segs
+                sub.faces.new((ra[i], ra[ni], rb[ni], rb[i]))
+
+        top_ring = ring_verts[-1]
+        for i in range(u_segs):
+            ni = (i + 1) % u_segs
+            sub.faces.new((top_ring[i], top_ring[ni], top_pole))
+
+        bot_ring = ring_verts[0]
+        for i in range(u_segs):
+            ni = (i + 1) % u_segs
+            sub.faces.new((bot_ring[ni], bot_ring[i], bottom_cap_center))
+
+        xform = Matrix.Translation(Vector(center))
+        if rot_matrix is not None:
+            xform = xform @ rot_matrix
+        bmesh.ops.transform(sub, matrix=xform, verts=sub.verts)
+        self._merge(sub, mat, weight_fn, smooth=True)
+
     def add_box_uvs(self, scale=2.0):
         uv_layer = self.bm.loops.layers.uv.verify()
         for f in self.bm.faces:
@@ -742,8 +806,8 @@ def build_seamdoll_mesh(scene):
         minor_r=0.036,
         mat="Mat_SeamDoll_Terracotta",
         weight_fn=w_neck_scarf,
-        major_segs=26,
-        minor_segs=12,
+        major_segs=38,
+        minor_segs=18,
         scale_xyz=(1.04, 1.02, 0.92),
     )
     b.add_torus(
@@ -752,8 +816,8 @@ def build_seamdoll_mesh(scene):
         minor_r=0.026,
         mat="Mat_SeamDoll_Terracotta",
         weight_fn=w_neck_scarf,
-        major_segs=24,
-        minor_segs=10,
+        major_segs=36,
+        minor_segs=16,
         scale_xyz=(1.02, 1.02, 0.85),
     )
     tail_rings = []
@@ -826,8 +890,8 @@ def build_seamdoll_mesh(scene):
         radii=HEAD_RADII,
         mat="Mat_SeamDoll_Linen",
         weight_fn=w_head,
-        u_segs=26,
-        v_segs=18,
+        u_segs=38,
+        v_segs=26,
         taper_z=HEAD_TAPER_Z,
     )
 
@@ -838,8 +902,8 @@ def build_seamdoll_mesh(scene):
             radii=(0.028, 0.036, 0.040),
             mat="Mat_SeamDoll_Linen",
             weight_fn=w_head,
-            u_segs=12,
-            v_segs=10,
+            u_segs=16,
+            v_segs=12,
         )
 
     for side in (-1.0, 1.0):
@@ -856,8 +920,8 @@ def build_seamdoll_mesh(scene):
             r_top=0.032,
             mat="Mat_SeamDoll_ButtonEye",
             weight_fn=w_eye,
-            segs=18,
-            bevel=0.004,
+            segs=28,
+            bevel=0.005,
             rot_matrix=eye_mat,
         )
         for diag in (-1.0, 1.0):
@@ -867,7 +931,7 @@ def build_seamdoll_mesh(scene):
                 size=(0.034, 0.0075, 0.006),
                 mat="Mat_SeamDoll_Cream",
                 weight_fn=w_eye,
-                bevel=0.002,
+                bevel=0.0022,
                 rot_matrix=x_rot,
             )
 
@@ -876,11 +940,11 @@ def build_seamdoll_mesh(scene):
         cheek_mat = _rotation_aligning_z_to_normal(cheek_n)
         b.add_ellipsoid(
             center=cheek_pt + cheek_n * 0.002,
-            radii=(0.034, 0.026, 0.010),
+            radii=(0.034, 0.026, 0.0095),
             mat="Mat_SeamDoll_Blush",
             weight_fn=w_head,
-            u_segs=14,
-            v_segs=8,
+            u_segs=22,
+            v_segs=12,
             rot_matrix=cheek_mat,
         )
 
@@ -890,49 +954,53 @@ def build_seamdoll_mesh(scene):
         sp, sn = _head_surface_point_and_normal(smile_dir)
         smat = _rotation_aligning_z_to_normal(sn)
         b.add_ellipsoid(
-            center=sp + sn * 0.003,
-            radii=(0.015, 0.008, 0.007),
+            center=sp + sn * 0.0028,
+            radii=(0.0155, 0.0072, 0.0068),
             mat="Mat_SeamDoll_Booties",
             weight_fn=w_head,
-            u_segs=10,
-            v_segs=6,
+            u_segs=16,
+            v_segs=10,
             rot_matrix=smat,
         )
 
-    for bx, bz_off, tilt in [(-0.075, 0.0, 0.25), (-0.022, 0.008, 0.12), (0.035, 0.005, -0.15), (0.082, -0.004, -0.28)]:
+    for bx, bz_off, tilt in [(-0.075, 0.0, 0.24), (-0.022, 0.008, 0.11), (0.035, 0.005, -0.14), (0.082, -0.004, -0.26)]:
         bang_dir = Vector((bx * 2.6, -0.92, 0.34 + bz_off)).normalized()
         bp, _ = _head_surface_point_and_normal(bang_dir)
         b.add_capsule(
-            bp + Vector((0.0, 0.01, 0.025)),
-            bp + Vector((tilt * 0.03, -0.012, -0.042)),
-            0.022,
-            0.012,
+            bp + Vector((0.0, 0.016, 0.026)),
+            bp + Vector((tilt * 0.028, -0.012, -0.044)),
+            0.021,
+            0.0105,
             "Mat_SeamDoll_Booties",
             w_head,
-            segs=10,
-            rings=3,
+            segs=16,
+            rings=5,
         )
 
+    # Surgical Beanie & Cuff Fix: upper knit dome tucks completely inside the rolled terracotta cuff
+    # so ZERO blue triangles ever emerge or jaggedly intersect the cream head below the cuff!
     beanie_rot = Euler((math.radians(-14.0), 0.0, 0.0), "XYZ").to_matrix().to_4x4()
-    b.add_ellipsoid(
-        center=HEAD_CENTER + Vector((0.0, 0.026, 0.088)),
-        radii=(0.208, 0.205, 0.175),
+    cuff_center = HEAD_CENTER + Vector((0.0, 0.016, 0.068))
+    b.add_beanie_dome(
+        center=cuff_center + Vector((0.0, 0.004, 0.008)),
+        radii=(0.204, 0.200, 0.194),
         mat="Mat_SeamDoll_Denim",
         weight_fn=w_head,
-        u_segs=24,
-        v_segs=14,
+        u_segs=38,
+        v_segs=20,
         rot_matrix=beanie_rot,
         taper_z=0.14,
+        bottom_tuck_angle_deg=-5.0,
     )
     b.add_torus(
-        center=HEAD_CENTER + Vector((0.0, 0.016, 0.068)),
-        major_r=0.188,
-        minor_r=0.036,
+        center=cuff_center,
+        major_r=0.192,
+        minor_r=0.038,
         mat="Mat_SeamDoll_Terracotta",
         weight_fn=w_head,
-        major_segs=28,
-        minor_segs=12,
-        scale_xyz=(1.03, 1.02, 0.92),
+        major_segs=42,
+        minor_segs=20,
+        scale_xyz=(1.028, 1.018, 0.96),
         rot_euler=(math.radians(-14.0), 0.0, 0.0),
     )
 
@@ -943,8 +1011,8 @@ def build_seamdoll_mesh(scene):
         radii=(0.055, 0.055, 0.049),
         mat="Mat_SeamDoll_Cream",
         weight_fn=w_pompom,
-        u_segs=16,
-        v_segs=12,
+        u_segs=22,
+        v_segs=16,
         clamp_top_z=POMPOM_TOP_Z,
     )
     for ang_deg in range(0, 360, 60):
@@ -955,8 +1023,8 @@ def build_seamdoll_mesh(scene):
             radii=(0.026, 0.026, 0.024),
             mat="Mat_SeamDoll_Cream",
             weight_fn=w_pompom,
-            u_segs=10,
-            v_segs=8,
+            u_segs=14,
+            v_segs=10,
             clamp_top_z=POMPOM_TOP_Z,
         )
 

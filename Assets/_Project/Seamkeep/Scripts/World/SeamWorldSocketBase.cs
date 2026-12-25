@@ -23,6 +23,8 @@ namespace Seamkeep.World
     /// </summary>
     public abstract class SeamWorldSocketBase : MonoBehaviour
     {
+        public const string ShowAllLabelsPrefKey = "Seamkeep_Sockets_ShowAllLabels";
+
         [Header("ERD Permanent Identity")]
         [Tooltip("Permanent human-readable Save/Load key (e.g. 'bedroom.stitch.fort_flap'). Must be unique in scene.")]
         [SerializeField] private string socketId = string.Empty;
@@ -65,36 +67,49 @@ namespace Seamkeep.World
         private void OnDrawGizmos()
         {
             if (!alwaysShowGizmo) return;
-            DrawSocketGizmosInternal(selected: false);
+
+            Color baseCol = GizmoColor;
+            Vector3 pos = transform.position;
+
+            // Clean minimal translucent dot & subtle wireframe marker when unselected (zero Scene View spam!)
+            Gizmos.color = new Color(baseCol.r, baseCol.g, baseCol.b, 0.38f);
+            Gizmos.DrawSphere(pos, 0.055f);
+            Gizmos.color = new Color(baseCol.r, baseCol.g, baseCol.b, 0.26f);
+            Gizmos.DrawWireSphere(pos, 0.14f);
+
+#if UNITY_EDITOR
+            if (EditorPrefs.GetBool(ShowAllLabelsPrefKey, false))
+            {
+                DrawSocketLabel(pos, baseCol, selected: false);
+            }
+#endif
         }
 
         private void OnDrawGizmosSelected()
         {
-            DrawSocketGizmosInternal(selected: true);
-        }
-
-        private void DrawSocketGizmosInternal(bool selected)
-        {
             Color baseCol = GizmoColor;
-            Gizmos.color = selected
-                ? new Color(baseCol.r, baseCol.g, baseCol.b, 0.98f)
-                : new Color(baseCol.r, baseCol.g, baseCol.b, 0.72f);
-
             Vector3 pos = transform.position;
+
+            Gizmos.color = new Color(baseCol.r, baseCol.g, baseCol.b, 0.96f);
             Gizmos.DrawSphere(pos, 0.08f);
             Gizmos.DrawLine(pos, pos + transform.forward * 0.45f);
-            DrawSocketGizmoGeometry(selected);
+            DrawSocketGizmoGeometry(selected: true);
 
 #if UNITY_EDITOR
-            string idLabel = HasValidSocketId ? socketId : "<UNASSIGNED socketId>";
-            Vector3 labelPos = pos + GetLabelOffset();
-            GUIStyle style = GetSceneLabelStyle(baseCol, selected);
-            Handles.Label(labelPos, $"[{GizmoShortLabel}] {idLabel}", style);
+            DrawSocketLabel(pos, baseCol, selected: true);
 #endif
         }
 
 #if UNITY_EDITOR
         private static GUIStyle _cachedLabelStyle;
+
+        private void DrawSocketLabel(Vector3 pos, Color baseCol, bool selected)
+        {
+            string idLabel = HasValidSocketId ? socketId : "<UNASSIGNED socketId>";
+            Vector3 labelPos = pos + GetLabelOffset();
+            GUIStyle style = GetSceneLabelStyle(baseCol, selected);
+            Handles.Label(labelPos, $"[{GizmoShortLabel}] {idLabel}", style);
+        }
 
         private static GUIStyle GetSceneLabelStyle(Color accent, bool selected)
         {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Seamkeep.CameraFX;
 using Seamkeep.Core;
 using Seamkeep.Player;
 using Seamkeep.World;
@@ -8,6 +9,7 @@ using Unity.Cinemachine;
 using Unity.Cinemachine.TargetTracking;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEditorInternal;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -17,8 +19,10 @@ using UnityEngine.SceneManagement;
 namespace Seamkeep.Editor
 {
     /// <summary>
-    /// SEAMKEEP Phase 4R-1 — Socket Prefab Generator, Soft Semi-Realism LookDev Kit,
-    /// Calibration Scene Builder (LookDev_SoftSemiRealism.unity), GI Baker, and PlayMode Render Capturer.
+    /// SEAMKEEP Phase 4R-1.5A — Film-Grade Soft Semi-Realism LookDev Setup:
+    /// Poly Haven CC0 HDRI IBL, custom URP 17 PlushCloth & TactileEnvironment shaders,
+    /// clean URP Depth SSAO, Dynamic Bokeh/Gaussian DoF, sunlit dust motes,
+    /// clean Scene View socket gizmos, GI baking, and 3-shot verification render capture.
     /// </summary>
     [InitializeOnLoad]
     public static class SeamkeepLookDevSetup
@@ -27,13 +31,23 @@ namespace Seamkeep.Editor
 
         private const string SeamkeepRoot = "Assets/_Project/Seamkeep";
         private const string PrefabsSocketsFolder = SeamkeepRoot + "/Prefabs/Sockets";
-        private const string DetailMapsFolder = SeamkeepRoot + "/Art/Textures/DetailMaps";
+        private const string HdriFolder = SeamkeepRoot + "/Art/Lighting/HDRI";
+        private const string VfxTexturesFolder = SeamkeepRoot + "/Art/Textures/VFX";
         private const string Cc0TexturesFolder = SeamkeepRoot + "/Art/Textures/CC0";
         private const string MasterMaterialsFolder = SeamkeepRoot + "/Art/Materials/Master";
         private const string DollMaterialsFolder = SeamkeepRoot + "/Art/Materials/SeamDoll";
+        private const string SharedMaterialsFolder = SeamkeepRoot + "/Art/Materials/Shared";
         private const string AudioSfxFolder = SeamkeepRoot + "/Audio/SFX";
         private const string SettingsFolder = SeamkeepRoot + "/Settings";
         private const string ScenesFolder = SeamkeepRoot + "/Scenes";
+
+        private const string HdriAssetPath = HdriFolder + "/HDRI_SunlitAfternoon_2k.hdr";
+        private const string SkyboxMaterialPath = HdriFolder + "/MAT_Skybox_SunlitSoft.mat";
+        private const string DustMoteTexturePath = VfxTexturesFolder + "/T_VFX_DustMoteSoft.png";
+        private const string DustMoteMaterialPath = SharedMaterialsFolder + "/MAT_VFX_DustMote.mat";
+
+        private const string PlushShaderName = "Seamkeep/PlushCloth";
+        private const string EnvShaderName = "Seamkeep/TactileEnvironment";
 
         private const string DollFbxPath = SeamkeepSprint1QA.DollFbxPath;
         private const string AnimatorControllerPath = SeamkeepSprint1QA.AnimatorControllerPath;
@@ -43,11 +57,7 @@ namespace Seamkeep.Editor
         private const string PcRendererPath = "Assets/Settings/PC_Renderer.asset";
         private const string InputActionsPath = "Assets/InputSystem_Actions.inputactions";
 
-        private const string DetailFabricPath = DetailMapsFolder + "/T_Detail_WovenFabric_N.png";
-        private const string DetailWoodPath = DetailMapsFolder + "/T_Detail_WoodGrain_N.png";
-        private const string DetailPlasterPath = DetailMapsFolder + "/T_Detail_PlasterMatte_N.png";
-
-        private const string PrefCapturePending = "Seamkeep_4R1_CapturePending";
+        private const string PrefCapturePending = "Seamkeep_4R15A_CapturePending";
         private static bool _captureActive;
         private static float _captureTimer;
         private static int _captureStep;
@@ -55,6 +65,28 @@ namespace Seamkeep.Editor
         static SeamkeepLookDevSetup()
         {
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+        }
+
+        // =====================================================================
+        // Socket Label Visibility Toggle (Defaults false — Zero Scene Clutter!)
+        // =====================================================================
+        [MenuItem("Tools/Seamkeep/Sockets/Show All Socket Labels", false, 50)]
+        public static void ToggleShowAllSocketLabels()
+        {
+            bool next = !EditorPrefs.GetBool(SeamWorldSocketBase.ShowAllLabelsPrefKey, false);
+            EditorPrefs.SetBool(SeamWorldSocketBase.ShowAllLabelsPrefKey, next);
+            Menu.SetChecked("Tools/Seamkeep/Sockets/Show All Socket Labels", next);
+            SceneView.RepaintAll();
+            Debug.Log($"[Seamkeep Sockets] Show All Socket Labels = {next}");
+        }
+
+        [MenuItem("Tools/Seamkeep/Sockets/Show All Socket Labels", true, 50)]
+        private static bool ValidateToggleShowAllSocketLabels()
+        {
+            Menu.SetChecked(
+                "Tools/Seamkeep/Sockets/Show All Socket Labels",
+                EditorPrefs.GetBool(SeamWorldSocketBase.ShowAllLabelsPrefKey, false));
+            return true;
         }
 
         // =====================================================================
@@ -172,33 +204,40 @@ namespace Seamkeep.Editor
         [MenuItem("Tools/Seamkeep/LookDev/2. Upgrade Doll & Master Materials + LookDev Profile", false, 11)]
         public static void UpgradeMaterialsAndPostProfile()
         {
-            EnsureFolder(DetailMapsFolder);
+            EnsureFolder(HdriFolder);
+            EnsureFolder(VfxTexturesFolder);
             EnsureFolder(MasterMaterialsFolder);
             EnsureFolder(SettingsFolder);
 
-            ConfigureDetailNormalImporter(DetailFabricPath);
-            ConfigureDetailNormalImporter(DetailWoodPath);
-            ConfigureDetailNormalImporter(DetailPlasterPath);
-            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-
-            Texture2D detailFabric = AssetDatabase.LoadAssetAtPath<Texture2D>(DetailFabricPath);
-            Texture2D detailWood = AssetDatabase.LoadAssetAtPath<Texture2D>(DetailWoodPath);
-            Texture2D detailPlaster = AssetDatabase.LoadAssetAtPath<Texture2D>(DetailPlasterPath);
-
-            if (detailFabric == null || detailWood == null || detailPlaster == null)
+            Shader plushShader = Shader.Find(PlushShaderName);
+            Shader envShader = Shader.Find(EnvShaderName);
+            if (plushShader == null || envShader == null)
             {
-                Debug.LogError("[Seamkeep LookDev] Missing 512px Detail Normal maps! Run Tools/Python/generate_detail_normal_maps.py first.");
+                Debug.LogError($"[Seamkeep LookDev] Custom shaders missing! Plush={plushShader != null}, Env={envShader != null}.");
+                return;
+            }
+            if (ShaderUtil.ShaderHasError(plushShader) || ShaderUtil.ShaderHasError(envShader))
+            {
+                Debug.LogError($"[Seamkeep LookDev] Custom shader compile error detected! PlushErr={ShaderUtil.ShaderHasError(plushShader)}, EnvErr={ShaderUtil.ShaderHasError(envShader)}.");
                 return;
             }
 
-            UpgradeSeamDollTactileMaterials(detailFabric, detailWood);
-            BuildMasterSoftSemiRealismMaterials(detailFabric, detailWood, detailPlaster);
-            ConfigureUrpSsaoFor14CmScale();
+            Material skyboxMat = EnsureSunlitHdriSkybox();
+            if (skyboxMat == null)
+            {
+                Debug.LogError("[Seamkeep LookDev] Failed to configure HDRI Skybox material.");
+                return;
+            }
+
+            EnsureSoftDustMoteMaterial();
+            UpgradeSeamDollPlushMaterials(plushShader, envShader);
+            BuildMasterSoftSemiRealismMaterials(plushShader, envShader);
+            ConfigureCleanUrpSsao();
             EnsureLookDevPostProcessProfile();
             EnsureLookDevLightingSettings();
 
             AssetDatabase.SaveAssets();
-            Debug.Log("[Seamkeep LookDev] Upgraded SK_SeamDoll materials, 4 Master Materials, 14 cm SSAO, and LookDev Post-FX Profile.");
+            Debug.Log("[Seamkeep LookDev] Configured Poly Haven HDRI Skybox, PlushCloth doll materials, 6 TactileEnvironment/PlushCloth Master Materials, clean Depth SSAO, and filmic ACES + SplitToning + Bokeh DoF profile.");
         }
 
         [MenuItem("Tools/Seamkeep/LookDev/3. Build & Bake LookDev_SoftSemiRealism Scene", false, 12)]
@@ -210,16 +249,23 @@ namespace Seamkeep.Editor
                 return;
             }
 
+            // Ensure socket label spam stays OFF by default
+            EditorPrefs.SetBool(SeamWorldSocketBase.ShowAllLabelsPrefKey, false);
+
             BuildAllSocketPrefabs();
             UpgradeMaterialsAndPostProfile();
 
             EnsureFolder(ScenesFolder);
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
+            Material skyboxMat = AssetDatabase.LoadAssetAtPath<Material>(SkyboxMaterialPath);
             Material matWarmOak = AssetDatabase.LoadAssetAtPath<Material>($"{MasterMaterialsFolder}/MAT_Master_WarmOak.mat");
             Material matPlaster = AssetDatabase.LoadAssetAtPath<Material>($"{MasterMaterialsFolder}/MAT_Master_MattePlaster.mat");
             Material matFabric = AssetDatabase.LoadAssetAtPath<Material>($"{MasterMaterialsFolder}/MAT_Master_SoftFabric.mat");
             Material matToyWood = AssetDatabase.LoadAssetAtPath<Material>($"{MasterMaterialsFolder}/MAT_Master_SatinToyWood.mat");
+            Material matCeramic = AssetDatabase.LoadAssetAtPath<Material>($"{MasterMaterialsFolder}/MAT_Master_GlossyCeramic.mat");
+            Material matBrass = AssetDatabase.LoadAssetAtPath<Material>($"{MasterMaterialsFolder}/MAT_Master_BrushedBrass.mat");
+            Material matDustMote = AssetDatabase.LoadAssetAtPath<Material>(DustMoteMaterialPath);
             VolumeProfile postProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(LookDevProfilePath);
             LightingSettings lightingSettings = AssetDatabase.LoadAssetAtPath<LightingSettings>(LookDevLightingPath);
 
@@ -230,25 +276,29 @@ namespace Seamkeep.Editor
             RuntimeAnimatorController dollControllerAsset = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(AnimatorControllerPath);
             SeamMovementConfig movementConfig = AssetDatabase.LoadAssetAtPath<SeamMovementConfig>(MovementConfigPath);
 
-            if (matWarmOak == null || matPlaster == null || matFabric == null || matToyWood == null
+            if (skyboxMat == null || matWarmOak == null || matPlaster == null || matFabric == null
+                || matToyWood == null || matCeramic == null || matBrass == null
                 || dollModelAsset == null || dollAvatar == null || dollControllerAsset == null || movementConfig == null)
             {
-                Debug.LogError("[Seamkeep LookDev] Missing required material, doll, or config asset!");
+                Debug.LogError("[Seamkeep LookDev] Missing required HDRI, material, doll, or config asset!");
                 return;
             }
 
-            // 1. Film-Grade Golden-Bright Afternoon Master Lighting (Warm Sun Key vs Cool Sky Shadow)
-            ConfigureMasterAfternoonLighting(lightingSettings);
-            BuildGlobalPostVolume(postProfile);
-            Camera mainCam = BuildMainCamera();
+            // 1. Film-Grade Golden-Bright Afternoon HDRI IBL + Warm Sun Key
+            ConfigureMasterAfternoonLighting(lightingSettings, skyboxMat);
+            Volume globalVolume = BuildGlobalPostVolume(postProfile);
+            UnityEngine.Camera mainCam = BuildMainCamera();
 
-            // 2. Clean LookDev Studio Stage + Real Window Cutout & Mullions + 4 Calibration Plinths/Spheres + Far Depth Columns
-            BuildLookDevStage(matWarmOak, matPlaster, matFabric, matToyWood);
+            // 2. Upgraded LookDev Studio Stage (Oak Floor, Spotless Plaster, Window Mullions, 4 Calibration Stations + Far DoF Backdrop)
+            BuildLookDevStage(matWarmOak, matPlaster, matFabric, matToyWood, matCeramic, matBrass);
 
-            // 3. Light Probes & Box-Projected Reflection Probe (Luminous Cool Shadows + Crisp Oak Specular)
+            // 3. Subtle Living Air — Feathered Sunlit Dust Motes (0 B/frame GC ParticleSystem)
+            BuildSunlitDustMotes(matDustMote);
+
+            // 4. Dense Light Probes (Warm Floor Bounce under Doll Chin!) & Box-Projected Skybox Reflection Probe
             BuildLightAndReflectionProbes();
 
-            // 4. Single Authoritative Player_SeamDoll (1/1) + Cinemachine 3 Rig
+            // 5. Single Authoritative Player_SeamDoll (1/1) + Cinemachine 3 Rig + Dynamic DoF Focus
             GameObject playerRoot = BuildPlayerSeamDoll(
                 dollModelAsset,
                 dollAvatar,
@@ -260,6 +310,10 @@ namespace Seamkeep.Editor
                 out SeamInputReader inputReader,
                 out SeamDollController dollController);
 
+            SeamDynamicDofFocus dynamicDof = mainCam.gameObject.AddComponent<SeamDynamicDofFocus>();
+            dynamicDof.ConfigureReferences(mainCam, playerRoot.transform, globalVolume);
+            EditorUtility.SetDirty(dynamicDof);
+
             CinemachineInputAxisController axisCtrl = BuildCinemachineRig(
                 cameraTarget,
                 lookActionRef,
@@ -269,7 +323,7 @@ namespace Seamkeep.Editor
                 out SeamCameraRigController camRig);
             WireCameraController(inputReader, axisCtrl, dollController, camRig);
 
-            // 5. Neat Side Display of All 8 ERD Socket Prefabs (unique lookdev.* socketIds)
+            // 6. Neat Side Display of All 8 ERD Socket Prefabs (unique lookdev.* socketIds, clean minimal gizmos!)
             PlaceSampleSocketPrefabs();
 
             Physics.SyncTransforms();
@@ -281,17 +335,18 @@ namespace Seamkeep.Editor
                 return;
             }
 
-            // 6. Bake Mixed GI + Reflection Probe synchronously
+            // 7. Bake Mixed GI + Skybox Reflection Probe synchronously
             Lightmapping.lightingSettings = lightingSettings;
             bool baked = Lightmapping.Bake();
+            DynamicGI.UpdateEnvironment();
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, LookDevScenePath);
 
-            Selection.activeGameObject = playerRoot;
+            Selection.activeGameObject = null;
             Debug.Log($"[Seamkeep LookDev] Built & baked '{LookDevScenePath}' (GI Bake={baked}, lightmaps={LightmapSettings.lightmaps.Length}).");
         }
 
-        [MenuItem("Tools/Seamkeep/LookDev/4. Capture 4R-1 LookDev Renders (PlayMode)", false, 13)]
+        [MenuItem("Tools/Seamkeep/LookDev/4. Capture 4R-1.5A LookDev Renders (PlayMode + Scene View)", false, 13)]
         public static void StartPlayModeLookDevCapture()
         {
             if (EditorSceneManager.GetActiveScene().path != LookDevScenePath)
@@ -315,70 +370,113 @@ namespace Seamkeep.Editor
             }
         }
 
-        // =====================================================================
-        // Socket Prefab Helper
-        // =====================================================================
-        private static void CreateSocketPrefab<T>(
-            string prefabName,
-            string defaultSocketId,
-            string zoneId,
-            SeamRoadmapPillar pillar,
-            string designerNote,
-            Action<GameObject, T> configure = null) where T : SeamWorldSocketBase
+        [MenuItem("Tools/Seamkeep/LookDev/5. Capture Clean Scene Gizmos Render (EditMode)", false, 14)]
+        public static void CaptureCleanSceneGizmosRender()
         {
-            GameObject root = new GameObject(prefabName);
-            try
+            if (EditorApplication.isPlaying)
             {
-                T comp = root.AddComponent<T>();
-                comp.ConfigureMetadata(defaultSocketId, zoneId, pillar, designerNote);
-                configure?.Invoke(root, comp);
+                Debug.LogWarning("[Seamkeep LookDev] Exit PlayMode before capturing Scene View gizmos.");
+                return;
+            }
 
-                string prefabPath = $"{PrefabsSocketsFolder}/{prefabName}.prefab";
-                PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
-            }
-            finally
+            EditorPrefs.SetBool(SeamWorldSocketBase.ShowAllLabelsPrefKey, false);
+            Selection.activeObject = null;
+
+            SceneView sv = SceneView.lastActiveSceneView;
+            if (sv == null)
             {
-                UnityEngine.Object.DestroyImmediate(root);
+                sv = EditorWindow.GetWindow<SceneView>();
             }
+            if (sv == null)
+            {
+                Debug.LogWarning("[Seamkeep LookDev] No SceneView available to capture gizmos.");
+                return;
+            }
+
+            sv.drawGizmos = true;
+            sv.sceneLighting = true;
+            sv.orthographic = false;
+            sv.LookAtDirect(new Vector3(4.2f, 1.2f, 1.8f), Quaternion.Euler(24f, -34f, 0f), 15.0f);
+            sv.Focus();
+            sv.Repaint();
+
+            string qaDir = Path.Combine(GetProjectRoot(), "QA_Reports");
+            Directory.CreateDirectory(qaDir);
+            string outPath = Path.Combine(qaDir, "phase4r15a_scene_gizmos_clean.png");
+
+            // Wait 3 editor frames in EditMode so SceneView finishes repainting gizmos, then read back!
+            int framesRemaining = 3;
+            void CaptureTick()
+            {
+                if (--framesRemaining > 0)
+                {
+                    sv.Repaint();
+                    return;
+                }
+                EditorApplication.update -= CaptureTick;
+
+                try
+                {
+                    Rect r = sv.position;
+                    int w = Mathf.Clamp(Mathf.RoundToInt(r.width), 320, 1920);
+                    int h = Mathf.Clamp(Mathf.RoundToInt(r.height), 240, 1200);
+                    Color[] pixels = InternalEditorUtility.ReadScreenPixel(new Vector2(r.x, r.y), w, h);
+                    if (pixels != null && pixels.Length == w * h)
+                    {
+                        Texture2D tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+                        try
+                        {
+                            tex.SetPixels(pixels);
+                            tex.Apply(false, false);
+                            File.WriteAllBytes(outPath, tex.EncodeToPNG());
+                            Debug.Log($"[Seamkeep LookDev] Captured clean Scene View gizmos render ({w}x{h}): '{outPath}'.");
+                        }
+                        finally
+                        {
+                            UnityEngine.Object.DestroyImmediate(tex);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[Seamkeep LookDev] SceneView ReadScreenPixel warning: {ex.Message}");
+                }
+            }
+
+            EditorApplication.update += CaptureTick;
         }
 
         // =====================================================================
-        // Detail Normal Import, SK_SeamDoll Tactile Upgrade & 4 Master Materials
+        // Step 1: Poly Haven CC0 HDRI Import & Panoramic Skybox Material
         // =====================================================================
-        private static void ConfigureDetailNormalImporter(string assetPath)
+        private static Material EnsureSunlitHdriSkybox()
         {
-            TextureImporter importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
-            if (importer == null) return;
+            TextureImporter importer = AssetImporter.GetAtPath(HdriAssetPath) as TextureImporter;
+            if (importer == null)
+            {
+                AssetDatabase.ImportAsset(HdriAssetPath, ImportAssetOptions.ForceSynchronousImport);
+                importer = AssetImporter.GetAtPath(HdriAssetPath) as TextureImporter;
+            }
+            if (importer == null)
+            {
+                Debug.LogError($"[Seamkeep LookDev] HDRI asset not found at '{HdriAssetPath}'. Run Tools/Python/fetch_lookdev_hdri_cc0.py first.");
+                return null;
+            }
 
             bool changed = false;
-            if (importer.textureType != TextureImporterType.NormalMap)
+            if (importer.textureType != TextureImporterType.Default) { importer.textureType = TextureImporterType.Default; changed = true; }
+            if (importer.textureShape != TextureImporterShape.Texture2D) { importer.textureShape = TextureImporterShape.Texture2D; changed = true; }
+            if (importer.sRGBTexture) { importer.sRGBTexture = false; changed = true; }
+            if (importer.maxTextureSize != 2048) { importer.maxTextureSize = 2048; changed = true; }
+            if (importer.npotScale != TextureImporterNPOTScale.None) { importer.npotScale = TextureImporterNPOTScale.None; changed = true; }
+            // Disable 2D mipmaps on panoramic skybox texture to prevent atan2 longitude wrap seam line!
+            if (importer.mipmapEnabled) { importer.mipmapEnabled = false; changed = true; }
+            if (importer.wrapModeU != TextureWrapMode.Repeat) { importer.wrapModeU = TextureWrapMode.Repeat; changed = true; }
+            if (importer.wrapModeV != TextureWrapMode.Clamp) { importer.wrapModeV = TextureWrapMode.Clamp; changed = true; }
+            if (importer.filterMode != FilterMode.Bilinear) { importer.filterMode = FilterMode.Bilinear; changed = true; }
+            if (importer.textureCompression != TextureImporterCompression.CompressedHQ)
             {
-                importer.textureType = TextureImporterType.NormalMap;
-                changed = true;
-            }
-            if (importer.maxTextureSize != 512)
-            {
-                importer.maxTextureSize = 512;
-                changed = true;
-            }
-            if (importer.wrapMode != TextureWrapMode.Repeat)
-            {
-                importer.wrapMode = TextureWrapMode.Repeat;
-                changed = true;
-            }
-            if (importer.filterMode != FilterMode.Trilinear)
-            {
-                importer.filterMode = FilterMode.Trilinear;
-                changed = true;
-            }
-            if (importer.anisoLevel != 8)
-            {
-                importer.anisoLevel = 8;
-                changed = true;
-            }
-            if (!importer.mipmapEnabled)
-            {
-                importer.mipmapEnabled = true;
+                importer.textureCompression = TextureImporterCompression.CompressedHQ;
                 changed = true;
             }
 
@@ -386,194 +484,472 @@ namespace Seamkeep.Editor
             {
                 importer.SaveAndReimport();
             }
+
+            Texture hdriTex = AssetDatabase.LoadAssetAtPath<Texture>(HdriAssetPath);
+            if (hdriTex == null)
+            {
+                Debug.LogError($"[Seamkeep LookDev] Could not load HDRI texture at '{HdriAssetPath}'.");
+                return null;
+            }
+
+            Shader skyShader = Shader.Find("Skybox/Panoramic");
+            if (skyShader == null)
+            {
+                Debug.LogError("[Seamkeep LookDev] Built-in 'Skybox/Panoramic' shader not found.");
+                return null;
+            }
+
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(SkyboxMaterialPath);
+            if (mat == null)
+            {
+                mat = new Material(skyShader);
+                AssetDatabase.CreateAsset(mat, SkyboxMaterialPath);
+            }
+            else if (mat.shader != skyShader)
+            {
+                mat.shader = skyShader;
+            }
+
+            mat.SetTexture("_MainTex", hdriTex);
+            // Skybox/Panoramic doubles _Tint (0.5 = 1.0x neutral); slight warm sunlit afternoon balance
+            mat.SetColor("_Tint", new Color(0.525f, 0.508f, 0.488f, 1.0f));
+            mat.SetFloat("_Exposure", 1.04f);
+            // Aligns kloofendal_48d_partly_cloudy_puresky sun peak (u=0.595) with Sun_GoldenAfternoon_Key (Euler 30, 58, 0)
+            mat.SetFloat("_Rotation", 246f);
+            mat.SetFloat("_Mapping", 1f);    // Latitude Longitude Layout
+            mat.SetFloat("_ImageType", 0f);  // 360 Degrees
+            mat.SetFloat("_MirrorOnBack", 0f);
+            mat.EnableKeyword("_MAPPING_LATITUDE_LONGITUDE_LAYOUT");
+            mat.DisableKeyword("_MAPPING_6_FRAMES_LAYOUT");
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
-        private static void UpgradeSeamDollTactileMaterials(Texture2D detailFabric, Texture2D detailWood)
+        // =====================================================================
+        // Soft Feathered Sunlit Dust Mote Texture & Material
+        // =====================================================================
+        private static void EnsureSoftDustMoteMaterial()
         {
-            // Strictly material-only upgrade — ZERO changes to SK_SeamDoll.fbx, rig, bones, or Avatar!
-            ApplyDollMaterialDetail("Mat_SeamDoll_Linen",      new Color(0.93f, 0.86f, 0.75f), 0.10f, 0.00f, detailFabric, 0.58f, new Vector2(10f, 10f));
-            ApplyDollMaterialDetail("Mat_SeamDoll_Denim",      new Color(0.20f, 0.35f, 0.57f), 0.12f, 0.00f, detailFabric, 0.68f, new Vector2(11f, 11f));
-            ApplyDollMaterialDetail("Mat_SeamDoll_Terracotta", new Color(0.82f, 0.33f, 0.22f), 0.09f, 0.00f, detailFabric, 0.74f, new Vector2(8f, 8f));
-            ApplyDollMaterialDetail("Mat_SeamDoll_Cream",      new Color(0.95f, 0.91f, 0.82f), 0.11f, 0.00f, detailFabric, 0.58f, new Vector2(9f, 9f));
-            ApplyDollMaterialDetail("Mat_SeamDoll_Blush",      new Color(0.88f, 0.50f, 0.44f), 0.08f, 0.00f, detailFabric, 0.42f, new Vector2(9f, 9f));
-            ApplyDollMaterialDetail("Mat_SeamDoll_Booties",    new Color(0.32f, 0.19f, 0.13f), 0.14f, 0.00f, detailFabric, 0.55f, new Vector2(10f, 10f));
-            ApplyDollMaterialDetail("Mat_SeamDoll_Thread",     new Color(0.95f, 0.82f, 0.46f), 0.14f, 0.00f, detailFabric, 0.52f, new Vector2(12f, 12f));
+            string fullTexPath = Path.Combine(GetProjectRoot(), DustMoteTexturePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(fullTexPath));
 
-            // Satin painted/turned wooden back spool + crisp glossy button eyes for unmistakable material contrast!
-            ApplyDollMaterialDetail("Mat_SeamDoll_Wood",       new Color(0.58f, 0.37f, 0.20f), 0.42f, 0.00f, detailWood,   0.72f, new Vector2(4f, 4f));
-            ApplyDollMaterialDetail("Mat_SeamDoll_ButtonEye",  new Color(0.06f, 0.05f, 0.05f), 0.78f, 0.04f, null,         0.00f, Vector2.one);
+            const int size = 64;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false, false);
+            try
+            {
+                Color32[] pixels = new Color32[size * size];
+                float half = (size - 1) * 0.5f;
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float dx = (x - half) / half;
+                        float dy = (y - half) / half;
+                        float r2 = dx * dx + dy * dy;
+                        float edge = Mathf.Clamp01(1f - Mathf.Sqrt(r2));
+                        float alpha = Mathf.Exp(-r2 * 4.2f) * edge * edge;
+                        byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(alpha * 255f), 0, 255);
+                        pixels[y * size + x] = new Color32(255, 246, 224, a);
+                    }
+                }
+                tex.SetPixels32(pixels);
+                tex.Apply(false, false);
+                File.WriteAllBytes(fullTexPath, tex.EncodeToPNG());
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(tex);
+            }
+
+            AssetDatabase.ImportAsset(DustMoteTexturePath, ImportAssetOptions.ForceSynchronousImport);
+            TextureImporter ti = AssetImporter.GetAtPath(DustMoteTexturePath) as TextureImporter;
+            if (ti != null)
+            {
+                ti.textureType = TextureImporterType.Default;
+                ti.alphaIsTransparency = true;
+                ti.maxTextureSize = 64;
+                ti.wrapMode = TextureWrapMode.Clamp;
+                ti.filterMode = FilterMode.Bilinear;
+                ti.SaveAndReimport();
+            }
+
+            Texture2D dustTex = AssetDatabase.LoadAssetAtPath<Texture2D>(DustMoteTexturePath);
+            Shader partShader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(DustMoteMaterialPath);
+            if (mat == null && partShader != null)
+            {
+                EnsureFolder(SharedMaterialsFolder);
+                mat = new Material(partShader);
+                AssetDatabase.CreateAsset(mat, DustMoteMaterialPath);
+            }
+
+            if (mat != null)
+            {
+                if (partShader != null && mat.shader != partShader) mat.shader = partShader;
+                mat.SetTexture("_BaseMap", dustTex);
+                mat.SetColor("_BaseColor", new Color(1.0f, 0.94f, 0.78f, 0.52f));
+                mat.SetFloat("_Surface", 1f);  // Transparent
+                mat.SetFloat("_Blend", 0f);    // Alpha
+                mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                mat.SetFloat("_ZWrite", 0f);
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.renderQueue = (int)RenderQueue.Transparent;
+                EditorUtility.SetDirty(mat);
+            }
         }
 
-        private static void ApplyDollMaterialDetail(
-            string matName,
+        // =====================================================================
+        // Step 3.3: Rebind SK_SeamDoll Materials to PlushCloth & TactileEnvironment
+        // =====================================================================
+        private static void UpgradeSeamDollPlushMaterials(Shader plushShader, Shader envShader)
+        {
+            // Plush cotton/linen head, arms & torso (ultra-fine silky brushed cotton/felt, zero UV pinching!)
+            ApplyPlushMaterial(
+                $"{DollMaterialsFolder}/Mat_SeamDoll_Linen.mat", plushShader,
+                baseColor: new Color(0.94f, 0.88f, 0.78f, 1f),
+                smoothness: 0.08f, metallic: 0f,
+                weaveScale: 138f, weaveNormal: 0.11f, weaveColorVar: 0.026f, weaveStyle: 0f,
+                fuzzColor: new Color(1.00f, 0.96f, 0.90f, 1f), fuzzPower: 2.3f, fuzzIntensity: 0.56f,
+                wrapAmount: 0.36f, sssTint: new Color(1.00f, 0.78f, 0.60f, 1f), sssStrength: 0.28f,
+                clearCoatMask: 0f, clearCoatSmoothness: 0.85f);
+
+            // Indigo fine knit beanie dome & brushed denim overalls
+            ApplyPlushMaterial(
+                $"{DollMaterialsFolder}/Mat_SeamDoll_Denim.mat", plushShader,
+                baseColor: new Color(0.21f, 0.36f, 0.58f, 1f),
+                smoothness: 0.09f, metallic: 0f,
+                weaveScale: 118f, weaveNormal: 0.14f, weaveColorVar: 0.032f, weaveStyle: 2f,
+                fuzzColor: new Color(0.78f, 0.88f, 1.00f, 1f), fuzzPower: 2.1f, fuzzIntensity: 0.60f,
+                wrapAmount: 0.32f, sssTint: new Color(0.58f, 0.74f, 0.98f, 1f), sssStrength: 0.22f,
+                clearCoatMask: 0f, clearCoatSmoothness: 0.85f);
+
+            // Cozy terracotta rolled knit beanie cuff, scarf & wrist cuffs (soft fuzzy knit wool)
+            ApplyPlushMaterial(
+                $"{DollMaterialsFolder}/Mat_SeamDoll_Terracotta.mat", plushShader,
+                baseColor: new Color(0.84f, 0.35f, 0.24f, 1f),
+                smoothness: 0.08f, metallic: 0f,
+                weaveScale: 96f, weaveNormal: 0.15f, weaveColorVar: 0.036f, weaveStyle: 1f,
+                fuzzColor: new Color(1.00f, 0.80f, 0.66f, 1f), fuzzPower: 2.0f, fuzzIntensity: 0.66f,
+                wrapAmount: 0.36f, sssTint: new Color(1.00f, 0.54f, 0.34f, 1f), sssStrength: 0.32f,
+                clearCoatMask: 0f, clearCoatSmoothness: 0.85f);
+
+            // Fluffy cream knit pom-pom, cross-stitch eye thread & trim
+            ApplyPlushMaterial(
+                $"{DollMaterialsFolder}/Mat_SeamDoll_Cream.mat", plushShader,
+                baseColor: new Color(0.96f, 0.92f, 0.84f, 1f),
+                smoothness: 0.09f, metallic: 0f,
+                weaveScale: 108f, weaveNormal: 0.12f, weaveColorVar: 0.030f, weaveStyle: 1f,
+                fuzzColor: new Color(1.00f, 0.98f, 0.94f, 1f), fuzzPower: 1.9f, fuzzIntensity: 0.68f,
+                wrapAmount: 0.38f, sssTint: new Color(1.00f, 0.86f, 0.70f, 1f), sssStrength: 0.26f,
+                clearCoatMask: 0f, clearCoatSmoothness: 0.85f);
+
+            // Soft rosy felt cheeks
+            ApplyPlushMaterial(
+                $"{DollMaterialsFolder}/Mat_SeamDoll_Blush.mat", plushShader,
+                baseColor: new Color(0.89f, 0.50f, 0.44f, 1f),
+                smoothness: 0.06f, metallic: 0f,
+                weaveScale: 148f, weaveNormal: 0.08f, weaveColorVar: 0.022f, weaveStyle: 0f,
+                fuzzColor: new Color(1.00f, 0.84f, 0.78f, 1f), fuzzPower: 2.2f, fuzzIntensity: 0.48f,
+                wrapAmount: 0.38f, sssTint: new Color(1.00f, 0.62f, 0.52f, 1f), sssStrength: 0.30f,
+                clearCoatMask: 0f, clearCoatSmoothness: 0.85f);
+
+            // Soft cocoa suede booties, yarn bangs & stitched smile
+            ApplyPlushMaterial(
+                $"{DollMaterialsFolder}/Mat_SeamDoll_Booties.mat", plushShader,
+                baseColor: new Color(0.32f, 0.19f, 0.13f, 1f),
+                smoothness: 0.14f, metallic: 0f,
+                weaveScale: 132f, weaveNormal: 0.10f, weaveColorVar: 0.028f, weaveStyle: 0f,
+                fuzzColor: new Color(0.88f, 0.72f, 0.58f, 1f), fuzzPower: 2.5f, fuzzIntensity: 0.42f,
+                wrapAmount: 0.30f, sssTint: new Color(0.84f, 0.54f, 0.38f, 1f), sssStrength: 0.20f,
+                clearCoatMask: 0f, clearCoatSmoothness: 0.85f);
+
+            // Golden braided thread on back spool (fine wound silk/cotton sheen)
+            ApplyPlushMaterial(
+                $"{DollMaterialsFolder}/Mat_SeamDoll_Thread.mat", plushShader,
+                baseColor: new Color(0.95f, 0.81f, 0.44f, 1f),
+                smoothness: 0.28f, metallic: 0f,
+                weaveScale: 145f, weaveNormal: 0.14f, weaveColorVar: 0.035f, weaveStyle: 1f,
+                fuzzColor: new Color(1.00f, 0.94f, 0.74f, 1f), fuzzPower: 2.3f, fuzzIntensity: 0.50f,
+                wrapAmount: 0.28f, sssTint: new Color(1.00f, 0.82f, 0.46f, 1f), sssStrength: 0.22f,
+                clearCoatMask: 0.18f, clearCoatSmoothness: 0.60f);
+
+            // Rich dark glossy resin button eyes catching crisp sunlit HDRI sky reflections!
+            ApplyPlushMaterial(
+                $"{DollMaterialsFolder}/Mat_SeamDoll_ButtonEye.mat", plushShader,
+                baseColor: new Color(0.055f, 0.045f, 0.042f, 1f),
+                smoothness: 0.84f, metallic: 0.04f,
+                weaveScale: 40f, weaveNormal: 0.00f, weaveColorVar: 0.00f, weaveStyle: 0f,
+                fuzzColor: Color.black, fuzzPower: 4.0f, fuzzIntensity: 0.00f,
+                wrapAmount: 0.00f, sssTint: Color.black, sssStrength: 0.00f,
+                clearCoatMask: 1.00f, clearCoatSmoothness: 0.92f);
+
+            // Turned warm satin wooden back spool (TactileEnvironment)
+            Texture2D woodDiff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Cc0TexturesFolder}/Wood_Furniture/diffuse_2k.png");
+            Texture2D woodNorm = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Cc0TexturesFolder}/Wood_Furniture/nor_gl_2k.png");
+            ApplyEnvMaterial(
+                $"{DollMaterialsFolder}/Mat_SeamDoll_Wood.mat", envShader,
+                baseColor: new Color(0.76f, 0.52f, 0.30f, 1f),
+                baseMap: woodDiff, baseTiling: new Vector2(2f, 2f),
+                bumpMap: woodNorm, bumpScale: 0.28f,
+                metallicGlossMap: null, metallic: 0f, smoothness: 0.44f,
+                useWorldSpaceUv: false, worldUvScale: 1.0f,
+                macroScale: 1.2f, macroRoughVar: 0.05f, macroAlbedoVar: 0.025f,
+                microGrainScale: 28f, microNormalStrength: 0.05f,
+                ambientBounceTint: new Color(0.86f, 0.91f, 1.0f, 1f), ambientBounceStrength: 0.18f,
+                warmHighlightBoost: 0.15f);
+        }
+
+        private static void BuildMasterSoftSemiRealismMaterials(Shader plushShader, Shader envShader)
+        {
+            Texture2D oakDiff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Cc0TexturesFolder}/Floor_WarmOak/diffuse_2k.png");
+            Texture2D oakNorm = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Cc0TexturesFolder}/Floor_WarmOak/nor_gl_2k.png");
+            Texture2D oakMask = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Cc0TexturesFolder}/Floor_WarmOak/mask_urp.png");
+            Texture2D woodDiff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Cc0TexturesFolder}/Wood_Furniture/diffuse_2k.png");
+            Texture2D woodNorm = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Cc0TexturesFolder}/Wood_Furniture/nor_gl_2k.png");
+
+            // 1. MAT_Master_WarmOak — Crisp calibrated honey-oak planks (world-space triplanar = zero stretching!)
+            ApplyEnvMaterial(
+                $"{MasterMaterialsFolder}/MAT_Master_WarmOak.mat", envShader,
+                baseColor: new Color(0.95f, 0.85f, 0.72f, 1f),
+                baseMap: oakDiff, baseTiling: Vector2.one,
+                bumpMap: oakNorm, bumpScale: 0.28f,
+                metallicGlossMap: oakMask, metallic: 0f, smoothness: 0.76f, // Multiplied by oakMask.A (~0.72) -> ~0.55 varied satin sheen!
+                useWorldSpaceUv: true, worldUvScale: 0.15f,
+                macroScale: 0.26f, macroRoughVar: 0.10f, macroAlbedoVar: 0.035f,
+                microGrainScale: 22f, microNormalStrength: 0.07f,
+                ambientBounceTint: new Color(0.82f, 0.89f, 1.00f, 1f), ambientBounceStrength: 0.24f,
+                warmHighlightBoost: 0.18f);
+
+            // 2. MAT_Master_MattePlaster — Spotless warm ivory architectural plaster (ZERO dirty wall blotches!)
+            ApplyEnvMaterial(
+                $"{MasterMaterialsFolder}/MAT_Master_MattePlaster.mat", envShader,
+                baseColor: new Color(0.95f, 0.925f, 0.885f, 1f),
+                baseMap: null, baseTiling: Vector2.one,
+                bumpMap: null, bumpScale: 0f,
+                metallicGlossMap: null, metallic: 0f, smoothness: 0.10f,
+                useWorldSpaceUv: false, worldUvScale: 0.25f,
+                macroScale: 0.20f, macroRoughVar: 0.04f, macroAlbedoVar: 0.018f,
+                microGrainScale: 26f, microNormalStrength: 0.025f,
+                ambientBounceTint: new Color(0.80f, 0.88f, 1.00f, 1f), ambientBounceStrength: 0.30f,
+                warmHighlightBoost: 0.02f);
+
+            // 3. MAT_Master_SoftFabric — Plush slate-blue woven cloth (Seamkeep/PlushCloth!)
+            ApplyPlushMaterial(
+                $"{MasterMaterialsFolder}/MAT_Master_SoftFabric.mat", plushShader,
+                baseColor: new Color(0.32f, 0.50f, 0.76f, 1f),
+                smoothness: 0.09f, metallic: 0f,
+                weaveScale: 48f, weaveNormal: 0.14f, weaveColorVar: 0.035f, weaveStyle: 0f,
+                fuzzColor: new Color(0.86f, 0.93f, 1.00f, 1f), fuzzPower: 2.1f, fuzzIntensity: 0.62f,
+                wrapAmount: 0.36f, sssTint: new Color(0.66f, 0.80f, 1.00f, 1f), sssStrength: 0.24f,
+                clearCoatMask: 0f, clearCoatSmoothness: 0.85f);
+
+            // 4. MAT_Master_SatinToyWood — Warm painted terracotta-cedar satin craft wood
+            ApplyEnvMaterial(
+                $"{MasterMaterialsFolder}/MAT_Master_SatinToyWood.mat", envShader,
+                baseColor: new Color(0.86f, 0.54f, 0.36f, 1f),
+                baseMap: woodDiff, baseTiling: Vector2.one,
+                bumpMap: woodNorm, bumpScale: 0.24f,
+                metallicGlossMap: null, metallic: 0f, smoothness: 0.42f,
+                useWorldSpaceUv: true, worldUvScale: 0.36f,
+                macroScale: 0.42f, macroRoughVar: 0.07f, macroAlbedoVar: 0.03f,
+                microGrainScale: 24f, microNormalStrength: 0.055f,
+                ambientBounceTint: new Color(0.85f, 0.90f, 1.00f, 1f), ambientBounceStrength: 0.22f,
+                warmHighlightBoost: 0.14f);
+
+            // 5. MAT_Master_GlossyCeramic — Glazed cream porcelain showcasing HDRI sky/cloud reflections!
+            ApplyEnvMaterial(
+                $"{MasterMaterialsFolder}/MAT_Master_GlossyCeramic.mat", envShader,
+                baseColor: new Color(0.95f, 0.92f, 0.86f, 1f),
+                baseMap: null, baseTiling: Vector2.one,
+                bumpMap: null, bumpScale: 0f,
+                metallicGlossMap: null, metallic: 0f, smoothness: 0.88f,
+                useWorldSpaceUv: false, worldUvScale: 1.0f,
+                macroScale: 0.45f, macroRoughVar: 0.025f, macroAlbedoVar: 0.012f,
+                microGrainScale: 32f, microNormalStrength: 0.008f,
+                ambientBounceTint: new Color(0.84f, 0.90f, 1.00f, 1f), ambientBounceStrength: 0.18f,
+                warmHighlightBoost: 0.12f);
+
+            // 6. MAT_Master_BrushedBrass — Storybook heirloom brushed brass catching rich HDRI IBL reflections!
+            ApplyEnvMaterial(
+                $"{MasterMaterialsFolder}/MAT_Master_BrushedBrass.mat", envShader,
+                baseColor: new Color(0.88f, 0.70f, 0.40f, 1f),
+                baseMap: null, baseTiling: Vector2.one,
+                bumpMap: null, bumpScale: 0f,
+                metallicGlossMap: null, metallic: 0.92f, smoothness: 0.70f,
+                useWorldSpaceUv: false, worldUvScale: 1.0f,
+                macroScale: 0.65f, macroRoughVar: 0.07f, macroAlbedoVar: 0.025f,
+                microGrainScale: 38f, microNormalStrength: 0.045f,
+                ambientBounceTint: new Color(0.86f, 0.90f, 1.00f, 1f), ambientBounceStrength: 0.12f,
+                warmHighlightBoost: 0.16f);
+        }
+
+        private static void ApplyPlushMaterial(
+            string path,
+            Shader plushShader,
             Color baseColor,
             float smoothness,
             float metallic,
-            Texture2D detailNormal,
-            float detailNormalScale,
-            Vector2 detailTiling)
+            float weaveScale,
+            float weaveNormal,
+            float weaveColorVar,
+            float weaveStyle,
+            Color fuzzColor,
+            float fuzzPower,
+            float fuzzIntensity,
+            float wrapAmount,
+            Color sssTint,
+            float sssStrength,
+            float clearCoatMask,
+            float clearCoatSmoothness)
         {
-            string path = $"{DollMaterialsFolder}/{matName}.mat";
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (mat == null)
             {
-                Debug.LogWarning($"[Seamkeep LookDev] Doll material not found: '{path}'.");
-                return;
+                mat = new Material(plushShader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (mat.shader != plushShader)
+            {
+                mat.shader = plushShader;
             }
 
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
-            if (urpLit != null && mat.shader != urpLit) mat.shader = urpLit;
+            // Clear stale URP/Lit keywords & detail normal bindings
+            mat.DisableKeyword("_DETAIL_MULX2");
+            mat.DisableKeyword("_DETAIL_SCALED");
+            mat.DisableKeyword("_NORMALMAP");
+            mat.DisableKeyword("_METALLICSPECGLOSSMAP");
 
+            mat.SetTexture("_BaseMap", null);
+            mat.SetTextureScale("_BaseMap", Vector2.one);
+            mat.SetTextureOffset("_BaseMap", Vector2.zero);
             mat.SetColor("_BaseColor", baseColor);
             mat.SetFloat("_Smoothness", smoothness);
             mat.SetFloat("_Metallic", metallic);
-            mat.SetFloat("_SpecularHighlights", 1f);
-            mat.SetFloat("_EnvironmentReflections", 1f);
+            mat.SetFloat("_UseNormalMap", 0f);
+            mat.SetTexture("_BumpMap", null);
+            mat.SetTexture("_OcclusionMap", null);
+            mat.SetFloat("_OcclusionStrength", 1f);
 
-            if (detailNormal != null)
-            {
-                mat.SetTexture("_DetailAlbedoMap", null);
-                mat.SetFloat("_DetailAlbedoMapScale", 1.0f);
-                mat.SetTextureScale("_DetailAlbedoMap", detailTiling);
-                mat.SetTextureOffset("_DetailAlbedoMap", Vector2.zero);
-                mat.SetTexture("_DetailNormalMap", detailNormal);
-                mat.SetFloat("_DetailNormalMapScale", detailNormalScale);
-                mat.EnableKeyword("_DETAIL_MULX2");
-                mat.DisableKeyword("_DETAIL_SCALED");
-            }
-            else
-            {
-                mat.SetTexture("_DetailNormalMap", null);
-                mat.SetFloat("_DetailNormalMapScale", 0f);
-                mat.DisableKeyword("_DETAIL_MULX2");
-                mat.DisableKeyword("_DETAIL_SCALED");
-            }
+            mat.SetFloat("_WeaveScale", weaveScale);
+            mat.SetFloat("_WeaveNormalStrength", weaveNormal);
+            mat.SetFloat("_WeaveColorVar", weaveColorVar);
+            mat.SetFloat("_WeaveStyle", weaveStyle);
+
+            mat.SetColor("_FuzzColor", fuzzColor);
+            mat.SetFloat("_FuzzPower", fuzzPower);
+            mat.SetFloat("_FuzzIntensity", fuzzIntensity);
+
+            mat.SetFloat("_WrapAmount", wrapAmount);
+            mat.SetColor("_SubsurfaceTint", sssTint);
+            mat.SetFloat("_SubsurfaceStrength", sssStrength);
+
+            mat.SetFloat("_ClearCoatMask", clearCoatMask);
+            mat.SetFloat("_ClearCoatSmoothness", clearCoatSmoothness);
+            mat.SetColor("_EmissionColor", Color.black);
 
             EditorUtility.SetDirty(mat);
         }
 
-        private static void BuildMasterSoftSemiRealismMaterials(
-            Texture2D detailFabric,
-            Texture2D detailWood,
-            Texture2D detailPlaster)
-        {
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
-            if (urpLit == null) return;
-
-            Texture2D oakDiff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Cc0TexturesFolder}/Floor_WarmOak/diffuse_2k.png");
-            Texture2D oakNorm = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Cc0TexturesFolder}/Floor_WarmOak/nor_gl_2k.png");
-            Texture2D plasterNorm = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Cc0TexturesFolder}/Wall_Plaster/nor_gl_2k.png");
-            Texture2D fabricDiff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Cc0TexturesFolder}/Fabric_Linen/diffuse_2k.png");
-            Texture2D fabricNorm = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Cc0TexturesFolder}/Fabric_Linen/nor_gl_2k.png");
-            Texture2D woodDiff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Cc0TexturesFolder}/Wood_Furniture/diffuse_2k.png");
-            Texture2D woodNorm = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Cc0TexturesFolder}/Wood_Furniture/nor_gl_2k.png");
-
-            // 1. MAT_Master_WarmOak (rich warm oak + T_Detail_WoodGrain_N, Smoothness 0.54 so sunlight glides across!)
-            CreateOrUpdateMasterMaterial(
-                urpLit, "MAT_Master_WarmOak",
-                baseColor: new Color(0.96f, 0.87f, 0.74f),
-                baseMap: oakDiff, baseTiling: new Vector2(4f, 5f),
-                bumpMap: oakNorm, bumpScale: 0.48f,
-                detailNormal: detailWood, detailScale: 0.75f, detailTiling: new Vector2(18f, 22f),
-                smoothness: 0.54f, metallic: 0f);
-
-            // 2. MAT_Master_MattePlaster (soft warm off-white #EFE8DC + T_Detail_PlasterMatte_N, Smoothness 0.10)
-            CreateOrUpdateMasterMaterial(
-                urpLit, "MAT_Master_MattePlaster",
-                baseColor: new Color(0.937f, 0.910f, 0.863f), // #EFE8DC
-                baseMap: null, baseTiling: new Vector2(2f, 2f),
-                bumpMap: plasterNorm, bumpScale: 0.22f,
-                detailNormal: detailPlaster, detailScale: 0.82f, detailTiling: new Vector2(10f, 10f),
-                smoothness: 0.10f, metallic: 0f);
-
-            // 3. MAT_Master_SoftFabric (muted warm denim + T_Detail_WovenFabric_N, Smoothness 0.09)
-            CreateOrUpdateMasterMaterial(
-                urpLit, "MAT_Master_SoftFabric",
-                baseColor: new Color(0.42f, 0.62f, 0.88f),
-                baseMap: fabricDiff, baseTiling: new Vector2(2f, 2f),
-                bumpMap: fabricNorm, bumpScale: 0.38f,
-                detailNormal: detailFabric, detailScale: 0.78f, detailTiling: new Vector2(9f, 9f),
-                smoothness: 0.09f, metallic: 0f);
-
-            // 4. MAT_Master_SatinToyWood (warm painted toy wood + T_Detail_WoodGrain_N, Smoothness 0.38)
-            CreateOrUpdateMasterMaterial(
-                urpLit, "MAT_Master_SatinToyWood",
-                baseColor: new Color(0.84f, 0.52f, 0.34f),
-                baseMap: woodDiff, baseTiling: new Vector2(1.5f, 1.5f),
-                bumpMap: woodNorm, bumpScale: 0.36f,
-                detailNormal: detailWood, detailScale: 0.70f, detailTiling: new Vector2(6f, 6f),
-                smoothness: 0.38f, metallic: 0f);
-        }
-
-        private static void CreateOrUpdateMasterMaterial(
-            Shader urpLit,
-            string matName,
+        private static void ApplyEnvMaterial(
+            string path,
+            Shader envShader,
             Color baseColor,
             Texture2D baseMap,
             Vector2 baseTiling,
             Texture2D bumpMap,
             float bumpScale,
-            Texture2D detailNormal,
-            float detailScale,
-            Vector2 detailTiling,
+            Texture2D metallicGlossMap,
+            float metallic,
             float smoothness,
-            float metallic)
+            bool useWorldSpaceUv,
+            float worldUvScale,
+            float macroScale,
+            float macroRoughVar,
+            float macroAlbedoVar,
+            float microGrainScale,
+            float microNormalStrength,
+            Color ambientBounceTint,
+            float ambientBounceStrength,
+            float warmHighlightBoost)
         {
-            string path = $"{MasterMaterialsFolder}/{matName}.mat";
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (mat == null)
             {
-                mat = new Material(urpLit);
+                mat = new Material(envShader);
                 AssetDatabase.CreateAsset(mat, path);
             }
-            else if (mat.shader != urpLit)
+            else if (mat.shader != envShader)
             {
-                mat.shader = urpLit;
+                mat.shader = envShader;
             }
+
+            mat.DisableKeyword("_DETAIL_MULX2");
+            mat.DisableKeyword("_DETAIL_SCALED");
+            mat.DisableKeyword("_OCCLUSIONMAP");
 
             mat.SetColor("_BaseColor", baseColor);
             mat.SetTexture("_BaseMap", baseMap);
             mat.SetTextureScale("_BaseMap", baseTiling);
             mat.SetTextureOffset("_BaseMap", Vector2.zero);
 
-            mat.SetTexture("_MetallicGlossMap", null);
-            mat.DisableKeyword("_METALLICSPECGLOSSMAP");
-            mat.SetFloat("_Metallic", metallic);
-            mat.SetFloat("_Smoothness", smoothness);
-            mat.SetFloat("_SpecularHighlights", 1f);
-            mat.SetFloat("_EnvironmentReflections", 1f);
-
-            if (bumpMap != null)
+            if (bumpMap != null && bumpScale > 0.001f)
             {
                 mat.SetTexture("_BumpMap", bumpMap);
                 mat.SetFloat("_BumpScale", bumpScale);
+                mat.SetFloat("_UseNormalMap", 1f);
                 mat.EnableKeyword("_NORMALMAP");
             }
             else
             {
                 mat.SetTexture("_BumpMap", null);
+                mat.SetFloat("_BumpScale", 0f);
+                mat.SetFloat("_UseNormalMap", 0f);
                 mat.DisableKeyword("_NORMALMAP");
             }
 
-            if (detailNormal != null)
+            if (metallicGlossMap != null)
             {
-                mat.SetTexture("_DetailAlbedoMap", null);
-                mat.SetFloat("_DetailAlbedoMapScale", 1.0f);
-                mat.SetTextureScale("_DetailAlbedoMap", detailTiling);
-                mat.SetTextureOffset("_DetailAlbedoMap", Vector2.zero);
-                mat.SetTexture("_DetailNormalMap", detailNormal);
-                mat.SetFloat("_DetailNormalMapScale", detailScale);
-                mat.EnableKeyword("_DETAIL_MULX2");
-                mat.DisableKeyword("_DETAIL_SCALED");
+                mat.SetTexture("_MetallicGlossMap", metallicGlossMap);
+                mat.SetFloat("_UseMetallicGlossMap", 1f);
+                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
             }
+            else
+            {
+                mat.SetTexture("_MetallicGlossMap", null);
+                mat.SetFloat("_UseMetallicGlossMap", 0f);
+                mat.DisableKeyword("_METALLICSPECGLOSSMAP");
+            }
+
+            mat.SetFloat("_Metallic", metallic);
+            mat.SetFloat("_Smoothness", smoothness);
+            mat.SetTexture("_OcclusionMap", null);
+            mat.SetFloat("_UseOcclusionMap", 0f);
+            mat.SetFloat("_OcclusionStrength", 1f);
+
+            mat.SetFloat("_UseWorldSpaceUV", useWorldSpaceUv ? 1f : 0f);
+            if (useWorldSpaceUv) mat.EnableKeyword("_WORLD_SPACE_UV");
+            else mat.DisableKeyword("_WORLD_SPACE_UV");
+            mat.SetFloat("_WorldUVScale", worldUvScale);
+
+            mat.SetFloat("_MacroScale", macroScale);
+            mat.SetFloat("_MacroRoughnessVar", macroRoughVar);
+            mat.SetFloat("_MacroAlbedoVar", macroAlbedoVar);
+            mat.SetFloat("_MicroGrainScale", microGrainScale);
+            mat.SetFloat("_MicroNormalStrength", microNormalStrength);
+
+            mat.SetColor("_AmbientBounceTint", ambientBounceTint);
+            mat.SetFloat("_AmbientBounceStrength", ambientBounceStrength);
+            mat.SetFloat("_WarmHighlightBoost", warmHighlightBoost);
+            mat.SetColor("_EmissionColor", Color.black);
 
             EditorUtility.SetDirty(mat);
         }
 
         // =====================================================================
-        // URP 14 cm Scale SSAO & Soft Semi-Realism Post-Processing Profile
+        // Step 4.2: Clean URP Depth SSAO & Filmic ACES + SplitToning + Bokeh Profile
         // =====================================================================
-        private static void ConfigureUrpSsaoFor14CmScale()
+        private static void ConfigureCleanUrpSsao()
         {
             ScriptableRendererData rendererData = AssetDatabase.LoadAssetAtPath<ScriptableRendererData>(PcRendererPath);
             if (rendererData == null)
@@ -594,13 +970,13 @@ namespace Seamkeep.Editor
                     if (settings != null)
                     {
                         SetPropBool(settings, "Downsample", true);
-                        SetPropBool(settings, "AfterOpaque", true); // Crisp contact AO in Soft Semi-Realism
-                        SetPropInt(settings, "Source", 1);          // DepthNormals
-                        SetPropInt(settings, "NormalSamples", 1);   // Medium
-                        SetPropFloat(settings, "Intensity", 0.48f);
-                        SetPropFloat(settings, "DirectLightingStrength", 0.10f);
-                        SetPropFloat(settings, "Radius", 0.35f);    // Tight 14 cm doll-scale radius!
-                        SetPropInt(settings, "Samples", 1);         // Medium
+                        SetPropBool(settings, "AfterOpaque", true);
+                        SetPropInt(settings, "Source", 0);          // Depth = 0 -> SPOTLESS sunlit walls, zero bump smudges!
+                        SetPropInt(settings, "NormalSamples", 2);   // High reconstructed depth normals
+                        SetPropFloat(settings, "Intensity", 0.36f);
+                        SetPropFloat(settings, "DirectLightingStrength", 0.40f);
+                        SetPropFloat(settings, "Radius", 0.22f);    // Tight 14 cm doll-scale contact creases!
+                        SetPropInt(settings, "Samples", 1);         // Medium (8 samples)
                         SetPropInt(settings, "BlurQuality", 0);     // High bilateral
                         SetPropFloat(settings, "Falloff", 75f);
                     }
@@ -626,43 +1002,56 @@ namespace Seamkeep.Editor
             tonemap.mode.overrideState = true;
             tonemap.mode.value = TonemappingMode.ACES;
 
+            if (!profile.TryGet(out SplitToning split)) split = profile.Add<SplitToning>(overrides: true);
+            split.active = true;
+            split.highlights.overrideState = true;
+            split.highlights.value = new Color(1.00f, 0.95f, 0.87f, 1.0f); // Warm sunlit golden highlights
+            split.shadows.overrideState = true;
+            split.shadows.value = new Color(0.84f, 0.91f, 1.00f, 1.0f);    // Soft cool slate-blue shadows
+            split.balance.overrideState = true;
+            split.balance.value = 6.0f;
+
             if (!profile.TryGet(out Bloom bloom)) bloom = profile.Add<Bloom>(overrides: true);
             bloom.active = true;
             bloom.threshold.overrideState = true;
-            bloom.threshold.value = 1.20f;
+            bloom.threshold.value = 1.10f;
             bloom.intensity.overrideState = true;
-            bloom.intensity.value = 0.18f;
+            bloom.intensity.value = 0.22f;
             bloom.scatter.overrideState = true;
-            bloom.scatter.value = 0.62f;
+            bloom.scatter.value = 0.72f;
+            bloom.highQualityFiltering.overrideState = true;
+            bloom.highQualityFiltering.value = true;
 
             if (!profile.TryGet(out ColorAdjustments colorAdj)) colorAdj = profile.Add<ColorAdjustments>(overrides: true);
             colorAdj.active = true;
             colorAdj.postExposure.overrideState = true;
-            colorAdj.postExposure.value = 0.10f;
+            colorAdj.postExposure.value = 0.08f;
             colorAdj.contrast.overrideState = true;
-            colorAdj.contrast.value = 8.0f;
+            colorAdj.contrast.value = 7.0f;
             colorAdj.saturation.overrideState = true;
             colorAdj.saturation.value = 6.0f;
 
             if (!profile.TryGet(out Vignette vignette)) vignette = profile.Add<Vignette>(overrides: true);
             vignette.active = true;
             vignette.intensity.overrideState = true;
-            vignette.intensity.value = 0.12f;
+            vignette.intensity.value = 0.10f;
             vignette.smoothness.overrideState = true;
-            vignette.smoothness.value = 0.48f;
+            vignette.smoothness.value = 0.50f;
 
             if (!profile.TryGet(out DepthOfField dof)) dof = profile.Add<DepthOfField>(overrides: true);
             dof.active = true;
             dof.mode.overrideState = true;
-            dof.mode.value = DepthOfFieldMode.Gaussian;
-            dof.gaussianStart.overrideState = true;
-            dof.gaussianStart.value = 14.0f;
-            dof.gaussianEnd.overrideState = true;
-            dof.gaussianEnd.value = 34.0f;
-            dof.gaussianMaxRadius.overrideState = true;
-            dof.gaussianMaxRadius.value = 0.95f;
-            dof.highQualitySampling.overrideState = true;
-            dof.highQualitySampling.value = true;
+            dof.mode.value = DepthOfFieldMode.Bokeh;
+            dof.focusDistance.overrideState = true;
+            dof.focusDistance.value = 4.2f;
+            dof.focalLength.overrideState = true;
+            dof.focalLength.value = 42.0f;
+            dof.aperture.overrideState = true;
+            dof.aperture.value = 3.2f;
+            dof.bladeCount.overrideState = true;
+            dof.bladeCount.value = 6;
+            dof.bladeCurvature.overrideState = true;
+            dof.bladeCurvature.value = 1.0f;
 
             EditorUtility.SetDirty(profile);
             return profile;
@@ -682,16 +1071,16 @@ namespace Seamkeep.Editor
             ls.realtimeGI = false;
             ls.mixedBakeMode = MixedLightingMode.IndirectOnly;
             ls.lightmapMaxSize = 512;
-            ls.lightmapResolution = 8f;
+            ls.lightmapResolution = 10f;
             ls.lightmapPadding = 4;
             ls.directSampleCount = 32;
             ls.indirectSampleCount = 128;
-            ls.environmentSampleCount = 64;
-            ls.maxBounces = 2;
+            ls.environmentSampleCount = 128;
+            ls.maxBounces = 3; // Rich honey-oak floor bounce upward under doll's chin & walls!
             ls.ao = true;
-            ls.aoMaxDistance = 0.85f;
-            ls.aoExponentDirect = 0.45f;
-            ls.aoExponentIndirect = 0.85f;
+            ls.aoMaxDistance = 0.65f;
+            ls.aoExponentDirect = 0.30f;
+            ls.aoExponentIndirect = 0.70f;
             ls.lightmapCompression = LightmapCompression.NormalQuality;
 
             EditorUtility.SetDirty(ls);
@@ -699,41 +1088,38 @@ namespace Seamkeep.Editor
         }
 
         // =====================================================================
-        // Master Golden-Bright Afternoon Lighting & Studio Stage Geometry
+        // HDRI Skybox IBL, Warm Golden Afternoon Key Light & Studio Stage
         // =====================================================================
-        private static void ConfigureMasterAfternoonLighting(LightingSettings lightingSettings)
+        private static void ConfigureMasterAfternoonLighting(LightingSettings lightingSettings, Material skyboxMat)
         {
             Lightmapping.lightingSettings = lightingSettings;
-            RenderSettings.skybox = null;
-            RenderSettings.ambientMode = AmbientMode.Trilight;
-            // Cool-Soft Sky Gradient scaled by 0.78 intensity: true Warm Key vs Cool Shadow depth!
-            const float ambScale = 0.78f;
-            RenderSettings.ambientSkyColor = new Color(0.608f, 0.722f, 0.847f) * ambScale;     // #9BB8D8
-            RenderSettings.ambientEquatorColor = new Color(0.875f, 0.831f, 0.769f) * ambScale; // #DFD4C4
-            RenderSettings.ambientGroundColor = new Color(0.494f, 0.416f, 0.345f) * ambScale;  // #7E6A58
-            RenderSettings.ambientIntensity = ambScale;
+            RenderSettings.skybox = skyboxMat;
+            RenderSettings.ambientMode = AmbientMode.Skybox;
+            RenderSettings.ambientIntensity = 0.92f;
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
+            RenderSettings.reflectionIntensity = 1.0f;
+            RenderSettings.reflectionBounces = 2;
             RenderSettings.fog = false;
 
             GameObject root = new GameObject("LookDev_Lighting");
 
-            // Single Authoritative Warm Afternoon Key Sun (1 Directional Shadow Caster, 0 Local Shadow Casters)
+            // Single Authoritative Warm Golden Afternoon Key Sun (1 Directional Shadow Caster, 0 Local Shadow Casters)
             GameObject sunGo = new GameObject("Sun_GoldenAfternoon_Key");
             sunGo.transform.SetParent(root.transform, false);
-            // Shines from West-South-Up (+X, +Z direction) right through our West Window Mullion Cutout!
             sunGo.transform.rotation = Quaternion.Euler(30f, 58f, 0f);
             Light sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.lightmapBakeType = LightmapBakeType.Mixed;
-            sun.color = new Color(1.000f, 0.894f, 0.737f); // #FFE4BC warm golden afternoon sun
-            sun.intensity = 2.80f;
+            sun.color = new Color(1.000f, 0.886f, 0.722f); // #FFE2B8 warm golden afternoon sunlight
+            sun.intensity = 3.00f;
             sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.62f;
-            sun.shadowBias = 0.035f;
-            sun.shadowNormalBias = 0.24f;
+            sun.shadowStrength = 0.58f;
+            sun.shadowBias = 0.025f;
+            sun.shadowNormalBias = 0.18f; // Tight 10x scale shadow grounding without peter-panning
             RenderSettings.sun = sun;
         }
 
-        private static void BuildGlobalPostVolume(VolumeProfile profile)
+        private static Volume BuildGlobalPostVolume(VolumeProfile profile)
         {
             GameObject volGo = new GameObject("Global_PostProcessVolume");
             volGo.layer = 0;
@@ -742,18 +1128,19 @@ namespace Seamkeep.Editor
             vol.priority = 1f;
             vol.weight = 1f;
             vol.sharedProfile = profile;
+            return vol;
         }
 
-        private static Camera BuildMainCamera()
+        private static UnityEngine.Camera BuildMainCamera()
         {
             GameObject camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             camGo.transform.position = new Vector3(0f, 1.88f, -3.85f);
             camGo.transform.LookAt(new Vector3(0f, 1.15f, 0f), Vector3.up);
 
-            Camera cam = camGo.AddComponent<Camera>();
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.608f, 0.722f, 0.847f, 1f); // Soft cool sky #9BB8D8
+            UnityEngine.Camera cam = camGo.AddComponent<UnityEngine.Camera>();
+            cam.clearFlags = CameraClearFlags.Skybox; // Real sunlit Poly Haven HDRI Skybox!
+            cam.backgroundColor = new Color(0.55f, 0.72f, 0.90f, 1f);
             cam.fieldOfView = 50f;
             cam.nearClipPlane = 0.08f;
             cam.farClipPlane = 200f;
@@ -776,11 +1163,17 @@ namespace Seamkeep.Editor
             return cam;
         }
 
-        private static void BuildLookDevStage(Material matWarmOak, Material matPlaster, Material matFabric, Material matToyWood)
+        private static void BuildLookDevStage(
+            Material matWarmOak,
+            Material matPlaster,
+            Material matFabric,
+            Material matToyWood,
+            Material matCeramic,
+            Material matBrass)
         {
             GameObject stageRoot = new GameObject("LookDev_Stage");
 
-            // 1. Warm Oak Floor Platform (top flush at Y = 0.000)
+            // 1. Calibrated Honey-Oak Floor Platform (top flush at Y = 0.000, unstretched world-space oak planks!)
             GameObject floor = CreateStaticBox(
                 "Stage_WarmOak_Floor", stageRoot.transform,
                 new Vector3(0f, -0.25f, 10f), new Vector3(26f, 0.50f, 52f),
@@ -790,9 +1183,7 @@ namespace Seamkeep.Editor
             surfSo.FindProperty("surfaceKind").enumValueIndex = (int)SeamSurfaceKind.Wood;
             surfSo.ApplyModifiedPropertiesWithoutUndo();
 
-            // 2. West Wall with Real Architectural Window Cutout & Mullions (casts sunlit golden window patches!)
-            //    Wall plane at X = -6.8, spanning Z = -8..+14, Y = 0..10
-            //    Window opening: Z = -4.2..+4.2, Y = 1.6..7.6 (sun at 30 deg pitch, 58 deg yaw streams directly onto doll & spheres!)
+            // 2. West Wall with Real Architectural Window Cutout & Mullions (casts warm sunlit window patches!)
             GameObject windowWall = new GameObject("Stage_WindowWall_West");
             windowWall.transform.SetParent(stageRoot.transform, false);
             CreateStaticBox("Wall_West_SillLower", windowWall.transform, new Vector3(-6.8f, 0.80f, 3.0f), new Vector3(0.45f, 1.60f, 22f), matPlaster, true);
@@ -800,43 +1191,104 @@ namespace Seamkeep.Editor
             CreateStaticBox("Wall_West_PillarSouth", windowWall.transform, new Vector3(-6.8f, 4.60f, -6.1f), new Vector3(0.45f, 6.00f, 3.8f), matPlaster, true);
             CreateStaticBox("Wall_West_PillarNorth", windowWall.transform, new Vector3(-6.8f, 4.60f, 9.1f), new Vector3(0.45f, 6.00f, 9.8f), matPlaster, true);
 
-            // Architectural wooden window frame & mullions (crisp sunlit gobo pattern on floor!)
             CreateStaticBox("Window_SillLedge", windowWall.transform, new Vector3(-6.52f, 1.64f, 0.0f), new Vector3(0.68f, 0.14f, 8.6f), matToyWood, true);
             CreateStaticBox("Window_TopFrame", windowWall.transform, new Vector3(-6.68f, 7.56f, 0.0f), new Vector3(0.32f, 0.16f, 8.5f), matToyWood, false);
             CreateStaticBox("Window_Mullion_V1", windowWall.transform, new Vector3(-6.70f, 4.60f, -1.4f), new Vector3(0.18f, 5.95f, 0.18f), matToyWood, false);
             CreateStaticBox("Window_Mullion_V2", windowWall.transform, new Vector3(-6.70f, 4.60f, 1.4f), new Vector3(0.18f, 5.95f, 0.18f), matToyWood, false);
             CreateStaticBox("Window_Mullion_H1", windowWall.transform, new Vector3(-6.70f, 4.60f, 0.0f), new Vector3(0.18f, 0.18f, 8.4f), matToyWood, false);
-
-            // Baseboard trim along West wall
             CreateStaticBox("Wall_West_Baseboard", windowWall.transform, new Vector3(-6.54f, 0.24f, 3.0f), new Vector3(0.08f, 0.48f, 22f), matToyWood, false);
 
-            // 3. North Corner Backdrop Wall with Wide Open Gallery Archway (reveals distant DoF depth markers!)
+            // 3. North Corner Backdrop Wall with Wide Sky-Facing Archway (shows sunlit HDRI sky + clouds & distant DoF!)
             GameObject northWall = new GameObject("Stage_BackdropCorner_North");
             northWall.transform.SetParent(stageRoot.transform, false);
-            // Left solid corner catching sunlit & shadowed plaster tones cleanly behind the doll
-            CreateStaticBox("Wall_North_LeftCorner", northWall.transform, new Vector3(-3.0f, 5.0f, 9.6f), new Vector3(7.6f, 10.0f, 0.45f), matPlaster, true);
-            CreateStaticBox("Wall_North_LeftBaseboard", northWall.transform, new Vector3(-3.0f, 0.24f, 9.34f), new Vector3(7.6f, 0.48f, 0.08f), matToyWood, false);
-            // Right framing pier (opening X = +0.8 .. +6.4 looks straight down the gallery to Z = 22..36 UU!)
-            CreateStaticBox("Wall_North_RightPier", northWall.transform, new Vector3(9.4f, 5.0f, 9.6f), new Vector3(6.0f, 10.0f, 0.45f), matPlaster, true);
-            CreateStaticBox("Wall_North_ArchLintel", northWall.transform, new Vector3(3.6f, 8.4f, 9.6f), new Vector3(5.6f, 3.2f, 0.45f), matPlaster, false);
+            CreateStaticBox("Wall_North_LeftCorner", northWall.transform, new Vector3(-3.2f, 4.8f, 9.6f), new Vector3(7.2f, 9.6f, 0.45f), matPlaster, true);
+            CreateStaticBox("Wall_North_LeftBaseboard", northWall.transform, new Vector3(-3.2f, 0.24f, 9.34f), new Vector3(7.2f, 0.48f, 0.08f), matToyWood, false);
+            CreateStaticBox("Wall_North_RightPier", northWall.transform, new Vector3(10.0f, 4.8f, 9.6f), new Vector3(5.2f, 9.6f, 0.45f), matPlaster, true);
+            CreateStaticBox("Wall_North_RightBaseboard", northWall.transform, new Vector3(10.0f, 0.24f, 9.34f), new Vector3(5.2f, 0.48f, 0.08f), matToyWood, false);
 
-            // 4. Four Material Calibration Stations (Plinth + Smooth Sphere + Micro-Block resting flush on floor!)
+            // 4. Four Film-Grade PBR Calibration Stations: Satin Wood, Plush Cloth, Glossy Ceramic, Brushed Brass!
             GameObject calRoot = new GameObject("Material_Calibration_Stations");
             calRoot.transform.SetParent(stageRoot.transform, false);
 
-            CreateCalibrationStation("Cal_01_WarmOak",      calRoot.transform, new Vector3(-3.6f, 0f, 3.6f), matWarmOak, matPlaster);
-            CreateCalibrationStation("Cal_02_MattePlaster", calRoot.transform, new Vector3(-1.5f, 0f, 4.4f), matPlaster, matToyWood);
-            CreateCalibrationStation("Cal_03_SoftFabric",   calRoot.transform, new Vector3( 1.6f, 0f, 4.4f), matFabric,  matPlaster);
-            CreateCalibrationStation("Cal_04_SatinToyWood", calRoot.transform, new Vector3( 3.7f, 0f, 3.6f), matToyWood, matPlaster);
+            CreateCalibrationStation("Cal_01_SatinWood",       calRoot.transform, new Vector3(-3.55f, 0f, 3.65f), matToyWood,  matPlaster);
+            CreateCalibrationStation("Cal_02_PlushCloth",      calRoot.transform, new Vector3(-1.35f, 0f, 4.45f), matFabric,   matPlaster);
+            CreateCalibrationStation("Cal_03_GlossyCeramic",   calRoot.transform, new Vector3( 1.45f, 0f, 4.45f), matCeramic,  matToyWood);
+            CreateCalibrationStation("Cal_04_BrushedBrass",    calRoot.transform, new Vector3( 3.65f, 0f, 3.65f), matBrass,    matPlaster);
 
-            // 5. Distant Miniature Depth-of-Field Reference Columns & Blocks (Z = 22..34 UU)
+            // 5. Open Distant Miniature Depth-of-Field Reference Columns & Blocks (framed cleanly against the real HDRI sky!)
             GameObject dofRoot = new GameObject("DepthOfField_FarBackdrop");
             dofRoot.transform.SetParent(stageRoot.transform, false);
-            CreateStaticBox("Far_Pillar_Left",    dofRoot.transform, new Vector3(1.2f, 3.5f, 22.0f), new Vector3(1.1f, 7.0f, 1.1f), matPlaster, true);
-            CreateStaticBox("Far_Pillar_Right",   dofRoot.transform, new Vector3(5.6f, 3.5f, 25.5f), new Vector3(1.1f, 7.0f, 1.1f), matPlaster, true);
-            CreateStaticBox("Far_ToyBlock_A",     dofRoot.transform, new Vector3(3.2f, 0.9f, 24.0f), new Vector3(1.8f, 1.8f, 1.8f), matToyWood, true);
-            CreateStaticBox("Far_FabricCube_B",   dofRoot.transform, new Vector3(4.2f, 0.7f, 28.0f), new Vector3(1.4f, 1.4f, 1.4f), matFabric, true);
-            CreateStaticBox("Far_BackWall",       dofRoot.transform, new Vector3(4.0f, 5.0f, 34.0f), new Vector3(28f, 10.0f, 0.5f), matPlaster, true);
+            CreateStaticBox("Far_Pillar_Left",  dofRoot.transform, new Vector3(1.5f, 2.4f, 21.0f), new Vector3(1.0f, 4.8f, 1.0f), matPlaster, true);
+            CreateStaticBox("Far_Pillar_Right", dofRoot.transform, new Vector3(6.2f, 2.8f, 24.5f), new Vector3(1.0f, 5.6f, 1.0f), matPlaster, true);
+            CreateStaticBox("Far_ToyBlock_A",   dofRoot.transform, new Vector3(3.4f, 0.85f, 22.8f), new Vector3(1.7f, 1.7f, 1.7f), matToyWood, true);
+            CreateStaticBox("Far_BrassCube_B",  dofRoot.transform, new Vector3(4.8f, 0.65f, 27.0f), new Vector3(1.3f, 1.3f, 1.3f), matBrass, true);
+            // Low garden parapet wall flush across the far edge of the oak deck
+            CreateStaticBox("Far_LowParapet",   dofRoot.transform, new Vector3(0.0f, 0.45f, 35.5f), new Vector3(26f, 0.90f, 0.5f), matPlaster, true);
+        }
+
+        private static void BuildSunlitDustMotes(Material matDustMote)
+        {
+            GameObject go = new GameObject("VFX_SunlitDustMotes");
+            go.transform.position = new Vector3(-0.6f, 2.1f, 1.6f);
+
+            ParticleSystem ps = go.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = ps.main;
+            main.loop = true;
+            main.prewarm = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(6.0f, 10.5f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.13f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.036f, 0.078f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1.00f, 0.94f, 0.78f, 0.62f),
+                new Color(1.00f, 0.98f, 0.88f, 0.85f));
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 64;
+            main.playOnAwake = true;
+
+            ParticleSystem.EmissionModule emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 8.0f;
+
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(6.8f, 3.2f, 5.4f);
+
+            ParticleSystem.VelocityOverLifetimeModule vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = new ParticleSystem.MinMaxCurve(0.03f, 0.09f);
+            vel.y = new ParticleSystem.MinMaxCurve(-0.025f, 0.035f);
+            vel.z = new ParticleSystem.MinMaxCurve(0.01f, 0.06f);
+
+            ParticleSystem.NoiseModule noise = ps.noise;
+            noise.enabled = true;
+            noise.strength = 0.06f;
+            noise.frequency = 0.35f;
+            noise.scrollSpeed = 0.15f;
+
+            ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
+            col.enabled = true;
+            Gradient grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[]
+                {
+                    new GradientAlphaKey(0f, 0f),
+                    new GradientAlphaKey(0.85f, 0.22f),
+                    new GradientAlphaKey(0.85f, 0.78f),
+                    new GradientAlphaKey(0f, 1f)
+                });
+            col.color = new ParticleSystem.MinMaxGradient(grad);
+
+            ParticleSystemRenderer psr = go.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                psr.renderMode = ParticleSystemRenderMode.Billboard;
+                psr.shadowCastingMode = ShadowCastingMode.Off;
+                psr.receiveShadows = false;
+                if (matDustMote != null) psr.sharedMaterial = matDustMote;
+            }
         }
 
         private static void CreateCalibrationStation(
@@ -850,10 +1302,8 @@ namespace Seamkeep.Editor
             group.transform.SetParent(parent, false);
             group.transform.position = floorPos;
 
-            // Low solid plinth flush at Y = 0..0.60
             CreateStaticBox("Plinth", group.transform, new Vector3(0f, 0.30f, 0f), new Vector3(1.05f, 0.60f, 1.05f), plinthMat, true);
 
-            // Calibration sphere resting flush on top of plinth (Y = 0.60 + 0.42 = 1.02)
             GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             sphere.name = "SampleSphere";
             sphere.transform.SetParent(group.transform, false);
@@ -862,7 +1312,6 @@ namespace Seamkeep.Editor
             sphere.GetComponent<Renderer>().sharedMaterial = sampleMat;
             GameObjectUtility.SetStaticEditorFlags(sphere, StaticEditorFlags.ContributeGI | StaticEditorFlags.ReflectionProbeStatic);
 
-            // Small angled sample block resting flush on oak floor right in front (tests contact SSAO & flat specular)
             GameObject block = CreateStaticBox(
                 "SampleBlock", group.transform,
                 new Vector3(0.42f, 0.18f, -0.72f), new Vector3(0.36f, 0.36f, 0.36f),
@@ -899,14 +1348,14 @@ namespace Seamkeep.Editor
         {
             GameObject probesRoot = new GameObject("LookDev_Probes");
 
-            // Dense 3D LightProbeGroup covering sunlit patches, shadow transitions, doll & calibration stations
+            // Dense 3D LightProbeGroup capturing warm oak floor bounce right under the doll's chin + cool sky shadows!
             GameObject lpgGo = new GameObject("LookDev_LightProbeGroup");
             lpgGo.transform.SetParent(probesRoot.transform, false);
             LightProbeGroup lpg = lpgGo.AddComponent<LightProbeGroup>();
             List<Vector3> pts = new List<Vector3>();
-            float[] xs = { -5.5f, -3.2f, -1.0f, 1.0f, 3.2f, 5.5f };
-            float[] zs = { -3.5f, -1.0f, 1.2f, 3.6f, 6.2f, 8.5f };
-            float[] ys = { 0.35f, 1.35f, 3.20f };
+            float[] xs = { -5.5f, -3.2f, -1.2f, 0.0f, 1.4f, 3.4f, 5.6f };
+            float[] zs = { -3.5f, -1.2f, 0.3f, 2.0f, 4.2f, 6.8f, 8.6f };
+            float[] ys = { 0.28f, 0.95f, 1.65f, 3.40f };
             for (int yi = 0; yi < ys.Length; yi++)
             {
                 for (int zi = 0; zi < zs.Length; zi++)
@@ -919,19 +1368,18 @@ namespace Seamkeep.Editor
             }
             lpg.probePositions = pts.ToArray();
 
-            // Box-projected baked ReflectionProbe for oak floor sheen & glossy button eyes
+            // Box-projected baked ReflectionProbe sampling the REAL sunlit Poly Haven HDRI Skybox!
             GameObject rpGo = new GameObject("LookDev_ReflectionProbe");
             rpGo.transform.SetParent(probesRoot.transform, false);
             rpGo.transform.position = new Vector3(0.0f, 2.2f, 2.0f);
             ReflectionProbe rp = rpGo.AddComponent<ReflectionProbe>();
             rp.mode = ReflectionProbeMode.Baked;
             rp.boxProjection = true;
-            rp.size = new Vector3(16f, 8f, 18f);
+            rp.size = new Vector3(18f, 9f, 20f);
             rp.resolution = 256;
             rp.hdr = true;
             rp.intensity = 1.0f;
-            rp.clearFlags = ReflectionProbeClearFlags.SolidColor;
-            rp.backgroundColor = new Color(0.608f, 0.722f, 0.847f, 1f);
+            rp.clearFlags = ReflectionProbeClearFlags.Skybox;
         }
 
         private static void PlaceSampleSocketPrefabs()
@@ -970,6 +1418,33 @@ namespace Seamkeep.Editor
         }
 
         // =====================================================================
+        // Socket Prefab Helper
+        // =====================================================================
+        private static void CreateSocketPrefab<T>(
+            string prefabName,
+            string defaultSocketId,
+            string zoneId,
+            SeamRoadmapPillar pillar,
+            string designerNote,
+            Action<GameObject, T> configure = null) where T : SeamWorldSocketBase
+        {
+            GameObject root = new GameObject(prefabName);
+            try
+            {
+                T comp = root.AddComponent<T>();
+                comp.ConfigureMetadata(defaultSocketId, zoneId, pillar, designerNote);
+                configure?.Invoke(root, comp);
+
+                string prefabPath = $"{PrefabsSocketsFolder}/{prefabName}.prefab";
+                PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        // =====================================================================
         // Player_SeamDoll & Cinemachine 3 Rig Wiring (Identical to Gym Baseline)
         // =====================================================================
         private static GameObject BuildPlayerSeamDoll(
@@ -987,7 +1462,6 @@ namespace Seamkeep.Editor
 
             GameObject playerRoot = new GameObject("Player_SeamDoll");
             playerRoot.tag = "Player";
-            // Placed right in the golden sunlit window-mullion patch!
             playerRoot.transform.position = new Vector3(-0.35f, movementConfig.SkinWidth, 0.25f);
             playerRoot.transform.rotation = Quaternion.Euler(0f, 155f, 0f);
 
@@ -1237,7 +1711,7 @@ namespace Seamkeep.Editor
         }
 
         // =====================================================================
-        // Live PlayMode LookDev Render Capture (2 Sharp Verification Renders)
+        // Live PlayMode Verification Render Capture (Step 5: Macro + Wide Stage)
         // =====================================================================
         private static void OnPlayModeStateChanged(PlayModeStateChange state)
         {
@@ -1266,18 +1740,18 @@ namespace Seamkeep.Editor
             if (!_captureActive || !EditorApplication.isPlaying) return;
             _captureTimer += Mathf.Min(Time.deltaTime, 0.05f);
 
-            // Wait 0.45s so Idle animation settles naturally out of bind pose
-            if (_captureStep == 0 && _captureTimer >= 0.45f)
+            // Wait 0.50s so Idle animation & dust motes settle naturally out of bind pose
+            if (_captureStep == 0 && _captureTimer >= 0.50f)
             {
                 _captureStep = 1;
-                CapturePhase4R1Renders();
+                CapturePhase4R15ARenders();
                 _captureActive = false;
                 EditorApplication.update -= TickCapture;
                 EditorApplication.isPlaying = false;
             }
         }
 
-        private static void CapturePhase4R1Renders()
+        private static void CapturePhase4R15ARenders()
         {
             SeamDollController doll = UnityEngine.Object.FindFirstObjectByType<SeamDollController>();
             if (doll == null)
@@ -1286,20 +1760,21 @@ namespace Seamkeep.Editor
                 return;
             }
 
+            SeamDynamicDofFocus dynamicDof = UnityEngine.Object.FindFirstObjectByType<SeamDynamicDofFocus>();
             Vector3 dp = doll.transform.position;
             Vector3 fwd = doll.transform.forward;
             Vector3 right = doll.transform.right;
 
             GameObject camGo = new GameObject("__Seamkeep_LookDevCaptureCam");
             camGo.hideFlags = HideFlags.DontSave;
-            Camera capCam = camGo.AddComponent<Camera>();
+            UnityEngine.Camera capCam = camGo.AddComponent<UnityEngine.Camera>();
             capCam.enabled = false;
             capCam.cameraType = CameraType.Game;
-            capCam.clearFlags = CameraClearFlags.SolidColor;
-            capCam.backgroundColor = new Color(0.608f, 0.722f, 0.847f, 1f);
+            capCam.clearFlags = CameraClearFlags.Skybox;
+            capCam.backgroundColor = new Color(0.55f, 0.72f, 0.90f, 1f);
             capCam.cullingMask = ~0;
             capCam.nearClipPlane = 0.05f;
-            capCam.farClipPlane = 180f;
+            capCam.farClipPlane = 200f;
             capCam.allowHDR = true;
             capCam.allowMSAA = false;
 
@@ -1318,24 +1793,25 @@ namespace Seamkeep.Editor
                 string qaDir = Path.Combine(GetProjectRoot(), "QA_Reports");
                 Directory.CreateDirectory(qaDir);
 
-                // Render 1: High-res 2-panel Doll Fabric & Material Contrast Close-Up (Front-3/4 + Back-3/4 wooden spool)
-                Vector3 chestFocus = new Vector3(dp.x, dp.y + 0.92f, dp.z);
-                Vector3 frontCamPos = chestFocus + fwd * 1.66f - right * 0.44f + Vector3.up * 0.14f;
-                Vector3 backFocus = new Vector3(dp.x, dp.y + 0.88f, dp.z);
-                Vector3 backCamPos = backFocus - fwd * 1.56f + right * 0.52f + Vector3.up * 0.18f;
+                // Render 1: Brutally honest tight macro of SK_SeamDoll face, beanie edge, button eyes, chin & back spool!
+                Vector3 faceFocus = new Vector3(dp.x, dp.y + 1.02f, dp.z);
+                Vector3 frontCamPos = faceFocus + fwd * 1.18f - right * 0.28f + Vector3.up * 0.08f;
+                Vector3 backFocus = new Vector3(dp.x, dp.y + 0.94f, dp.z);
+                Vector3 backCamPos = backFocus - fwd * 1.32f + right * 0.42f + Vector3.up * 0.14f;
 
-                Color32[] leftPanel = RenderPixels(capCam, frontCamPos, chestFocus, 34f, 800, 900);
-                Color32[] rightPanel = RenderPixels(capCam, backCamPos, backFocus, 34f, 800, 900);
-                string closeupPath = Path.Combine(qaDir, "phase4r1_doll_fabric_closeup.png");
-                WriteSideBySidePng(leftPanel, rightPanel, 800, 900, closeupPath);
+                Color32[] leftPanel = RenderPixels(capCam, frontCamPos, faceFocus, 32f, 800, 900, dynamicDof);
+                Color32[] rightPanel = RenderPixels(capCam, backCamPos, backFocus, 34f, 800, 900, dynamicDof);
+                string macroPath = Path.Combine(qaDir, "phase4r15a_doll_face_macro.png");
+                WriteSideBySidePng(leftPanel, rightPanel, 800, 900, macroPath);
 
-                // Render 2: Master Lighting Calibration Shot (Sunlit window mullions on WarmOak, cool shadows, 4 spheres, SSAO & miniature DoF)
-                Vector3 wideCamPos = new Vector3(-0.15f, 2.05f, -4.65f);
-                Vector3 wideTarget = new Vector3(0.45f, 1.05f, 3.80f);
-                string calPath = Path.Combine(qaDir, "phase4r1_lighting_calibration.png");
-                RenderSinglePng(capCam, wideCamPos, wideTarget, 44f, 1600, 900, calPath);
+                // Render 2: Wide LookDev Stage shot showing real sunlit HDRI sky, warm key vs cool shadow, spotless plaster,
+                // calibrated oak planks, 4 calibration stations (Oak, Plush, Glossy Ceramic, Brushed Brass), dust motes & DoF!
+                Vector3 wideCamPos = new Vector3(-0.15f, 1.95f, -4.55f);
+                Vector3 wideTarget = new Vector3(0.45f, 1.25f, 4.20f);
+                string stagePath = Path.Combine(qaDir, "phase4r15a_lookdev_stage.png");
+                RenderSinglePng(capCam, wideCamPos, wideTarget, 44f, 1600, 900, stagePath, dynamicDof);
 
-                Debug.Log($"[Seamkeep LookDev] Captured LookDev renders: '{closeupPath}' & '{calPath}'.");
+                Debug.Log($"[Seamkeep LookDev] Captured Phase 4R-1.5A PlayMode renders: '{macroPath}' & '{stagePath}'.");
             }
             finally
             {
@@ -1343,7 +1819,14 @@ namespace Seamkeep.Editor
             }
         }
 
-        private static Color32[] RenderPixels(Camera cam, Vector3 pos, Vector3 lookAt, float fov, int w, int h)
+        private static Color32[] RenderPixels(
+            UnityEngine.Camera cam,
+            Vector3 pos,
+            Vector3 lookAt,
+            float fov,
+            int w,
+            int h,
+            SeamDynamicDofFocus dynamicDof)
         {
             RenderTexture rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, mipChain: false, linear: false);
@@ -1354,6 +1837,8 @@ namespace Seamkeep.Editor
                 cam.fieldOfView = fov;
                 cam.transform.position = pos;
                 cam.transform.LookAt(lookAt, Vector3.up);
+                // Keep SK_SeamDoll razor-sharp for every macro & wide verification render!
+                if (dynamicDof != null) dynamicDof.SnapFocusNow(cam);
                 cam.targetTexture = rt;
                 cam.Render();
 
@@ -1372,9 +1857,17 @@ namespace Seamkeep.Editor
             }
         }
 
-        private static void RenderSinglePng(Camera cam, Vector3 pos, Vector3 lookAt, float fov, int w, int h, string path)
+        private static void RenderSinglePng(
+            UnityEngine.Camera cam,
+            Vector3 pos,
+            Vector3 lookAt,
+            float fov,
+            int w,
+            int h,
+            string path,
+            SeamDynamicDofFocus dynamicDof)
         {
-            Color32[] pixels = RenderPixels(cam, pos, lookAt, fov, w, h);
+            Color32[] pixels = RenderPixels(cam, pos, lookAt, fov, w, h, dynamicDof);
             Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, mipChain: false, linear: false);
             try
             {
