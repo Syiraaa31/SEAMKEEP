@@ -1,0 +1,117 @@
+using UnityEngine;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
+
+namespace Seamkeep.World
+{
+    public enum SeamRoadmapPillar
+    {
+        CoreTraversal_4B3 = 0,
+        DailyWorld_P5 = 1,
+        WorkshopBase_P6 = 2,
+        CoopWorld_P7 = 3,
+        FreePlay_P8 = 4,
+        CommanderView_P9 = 5
+    }
+
+    /// <summary>
+    /// Base class for all Art-Agnostic ERD Semantic Sockets in SEAMKEEP.
+    /// Lightweight, 0 B/frame GC (no Update loop), permanently keyed by human-readable
+    /// socketId strings so artist environment packs can be swapped or rearranged in Scene View
+    /// without ever breaking gameplay systems or Save/Load persistence.
+    /// </summary>
+    public abstract class SeamWorldSocketBase : MonoBehaviour
+    {
+        [Header("ERD Permanent Identity")]
+        [Tooltip("Permanent human-readable Save/Load key (e.g. 'bedroom.stitch.fort_flap'). Must be unique in scene.")]
+        [SerializeField] private string socketId = string.Empty;
+
+        [Tooltip("Owning house zone ID (e.g. 'zone.bedroom', 'zone.hallway', 'zone.lookdev').")]
+        [SerializeField] private string houseZoneId = "zone.bedroom";
+
+        [SerializeField] private SeamRoadmapPillar pillarTag = SeamRoadmapPillar.CoreTraversal_4B3;
+
+        [TextArea(1, 3)]
+        [SerializeField] private string designerNote = string.Empty;
+
+        [Header("Scene View Gizmo")]
+        [SerializeField] private bool alwaysShowGizmo = true;
+
+        public string SocketId => socketId;
+        public string HouseZoneId => houseZoneId;
+        public SeamRoadmapPillar PillarTag => pillarTag;
+        public string DesignerNote => designerNote;
+        public bool HasValidSocketId => !string.IsNullOrWhiteSpace(socketId);
+
+        protected abstract Color GizmoColor { get; }
+        protected abstract string GizmoShortLabel { get; }
+
+        public void ConfigureMetadata(string id, string zoneId, SeamRoadmapPillar pillar, string note)
+        {
+            socketId = id ?? string.Empty;
+            houseZoneId = zoneId ?? "zone.bedroom";
+            pillarTag = pillar;
+            designerNote = note ?? string.Empty;
+        }
+
+        protected virtual void DrawSocketGizmoGeometry(bool selected)
+        {
+            Gizmos.DrawWireSphere(transform.position, selected ? 0.30f : 0.24f);
+        }
+
+        protected virtual Vector3 GetLabelOffset() => Vector3.up * 0.55f;
+
+        private void OnDrawGizmos()
+        {
+            if (!alwaysShowGizmo) return;
+            DrawSocketGizmosInternal(selected: false);
+        }
+
+        private void OnDrawGizmosSelected()
+        {
+            DrawSocketGizmosInternal(selected: true);
+        }
+
+        private void DrawSocketGizmosInternal(bool selected)
+        {
+            Color baseCol = GizmoColor;
+            Gizmos.color = selected
+                ? new Color(baseCol.r, baseCol.g, baseCol.b, 0.98f)
+                : new Color(baseCol.r, baseCol.g, baseCol.b, 0.72f);
+
+            Vector3 pos = transform.position;
+            Gizmos.DrawSphere(pos, 0.08f);
+            Gizmos.DrawLine(pos, pos + transform.forward * 0.45f);
+            DrawSocketGizmoGeometry(selected);
+
+#if UNITY_EDITOR
+            string idLabel = HasValidSocketId ? socketId : "<UNASSIGNED socketId>";
+            Vector3 labelPos = pos + GetLabelOffset();
+            GUIStyle style = GetSceneLabelStyle(baseCol, selected);
+            Handles.Label(labelPos, $"[{GizmoShortLabel}] {idLabel}", style);
+#endif
+        }
+
+#if UNITY_EDITOR
+        private static GUIStyle _cachedLabelStyle;
+
+        private static GUIStyle GetSceneLabelStyle(Color accent, bool selected)
+        {
+            if (_cachedLabelStyle == null)
+            {
+                _cachedLabelStyle = new GUIStyle(EditorStyles.boldLabel)
+                {
+                    fontSize = 10,
+                    alignment = TextAnchor.MiddleCenter
+                };
+            }
+
+            _cachedLabelStyle.normal.textColor = selected
+                ? Color.white
+                : Color.Lerp(accent, Color.white, 0.35f);
+            return _cachedLabelStyle;
+        }
+#endif
+    }
+}
