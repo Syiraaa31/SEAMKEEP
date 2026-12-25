@@ -14,38 +14,38 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   moodKind: 2
   displayBadge: "Malam \xB7 Night"
-  sunEulerAngles: {x: 26, y: 162, z: 0}
-  sunColor: {r: 0.62, g: 0.76, b: 0.98, a: 1}
-  sunIntensity: 0.92
-  sunShadowStrength: 0.54
-  ambientSkyColor: {r: 0.34, g: 0.4, b: 0.56, a: 1}
-  ambientEquatorColor: {r: 0.42, g: 0.36, b: 0.32, a: 1}
-  ambientGroundColor: {r: 0.28, g: 0.24, b: 0.2, a: 1}
+  sunEulerAngles: {x: 26, y: 160, z: 0}
+  sunColor: {r: 0.56, g: 0.72, b: 1, a: 1}
+  sunIntensity: 0.85
+  sunShadowStrength: 0.52
+  ambientSkyColor: {r: 0.28, g: 0.38, b: 0.6, a: 1}
+  ambientEquatorColor: {r: 0.38, g: 0.34, b: 0.34, a: 1}
+  ambientGroundColor: {r: 0.26, g: 0.23, b: 0.22, a: 1}
   cameraClearColor: {r: 0.14, g: 0.19, b: 0.3, a: 1}
   windowSkyBaseColor: {r: 0.18, g: 0.25, b: 0.42, a: 1}
   windowSkyEmission: {r: 0.32, g: 0.46, b: 0.8, a: 1}
-  windowBounceColor: {r: 0.56, g: 0.72, b: 1, a: 1}
+  windowBounceColor: {r: 0.48, g: 0.68, b: 1, a: 1}
   windowBounceIntensity: 30
-  deskSpotIntensity: 62
+  deskSpotIntensity: 72
   deskSpotShadowStrength: 0.62
-  deskBounceIntensity: 30
-  nightstandSpotIntensity: 52
+  deskBounceIntensity: 38
+  nightstandSpotIntensity: 60
   nightstandSpotShadowStrength: 0.6
-  nightstandBounceIntensity: 28
-  ceilingFillIntensity: 36
-  ceilingFillColor: {r: 1, g: 0.82, b: 0.58, a: 1}
-  underBedBaseFillIntensity: 26
+  nightstandBounceIntensity: 34
+  ceilingFillIntensity: 24
+  ceilingFillColor: {r: 1, g: 0.8, b: 0.52, a: 1}
+  underBedBaseFillIntensity: 34
   underBedBaseFillColor: {r: 1, g: 0.76, b: 0.42, a: 1}
   lampEmissiveScale: 1
   fairyLightsEmissiveScale: 1
-  postExposure: 0.24
-  contrast: 5
-  saturation: 5
+  postExposure: 0.08
+  contrast: 6
+  saturation: 6
   colorFilter: {r: 1, g: 1, b: 1, a: 1}
-  bloomThreshold: 1.14
-  bloomIntensity: 0.26
+  bloomThreshold: 1.12
+  bloomIntensity: 0.24
   bloomScatter: 0.64
-  vignetteIntensity: 0.16
+  vignetteIntensity: 0.12
   dustMotesRate: 6
   dustMotesColor: {r: 0.84, g: 0.88, b: 1, a: 0.25}
   rainStreaksRate: 0

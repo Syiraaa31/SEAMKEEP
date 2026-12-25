@@ -6,7 +6,7 @@ Generates clean architectural woodwork, Ghibli outside-window vista, and custom 
 props NOT on Poly Haven into:
   Assets/_Project/Seamkeep/Art/Models/BedroomV4/Custom/
 
-World dimensions: 58 x 52 x 28 UU (10x real-world scale: 1 UU = 10 cm; SK_SeamDoll = 1.40 UU).
+World dimensions: 38 x 42 x 26 UU (10x real-world scale: 1 UU = 10 cm; SK_SeamDoll = 1.40 UU).
 Coordinate convention (matches verified Unity FBX export):
   axis_forward='-Z', axis_up='Y', bake_space_transform=True
   Blender (xb, yb, zb) -> Unity (xu, yu, zu) = (-xb, zb, -yb)
@@ -404,176 +404,143 @@ def join_and_export(objs, asset_name, pivot_xyz=(0.0, 0.0, 0.0), snap_floor_zero
 
 
 # ---------------------------------------------------------------------------
-# 1. ENV_RoomShell_v4.fbx (58 x 52 x 28 UU Architectural Shell)
+# 1. ENV_RoomShell_v4.fbx (38 x 42 x 26 UU Authentic Kid Bedroom Shell)
 # ---------------------------------------------------------------------------
 def build_room_shell():
     clear_scene()
     parts = []
-    # Unity X in [-29, +29] -> Blender X in [-29, +29] (Unity +X = Blender -X)
-    # Unity Z in [-26, +26] -> Blender Y in [-26, +26] (Unity +Z = Blender -Y)
-    # Unity Y in [0, 28]    -> Blender Z in [0, 28]
-    W, L, H, T = 58.0, 52.0, 28.0, 1.2
+    # Unity X in [-19, +19] -> Blender X in [-19, +19] (Unity +X = Blender -X)
+    # Unity Z in [-21, +21] -> Blender Y in [-21, +21] (Unity +Z = Blender -Y)
+    # Unity Y in [0, 26]    -> Blender Z in [0, 26]
+    W, L, H, T = 38.0, 42.0, 26.0, 1.2
     hw, hl = W * 0.5, L * 0.5
 
-    # Floor & Ceiling
-    parts.append(make_box("Floor_Oak", (W + 2 * T, L + 2 * T, T), (0.0, 0.0, -T * 0.5), "MAT_Wood_FloorOak", bevel=0.0, segments=0, tile_size=7.0))
-    parts.append(make_box("Ceiling_Plaster", (W + 2 * T, L + 2 * T, T), (0.0, 0.0, H + T * 0.5), "MAT_Plaster_Ceiling", bevel=0.0, segments=0, tile_size=9.0))
-    # Subtle ceiling rosette medallion for CC0_Lamp_CeilingPendant at Unity (0, 28, -1.0) -> Blender (0, +1.0, 28)
-    parts.append(make_cylinder("Ceil_CanopyPlate", 1.15, 0.16, (0.0, 1.0, H - 0.08), "MAT_Wood_Trim", verts=28, bevel=0.03))
+    # Floor (8x9 crisp honey-oak plank tiling across 38x42 -> tile_size ~4.70 UU!) & Warm Off-White Ceiling
+    parts.append(make_box("Floor_Oak", (W + 2 * T, L + 2 * T, T), (0.0, 0.0, -T * 0.5), "MAT_V4_Floor_HoneyOak", bevel=0.0, segments=0, tile_size=4.70))
+    parts.append(make_box("Ceiling_Plaster", (W + 2 * T, L + 2 * T, T), (0.0, 0.0, H + T * 0.5), "MAT_V4_Plaster_Ceiling", bevel=0.0, segments=0, tile_size=6.0))
+    # Ceiling rosette medallion for CC0_Lamp_CeilingPendant at Unity (0, 22..26, 0)
+    parts.append(make_cylinder("Ceil_CanopyPlate", 1.05, 0.16, (0.0, 0.0, H - 0.08), "MAT_Wood_Trim", verts=28, bevel=0.03))
 
-    # West Wall (Unity X = -29 -> Blender X = +29) & East Wall (Unity X = +29 -> Blender X = -29)
-    parts.append(make_box("Wall_West", (T, L, H), (hw + T * 0.5, 0.0, H * 0.5), "MAT_Plaster_Wall", bevel=0.0, segments=0, tile_size=9.0))
-    parts.append(make_box("Wall_East", (T, L, H), (-hw - T * 0.5, 0.0, H * 0.5), "MAT_Plaster_Wall", bevel=0.0, segments=0, tile_size=9.0))
+    # West Wall (Unity X = -19 -> Blender X = +19) & East Wall (Unity X = +19 -> Blender X = -19)
+    parts.append(make_box("Wall_West", (T, L, H), (hw + T * 0.5, 0.0, H * 0.5), "MAT_V4_Plaster_Wall", bevel=0.0, segments=0, tile_size=5.5))
+    parts.append(make_box("Wall_East", (T, L, H), (-hw - T * 0.5, 0.0, H * 0.5), "MAT_V4_Plaster_Wall", bevel=0.0, segments=0, tile_size=5.5))
 
-    # South Wall (Unity Z = -26 -> Blender Y = +26) with slightly ajar paneled bedroom door!
-    # Door opening Unity X in [-13.5, -4.5] -> Blender X in [+4.5, +13.5], Z in [0, 21.2]
-    dx_min, dx_max = 4.5, 13.5
-    door_w, door_h = dx_max - dx_min, 21.2
+    # South Wall (Unity Z = -21 -> Blender Y = +21) with Paneled Door centered Unity X=+10 (X:+6..+14 -> Blender X:-14..-6)
+    # Hinged East (Unity X=+14 -> Blender X=-14), slightly ajar INWARD ~15 deg!
+    dx_min, dx_max = -14.0, -6.0
+    door_w, door_h = dx_max - dx_min, 20.5
     door_cx = 0.5 * (dx_min + dx_max)
     sy_wall = hl + T * 0.5
-    parts.append(make_box("Wall_South_EastSeg", (dx_min - (-hw - T), T, H), (-hw - T + (dx_min + hw + T) * 0.5, sy_wall, H * 0.5), "MAT_Plaster_Wall", bevel=0.0, segments=0, tile_size=9.0))
-    parts.append(make_box("Wall_South_WestSeg", ((hw + T) - dx_max, T, H), (dx_max + (hw + T - dx_max) * 0.5, sy_wall, H * 0.5), "MAT_Plaster_Wall", bevel=0.0, segments=0, tile_size=9.0))
-    parts.append(make_box("Wall_South_AboveDoor", (door_w, T, H - door_h), (door_cx, sy_wall, door_h + (H - door_h) * 0.5), "MAT_Plaster_Wall", bevel=0.0, segments=0, tile_size=9.0))
+    parts.append(make_box("Wall_South_EastSeg", (dx_min - (-hw - T), T, H), (-hw - T + (dx_min + hw + T) * 0.5, sy_wall, H * 0.5), "MAT_V4_Plaster_Wall", bevel=0.0, segments=0, tile_size=5.5))
+    parts.append(make_box("Wall_South_WestSeg", ((hw + T) - dx_max, T, H), (dx_max + (hw + T - dx_max) * 0.5, sy_wall, H * 0.5), "MAT_V4_Plaster_Wall", bevel=0.0, segments=0, tile_size=5.5))
+    parts.append(make_box("Wall_South_AboveDoor", (door_w, T, H - door_h), (door_cx, sy_wall, door_h + (H - door_h) * 0.5), "MAT_V4_Plaster_Wall", bevel=0.0, segments=0, tile_size=5.5))
 
-    # Door Casing & Hallway Backing Pocket
-    parts.append(make_box("Door_Trim_L", (0.76, 0.52, door_h + 0.72), (dx_min - 0.38, hl - 0.14, (door_h + 0.72) * 0.5), "MAT_Wood_Trim", bevel=0.04))
-    parts.append(make_box("Door_Trim_R", (0.76, 0.52, door_h + 0.72), (dx_max + 0.38, hl - 0.14, (door_h + 0.72) * 0.5), "MAT_Wood_Trim", bevel=0.04))
-    parts.append(make_box("Door_Trim_Top", (door_w + 1.52, 0.54, 0.76), (door_cx, hl - 0.14, door_h + 0.38), "MAT_Wood_Trim", bevel=0.04))
-    parts.append(make_box("Hallway_BackWall", (door_w + 5.0, 0.40, door_h + 2.0), (door_cx, hl + 5.0, (door_h + 2.0) * 0.5), "MAT_Hallway_WarmBackdrop", bevel=0.0, segments=0))
-    parts.append(make_box("Hallway_SideL", (0.40, 4.4, door_h + 2.0), (dx_min - 2.3, hl + 3.0, (door_h + 2.0) * 0.5), "MAT_Hallway_WarmBackdrop", bevel=0.0, segments=0))
-    parts.append(make_box("Hallway_SideR", (0.40, 4.4, door_h + 2.0), (dx_max + 2.3, hl + 3.0, (door_h + 2.0) * 0.5), "MAT_Hallway_WarmBackdrop", bevel=0.0, segments=0))
-    parts.append(make_box("Hallway_Floor", (door_w + 5.0, 4.8, 0.40), (door_cx, hl + 2.8, -0.20), "MAT_Wood_FloorOak", bevel=0.0, segments=0, tile_size=7.0))
-    parts.append(make_box("Hallway_Ceil", (door_w + 5.0, 4.8, 0.40), (door_cx, hl + 2.8, door_h + 1.2), "MAT_Plaster_Ceiling", bevel=0.0, segments=0))
+    # Door Casing & Warm Hallway Backing Pocket
+    parts.append(make_box("Door_Trim_L", (0.72, 0.48, door_h + 0.68), (dx_min - 0.36, hl - 0.14, (door_h + 0.68) * 0.5), "MAT_Wood_Trim", bevel=0.04))
+    parts.append(make_box("Door_Trim_R", (0.72, 0.48, door_h + 0.68), (dx_max + 0.36, hl - 0.14, (door_h + 0.68) * 0.5), "MAT_Wood_Trim", bevel=0.04))
+    parts.append(make_box("Door_Trim_Top", (door_w + 1.44, 0.50, 0.72), (door_cx, hl - 0.14, door_h + 0.36), "MAT_Wood_Trim", bevel=0.04))
+    parts.append(make_box("Hallway_BackWall", (door_w + 5.0, 0.40, door_h + 2.0), (door_cx, hl + 4.8, (door_h + 2.0) * 0.5), "MAT_V4_Plaster_Wainscot", bevel=0.0, segments=0, tile_size=6.0))
+    parts.append(make_box("Hallway_SideL", (0.40, 4.4, door_h + 2.0), (dx_min - 2.3, hl + 2.8, (door_h + 2.0) * 0.5), "MAT_V4_Plaster_Wainscot", bevel=0.0, segments=0, tile_size=6.0))
+    parts.append(make_box("Hallway_SideR", (0.40, 4.4, door_h + 2.0), (dx_max + 2.3, hl + 2.8, (door_h + 2.0) * 0.5), "MAT_V4_Plaster_Wainscot", bevel=0.0, segments=0, tile_size=6.0))
+    parts.append(make_box("Hallway_Floor", (door_w + 5.0, 4.8, 0.40), (door_cx, hl + 2.6, -0.20), "MAT_V4_Floor_HoneyOak", bevel=0.0, segments=0, tile_size=4.70))
+    parts.append(make_box("Hallway_Ceil", (door_w + 5.0, 4.8, 0.40), (door_cx, hl + 2.6, door_h + 1.2), "MAT_V4_Plaster_Ceiling", bevel=0.0, segments=0))
 
-    # Slightly Ajar Paneled Wooden Door (~14 deg outward into hallway)
-    ajar_rad = math.radians(-14.0)
-    hinge = Vector((dx_min + 0.12, hl + 0.22, 0.0))
+    # Slightly Ajar Paneled Wooden Door (~15 deg INWARD into bedroom, hinged East at dx_min=-14.0!)
+    ajar_rad = math.radians(-15.0)
+    hinge = Vector((dx_min + 0.12, hl - 0.18, 0.0))
     door_dir = Vector((math.cos(ajar_rad), math.sin(ajar_rad), 0.0))
     door_nrm = Vector((-math.sin(ajar_rad), math.cos(ajar_rad), 0.0))
-    leaf_h = door_h - 0.65
-    leaf_c = hinge + door_dir * (door_w * 0.49) + Vector((0, 0, 0.65 + leaf_h * 0.5))
+    leaf_h = door_h - 0.55
+    leaf_c = hinge + door_dir * (door_w * 0.49) + Vector((0, 0, 0.55 + leaf_h * 0.5))
     parts.append(make_box("Door_Leaf", (door_w - 0.15, 0.36, leaf_h), leaf_c, "MAT_Wood_Walnut", bevel=0.04, rot_euler=(0, 0, ajar_rad)))
-    parts.append(make_box("Door_Panel_Low", (door_w - 2.1, 0.14, 6.8), hinge + door_dir * (door_w * 0.49) - door_nrm * 0.18 + Vector((0, 0, 4.9)), "MAT_Wood_LightOak", bevel=0.04, rot_euler=(0, 0, ajar_rad)))
-    parts.append(make_box("Door_Panel_High", (door_w - 2.1, 0.14, 8.8), hinge + door_dir * (door_w * 0.49) - door_nrm * 0.18 + Vector((0, 0, 14.2)), "MAT_Wood_LightOak", bevel=0.04, rot_euler=(0, 0, ajar_rad)))
-    handle_p = hinge + door_dir * (door_w - 1.15) - door_nrm * 0.25 + Vector((0, 0, 9.6))
-    parts.append(make_cylinder("Door_HandlePlate", 0.34, 0.16, handle_p, "MAT_V4_Brass_Brushed", verts=20, rot_euler=(math.radians(90), 0, ajar_rad)))
-    parts.append(make_box("Door_HandleLever", (1.35, 0.22, 0.22), handle_p - door_dir * 0.45 - door_nrm * 0.28, "MAT_V4_Brass_Brushed", bevel=0.05, rot_euler=(0, 0, ajar_rad)))
+    parts.append(make_box("Door_Panel_Low", (door_w - 1.9, 0.14, 6.4), hinge + door_dir * (door_w * 0.49) - door_nrm * 0.18 + Vector((0, 0, 4.7)), "MAT_Wood_LightOak", bevel=0.04, rot_euler=(0, 0, ajar_rad)))
+    parts.append(make_box("Door_Panel_High", (door_w - 1.9, 0.14, 8.4), hinge + door_dir * (door_w * 0.49) - door_nrm * 0.18 + Vector((0, 0, 13.7)), "MAT_Wood_LightOak", bevel=0.04, rot_euler=(0, 0, ajar_rad)))
+    handle_p = hinge + door_dir * (door_w - 1.05) - door_nrm * 0.25 + Vector((0, 0, 9.4))
+    parts.append(make_cylinder("Door_HandlePlate", 0.32, 0.16, handle_p, "MAT_V4_Brass_Brushed", verts=20, rot_euler=(math.radians(90), 0, ajar_rad)))
+    parts.append(make_box("Door_HandleLever", (1.28, 0.20, 0.20), handle_p - door_dir * 0.42 - door_nrm * 0.26, "MAT_V4_Brass_Brushed", bevel=0.05, rot_euler=(0, 0, ajar_rad)))
 
-    # Wall Light Switch beside South door (Unity X = -2.6 -> Blender X = +2.6)
-    parts.append(make_box("Wall_LightSwitchPlate", (0.94, 0.16, 1.40), (2.60, hl - 0.07, 11.2), "MAT_Wood_Trim", bevel=0.03))
-    parts.append(make_box("Wall_LightSwitchToggle", (0.28, 0.22, 0.44), (2.60, hl - 0.15, 11.2), "MAT_Plaster_Ceiling", bevel=0.03, rot_euler=(math.radians(14), 0, 0)))
+    # Wall Light Switch beside left (West) doorframe (Unity X=+4.2 -> Blender X=-4.2)
+    parts.append(make_box("Wall_LightSwitchPlate", (0.90, 0.16, 1.36), (-4.20, hl - 0.07, 10.6), "MAT_Wood_Trim", bevel=0.03))
+    parts.append(make_box("Wall_LightSwitchToggle", (0.26, 0.22, 0.42), (-4.20, hl - 0.15, 10.6), "MAT_V4_Plaster_Ceiling", bevel=0.03, rot_euler=(math.radians(14), 0, 0)))
 
-    # Wall Outlet behind study desk on East Wall (Unity X = +29 -> Blender X = -29, Unity Z = +2.8 -> Blender Y = -2.8)
-    parts.append(make_box("Wall_OutletPlate", (0.16, 0.98, 1.38), (-hw + 0.07, -2.8, 2.65), "MAT_Wood_Trim", bevel=0.03))
-    parts.append(make_box("Wall_OutletSocket1", (0.10, 0.36, 0.36), (-hw + 0.14, -2.8, 2.94), "MAT_V4_DarkIron", bevel=0.02))
-    parts.append(make_box("Wall_OutletSocket2", (0.10, 0.36, 0.36), (-hw + 0.14, -2.8, 2.36), "MAT_V4_DarkIron", bevel=0.02))
-
-    # North Wall (Unity Z = +26 -> Blender Y = -26) with Twin-Bay Recessed Window Alcove!
-    # Unity X in [-13.0, +7.0] -> Blender X in [-7.0, +13.0], Z in [6.2, 20.4]
-    wx_min, wx_max = -7.0, 13.0
-    wz_min, wz_max = 6.2, 20.4
+    # North Wall (Unity Z = +21 -> Blender Y = -21) with Twin-Bay Recessed Window Alcove!
+    # Centered Unity X = -3.0 (Unity X: -12.0..+6.0 -> Blender X: -6.0..+12.0), Sill exact Y = 5.80 UU, top Y = 19.20 UU!
+    wx_min, wx_max = -6.0, 12.0
+    wz_min, wz_max = 5.80, 19.20
     win_w, win_h = wx_max - wx_min, wz_max - wz_min
     win_cx, win_cz = 0.5 * (wx_min + wx_max), 0.5 * (wz_min + wz_max)
     ny_wall = -hl - T * 0.5
-    recess = 1.85
+    recess = 1.65
 
-    parts.append(make_box("Wall_North_EastSeg", (wx_min - (-hw - T), T, H), (-hw - T + (wx_min + hw + T) * 0.5, ny_wall, H * 0.5), "MAT_Plaster_Wall", bevel=0.0, segments=0, tile_size=9.0))
-    parts.append(make_box("Wall_North_WestSeg", ((hw + T) - wx_max, T, H), (wx_max + (hw + T - wx_max) * 0.5, ny_wall, H * 0.5), "MAT_Plaster_Wall", bevel=0.0, segments=0, tile_size=9.0))
-    parts.append(make_box("Wall_North_BelowWin", (win_w, T, wz_min), (win_cx, ny_wall, wz_min * 0.5), "MAT_Plaster_Wall", bevel=0.0, segments=0, tile_size=9.0))
-    parts.append(make_box("Wall_North_AboveWin", (win_w, T, H - wz_max), (win_cx, ny_wall, wz_max + (H - wz_max) * 0.5), "MAT_Plaster_Wall", bevel=0.0, segments=0, tile_size=9.0))
+    parts.append(make_box("Wall_North_EastSeg", (wx_min - (-hw - T), T, H), (-hw - T + (wx_min + hw + T) * 0.5, ny_wall, H * 0.5), "MAT_V4_Plaster_Wall", bevel=0.0, segments=0, tile_size=5.5))
+    parts.append(make_box("Wall_North_WestSeg", ((hw + T) - wx_max, T, H), (wx_max + (hw + T - wx_max) * 0.5, ny_wall, H * 0.5), "MAT_V4_Plaster_Wall", bevel=0.0, segments=0, tile_size=5.5))
+    parts.append(make_box("Wall_North_BelowWin", (win_w, T, wz_min), (win_cx, ny_wall, wz_min * 0.5), "MAT_V4_Plaster_Wall", bevel=0.0, segments=0, tile_size=5.5))
+    parts.append(make_box("Wall_North_AboveWin", (win_w, T, H - wz_max), (win_cx, ny_wall, wz_max + (H - wz_max) * 0.5), "MAT_V4_Plaster_Wall", bevel=0.0, segments=0, tile_size=5.5))
 
-    # Deep Window Alcove & Playable Walnut Sill (top exact Z = 6.20 UU!)
+    # Deep Walkable Window Sill (Unity Z: +19.5..+22.4 -> Blender Y: -22.4..-19.5, top exact Z = 5.80 UU!)
     alcove_y = -hl - recess * 0.5
-    parts.append(make_box("Win_Cheek_L", (0.38, recess, win_h), (wx_min + 0.19, alcove_y, win_cz), "MAT_Wood_Trim", bevel=0.04))
-    parts.append(make_box("Win_Cheek_R", (0.38, recess, win_h), (wx_max - 0.19, alcove_y, win_cz), "MAT_Wood_Trim", bevel=0.04))
-    parts.append(make_box("Win_Header", (win_w, recess, 0.38), (win_cx, alcove_y, wz_max - 0.19), "MAT_Wood_Trim", bevel=0.04))
-    parts.append(make_box("Win_Sill_Perch", (win_w + 1.8, recess + 1.30, 0.46), (win_cx, -hl - recess * 0.5 + 0.52, wz_min - 0.23), "MAT_Wood_Walnut", bevel=0.06, segments=3))
-    parts.append(make_box("Win_Sill_Apron", (win_w + 1.2, 0.32, 0.65), (win_cx, -hl + 0.14, wz_min - 0.72), "MAT_Wood_Trim", bevel=0.04))
-    parts.append(make_box("Win_Casing_L", (0.58, 0.30, win_h + 0.6), (wx_min - 0.18, -hl + 0.10, win_cz), "MAT_Wood_Trim", bevel=0.04))
-    parts.append(make_box("Win_Casing_R", (0.58, 0.30, win_h + 0.6), (wx_max + 0.18, -hl + 0.10, win_cz), "MAT_Wood_Trim", bevel=0.04))
-    parts.append(make_box("Win_Casing_Top", (win_w + 1.4, 0.36, 0.64), (win_cx, -hl + 0.10, wz_max + 0.28), "MAT_Wood_Trim", bevel=0.04))
+    parts.append(make_box("Win_Cheek_L", (0.36, recess, win_h), (wx_min + 0.18, alcove_y, win_cz), "MAT_Wood_Trim", bevel=0.04))
+    parts.append(make_box("Win_Cheek_R", (0.36, recess, win_h), (wx_max - 0.18, alcove_y, win_cz), "MAT_Wood_Trim", bevel=0.04))
+    parts.append(make_box("Win_Header", (win_w, recess, 0.36), (win_cx, alcove_y, wz_max - 0.18), "MAT_Wood_Trim", bevel=0.04))
+    parts.append(make_box("Win_Sill_Perch", (win_w + 1.4, 3.00, 0.44), (win_cx, -20.95, wz_min - 0.22), "MAT_Wood_LightOak", bevel=0.06, segments=3))
+    parts.append(make_box("Win_Sill_Apron", (win_w + 1.0, 0.32, 0.60), (win_cx, -hl + 0.16, wz_min - 0.70), "MAT_Wood_Trim", bevel=0.04))
+    parts.append(make_box("Win_Casing_L", (0.54, 0.28, win_h + 0.55), (wx_min - 0.18, -hl + 0.10, win_cz), "MAT_Wood_Trim", bevel=0.04))
+    parts.append(make_box("Win_Casing_R", (0.54, 0.28, win_h + 0.55), (wx_max + 0.18, -hl + 0.10, win_cz), "MAT_Wood_Trim", bevel=0.04))
+    parts.append(make_box("Win_Casing_Top", (win_w + 1.3, 0.34, 0.58), (win_cx, -hl + 0.10, wz_max + 0.26), "MAT_Wood_Trim", bevel=0.04))
 
-    # Twin-Bay Wooden Mullions
-    mul_y = -hl - recess + 0.26
-    parts.append(make_box("Win_TwinCenterPost", (0.54, 0.46, win_h), (win_cx, mul_y, win_cz), "MAT_Wood_Walnut", bevel=0.04))
-    parts.append(make_box("Win_Mullion_BayL", (0.24, 0.30, win_h), (wx_min + win_w * 0.25, mul_y, win_cz), "MAT_Wood_Walnut", bevel=0.03))
-    parts.append(make_box("Win_Mullion_BayR", (0.24, 0.30, win_h), (wx_min + win_w * 0.75, mul_y, win_cz), "MAT_Wood_Walnut", bevel=0.03))
-    parts.append(make_box("Win_Mullion_Transom", (win_w, 0.34, 0.30), (win_cx, mul_y, wz_min + win_h * 0.72), "MAT_Wood_Walnut", bevel=0.03))
-    parts.append(make_box("Win_Mullion_MidH", (win_w, 0.24, 0.22), (win_cx, mul_y, wz_min + win_h * 0.36), "MAT_Wood_Walnut", bevel=0.03))
+    # Twin-Bay Wooden Mullions (bright light-oak frames so window looks airy, not heavy dark bars!)
+    mul_y = -hl - recess + 0.22
+    parts.append(make_box("Win_TwinCenterPost", (0.46, 0.42, win_h), (win_cx, mul_y, win_cz), "MAT_Wood_Trim", bevel=0.04))
+    parts.append(make_box("Win_Mullion_BayL", (0.20, 0.26, win_h), (wx_min + win_w * 0.25, mul_y, win_cz), "MAT_Wood_Trim", bevel=0.03))
+    parts.append(make_box("Win_Mullion_BayR", (0.20, 0.26, win_h), (wx_min + win_w * 0.75, mul_y, win_cz), "MAT_Wood_Trim", bevel=0.03))
+    parts.append(make_box("Win_Mullion_Transom", (win_w, 0.28, 0.24), (win_cx, mul_y, wz_min + win_h * 0.68), "MAT_Wood_Trim", bevel=0.03))
+    parts.append(make_box("Win_Mullion_MidH", (win_w, 0.20, 0.18), (win_cx, mul_y, wz_min + win_h * 0.34), "MAT_Wood_Trim", bevel=0.03))
 
     # Curtain Rod + 3 Brass Bracket Anchors (ThreadAnchor_CurtainL/C/R) + Curtain Rings
-    rod_z = wz_max + 1.40
-    rod_y = -hl + 0.95
-    parts.append(make_cylinder("Curtain_Rod", 0.16, win_w + 6.4, (win_cx, rod_y, rod_z), "MAT_V4_DarkIron", verts=24, bevel=0.01, rot_euler=(0, math.radians(90), 0)))
-    parts.append(make_uv_sphere("Curtain_Finial_L", (0.30, 0.30, 0.30), (wx_min - 3.25, rod_y, rod_z), "MAT_V4_Brass_Brushed", segments=20, ring_count=12))
-    parts.append(make_uv_sphere("Curtain_Finial_R", (0.30, 0.30, 0.30), (wx_max + 3.25, rod_y, rod_z), "MAT_V4_Brass_Brushed", segments=20, ring_count=12))
-    for b_idx, bx in enumerate((wx_min - 2.3, win_cx, wx_max + 2.3)):
-        parts.append(make_box(f"Curtain_BracketWall_{b_idx}", (0.42, 0.18, 0.95), (bx, -hl + 0.08, rod_z), "MAT_V4_Brass_Brushed", bevel=0.03))
-        parts.append(make_cylinder(f"Curtain_BracketArm_{b_idx}", 0.10, 0.95, (bx, -hl + 0.50, rod_z), "MAT_V4_Brass_Brushed", verts=16, rot_euler=(math.radians(90), 0, 0)))
-    for r_i in range(6):
-        parts.append(make_cylinder(f"Curtain_RingL_{r_i}", 0.24, 0.08, (wx_min - 2.2 + r_i * 0.55, rod_y, rod_z), "MAT_V4_Brass_Brushed", verts=16, rot_euler=(0, math.radians(90), 0)))
-        parts.append(make_cylinder(f"Curtain_RingR_{r_i}", 0.24, 0.08, (wx_max + 2.2 - r_i * 0.55, rod_y, rod_z), "MAT_V4_Brass_Brushed", verts=16, rot_euler=(0, math.radians(90), 0)))
+    rod_z = wz_max + 1.20  # 20.40 UU
+    rod_y = -hl + 1.45     # Unity Z = +19.55 UU (right above deep sill!)
+    parts.append(make_cylinder("Curtain_Rod", 0.14, win_w + 4.4, (win_cx, rod_y, rod_z), "MAT_V4_DarkIron", verts=24, bevel=0.01, rot_euler=(0, math.radians(90), 0)))
+    parts.append(make_uv_sphere("Curtain_Finial_L", (0.26, 0.26, 0.26), (wx_min - 2.25, rod_y, rod_z), "MAT_V4_Brass_Brushed", segments=20, ring_count=12))
+    parts.append(make_uv_sphere("Curtain_Finial_R", (0.26, 0.26, 0.26), (wx_max + 2.25, rod_y, rod_z), "MAT_V4_Brass_Brushed", segments=20, ring_count=12))
+    for b_idx, bx in enumerate((wx_min - 1.5, win_cx, wx_max + 1.5)):
+        parts.append(make_box(f"Curtain_BracketWall_{b_idx}", (0.38, 0.18, 0.88), (bx, -hl + 0.08, rod_z), "MAT_V4_Brass_Brushed", bevel=0.03))
+        parts.append(make_cylinder(f"Curtain_BracketArm_{b_idx}", 0.09, 1.42, (bx, -hl + 0.75, rod_z), "MAT_V4_Brass_Brushed", verts=16, rot_euler=(math.radians(90), 0, 0)))
+    for r_i in range(5):
+        parts.append(make_cylinder(f"Curtain_RingL_{r_i}", 0.22, 0.08, (wx_min - 1.3 + r_i * 0.50, rod_y, rod_z), "MAT_V4_Brass_Brushed", verts=16, rot_euler=(0, math.radians(90), 0)))
+        parts.append(make_cylinder(f"Curtain_RingR_{r_i}", 0.22, 0.08, (wx_max + 1.3 - r_i * 0.50, rod_y, rod_z), "MAT_V4_Brass_Brushed", verts=16, rot_euler=(0, math.radians(90), 0)))
 
-    # High Slatted Wall Air-Vent Grate (North-East upper wall: Unity X = +18.0 -> Blender X = -18.0, Z = 20.2)
-    vx, vy, vz = -18.0, -hl + 0.14, 20.2
-    parts.append(make_box("AirVent_Frame", (4.4, 0.26, 2.8), (vx, vy, vz), "MAT_Wood_Trim", bevel=0.04))
-    parts.append(make_box("AirVent_DarkBack", (3.8, 0.12, 2.2), (vx, vy - 0.06, vz), "MAT_V4_DarkIron", bevel=0.01))
+    # High Slatted Wall Air-Vent Grate on East Wall ABOVE Bookshelf! (Unity X=+19, Y=17.5, Z=+6.5 -> Blender X=-19, Y=-6.5, Z=17.5)
+    vx, vy, vz = -hw + 0.14, -6.5, 17.5
+    parts.append(make_box("AirVent_Frame", (0.26, 4.4, 2.6), (vx, vy, vz), "MAT_Wood_Trim", bevel=0.04))
+    parts.append(make_box("AirVent_DarkBack", (0.12, 3.8, 2.0), (vx - 0.06, vy, vz), "MAT_V4_DarkIron", bevel=0.01))
     for s in range(6):
-        sz = vz - 0.85 + s * 0.34
-        parts.append(make_box(f"AirVent_Slat_{s}", (3.7, 0.24, 0.09), (vx, vy + 0.06, sz), "MAT_Wood_Trim", bevel=0.015, rot_euler=(math.radians(22), 0, 0)))
+        sz = vz - 0.80 + s * 0.32
+        parts.append(make_box(f"AirVent_Slat_{s}", (0.24, 3.7, 0.09), (vx + 0.06, vy, sz), "MAT_Wood_Trim", bevel=0.015, rot_euler=(0, math.radians(-22), 0)))
 
-    # Architectural Molding on ALL 4 Walls: Baseboard (1.0 UU), Wainscot Chair-Rail (Y=7.5), Crown (Y=27.1..28.0)
-    bb_h, bb_d = 1.00, 0.24
-    cr_z, cr_h, cr_d = 7.50, 0.44, 0.20
-    cm_z, cm_h, cm_d = H - 0.45, 0.90, 0.42
+    # Architectural Molding on ALL 4 Walls: Baseboard (0.90), Wainscot Chair-Rail (Y=7.2), Crown (Y=25.2..26.0)
+    bb_h, bb_d = 0.90, 0.22
+    cr_z, cr_h, cr_d = 7.20, 0.40, 0.18
+    cm_z, cm_h, cm_d = H - 0.42, 0.84, 0.38
     for side_name, wx_pos, n_sign in (("West", hw, -1.0), ("East", -hw, +1.0)):
         parts.append(make_box(f"Baseboard_{side_name}", (bb_d, L, bb_h), (wx_pos + n_sign * bb_d * 0.5, 0.0, bb_h * 0.5), "MAT_Wood_Trim", bevel=0.03))
         parts.append(make_box(f"ChairRail_{side_name}", (cr_d, L, cr_h), (wx_pos + n_sign * cr_d * 0.5, 0.0, cr_z), "MAT_Wood_Trim", bevel=0.04))
-        parts.append(make_box(f"WainscotBand_{side_name}", (0.10, L, cr_z - bb_h), (wx_pos + n_sign * 0.05, 0.0, bb_h + (cr_z - bb_h) * 0.5), "MAT_Plaster_Wainscot", bevel=0.0, segments=0, tile_size=8.0))
+        parts.append(make_box(f"WainscotBand_{side_name}", (0.08, L, cr_z - bb_h), (wx_pos + n_sign * 0.04, 0.0, bb_h + (cr_z - bb_h) * 0.5), "MAT_V4_Plaster_Wainscot", bevel=0.0, segments=0, tile_size=6.0))
         parts.append(make_box(f"Crown_{side_name}", (cm_d, L, cm_h), (wx_pos + n_sign * cm_d * 0.5, 0.0, cm_z), "MAT_Wood_Trim", bevel=0.05))
     # North trims
     parts.append(make_box("Baseboard_North", (W, bb_d, bb_h), (0.0, -hl + bb_d * 0.5, bb_h * 0.5), "MAT_Wood_Trim", bevel=0.03))
     parts.append(make_box("Crown_North", (W, cm_d, cm_h), (0.0, -hl + cm_d * 0.5, cm_z), "MAT_Wood_Trim", bevel=0.05))
     parts.append(make_box("ChairRail_NorthE", (wx_min + hw, cr_d, cr_h), (-hw + (wx_min + hw) * 0.5, -hl + cr_d * 0.5, cr_z), "MAT_Wood_Trim", bevel=0.04))
     parts.append(make_box("ChairRail_NorthW", (hw - wx_max, cr_d, cr_h), (wx_max + (hw - wx_max) * 0.5, -hl + cr_d * 0.5, cr_z), "MAT_Wood_Trim", bevel=0.04))
-    # South trims split cleanly around door casing
-    se_w = (dx_min - 0.78) - (-hw)
-    sw_w = hw - (dx_max + 0.78)
+    # South trims split cleanly around door casing (dx_min=-14.0, dx_max=-6.0)
+    se_w = (dx_min - 0.74) - (-hw)
+    sw_w = hw - (dx_max + 0.74)
     parts.append(make_box("Baseboard_SouthE", (se_w, bb_d, bb_h), (-hw + se_w * 0.5, hl - bb_d * 0.5, bb_h * 0.5), "MAT_Wood_Trim", bevel=0.03))
-    parts.append(make_box("Baseboard_SouthW", (sw_w, bb_d, bb_h), (dx_max + 0.78 + sw_w * 0.5, hl - bb_d * 0.5, bb_h * 0.5), "MAT_Wood_Trim", bevel=0.03))
+    parts.append(make_box("Baseboard_SouthW", (sw_w, bb_d, bb_h), (dx_max + 0.74 + sw_w * 0.5, hl - bb_d * 0.5, bb_h * 0.5), "MAT_Wood_Trim", bevel=0.03))
     parts.append(make_box("ChairRail_SouthE", (se_w, cr_d, cr_h), (-hw + se_w * 0.5, hl - cr_d * 0.5, cr_z), "MAT_Wood_Trim", bevel=0.04))
-    parts.append(make_box("ChairRail_SouthW", (sw_w, cr_d, cr_h), (dx_max + 0.78 + sw_w * 0.5, hl - cr_d * 0.5, cr_z), "MAT_Wood_Trim", bevel=0.04))
-    parts.append(make_box("Wainscot_SouthE", (se_w, 0.14, cr_z - bb_h), (-hw + se_w * 0.5, hl - 0.07, bb_h + (cr_z - bb_h) * 0.5), "MAT_Plaster_Wainscot", bevel=0.0, segments=0))
-    parts.append(make_box("Wainscot_SouthW", (sw_w, 0.14, cr_z - bb_h), (dx_max + 0.78 + sw_w * 0.5, hl - 0.07, bb_h + (cr_z - bb_h) * 0.5), "MAT_Plaster_Wainscot", bevel=0.0, segments=0))
+    parts.append(make_box("ChairRail_SouthW", (sw_w, cr_d, cr_h), (dx_max + 0.74 + sw_w * 0.5, hl - cr_d * 0.5, cr_z), "MAT_Wood_Trim", bevel=0.04))
+    parts.append(make_box("Wainscot_SouthE", (se_w, 0.10, cr_z - bb_h), (-hw + se_w * 0.5, hl - 0.05, bb_h + (cr_z - bb_h) * 0.5), "MAT_V4_Plaster_Wainscot", bevel=0.0, segments=0, tile_size=6.0))
+    parts.append(make_box("Wainscot_SouthW", (sw_w, 0.10, cr_z - bb_h), (dx_max + 0.74 + sw_w * 0.5, hl - 0.05, bb_h + (cr_z - bb_h) * 0.5), "MAT_V4_Plaster_Wainscot", bevel=0.0, segments=0, tile_size=6.0))
     parts.append(make_box("Crown_South", (W, cm_d, cm_h), (0.0, hl - cm_d * 0.5, cm_z), "MAT_Wood_Trim", bevel=0.05))
-
-    # High Floating Wall Shelves linking Bookshelf -> Desk -> Air Vent & West Bed Wall!
-    # East High Shelf above study desk (Unity X=+28, Z in [+1.5, +15.0] -> Blender X=-28, Y in [-15.0, -1.5], Z=17.4)
-    parts.append(make_box("Shelf_East_High", (2.0, 13.5, 0.36), (-hw + 1.0, -8.25, 17.4), "MAT_Wood_Walnut", bevel=0.04))
-    for by in (-13.6, -8.25, -2.9):
-        parts.append(make_box(f"Shelf_East_Brk_{by}", (1.65, 0.24, 1.15), (-hw + 0.85, by, 16.65), "MAT_V4_DarkIron", bevel=0.02))
-    # Cute kid collectibles on East high shelf (connected firmly to shelf top Z=17.58!)
-    parts.append(make_box("EShelf_RobotBox", (1.35, 2.5, 1.35), (-hw + 0.95, -11.5, 17.58 + 0.675), "MAT_V4_Cardboard_Kraft", bevel=0.04))
-    parts.append(make_cylinder("EShelf_TrophyBase", 0.45, 0.30, (-hw + 0.95, -7.8, 17.58 + 0.15), "MAT_Wood_Walnut", verts=18))
-    parts.append(make_cylinder("EShelf_TrophyStem", 0.14, 0.55, (-hw + 0.95, -7.8, 17.58 + 0.55), "MAT_V4_Brass_Brushed", verts=14))
-    parts.append(make_cone_frustum("EShelf_TrophyCup", 0.24, 0.48, 0.65, (-hw + 0.95, -7.8, 17.58 + 1.10), "MAT_V4_Brass_Brushed", verts=20))
-    for i, bmat in enumerate(("MAT_Book_Indigo", "MAT_Book_Terracotta", "MAT_Book_Mustard" if False else "MAT_Book_Ochre", "MAT_Book_Sage")):
-        bh = 1.75 + (i % 2) * 0.30
-        parts.extend(make_standing_book(f"EShelf_Bk_{i}", (1.35, 0.48, bh), (-hw + 0.95, -4.8 + i * 0.56, 17.58 + bh * 0.5), bmat, spine_dir=(1, 0, 0)))
-
-    # West High Shelf (Unity X=-28, Z in [+14.5, +22.5] -> Blender X=+28, Y in [-22.5, -14.5], Z=14.6)
-    parts.append(make_box("Shelf_West_NW", (1.85, 8.2, 0.34), (hw - 0.92, -18.5, 14.6), "MAT_Wood_Walnut", bevel=0.04))
-    for by in (-21.6, -15.4):
-        parts.append(make_box(f"Shelf_West_Brk_{by}", (1.50, 0.24, 1.05), (hw - 0.78, by, 13.92), "MAT_V4_DarkIron", bevel=0.02))
-    # Toy wooden rocket model & books on West shelf (connected to shelf Z=14.77)
-    parts.append(make_cylinder("WShelf_RocketBody", 0.42, 1.45, (hw - 0.92, -16.8, 14.77 + 0.72), "MAT_Wood_PaintedTerracotta", verts=20, bevel=0.02))
-    parts.append(make_cone_frustum("WShelf_RocketNose", 0.42, 0.04, 0.72, (hw - 0.92, -16.8, 14.77 + 1.78), "MAT_Wood_Trim", verts=20))
-    for fi in range(3):
-        ang = fi * (2.0 * math.pi / 3.0)
-        parts.append(make_box(f"WShelf_RocketFin_{fi}", (0.38, 0.08, 0.56), (hw - 0.92 + math.cos(ang) * 0.42, -16.8 + math.sin(ang) * 0.42, 14.77 + 0.28), "MAT_Book_Indigo", bevel=0.015, rot_euler=(0, 0, ang)))
-    for i, bmat in enumerate(("MAT_Book_Sage", "MAT_Book_Ochre", "MAT_Book_Indigo")):
-        bh = 1.65 + (i % 2) * 0.25
-        parts.extend(make_standing_book(f"WShelf_Bk_{i}", (1.30, 0.46, bh), (hw - 0.92, -21.2 + i * 0.56, 14.77 + bh * 0.5), bmat, spine_dir=(-1, 0, 0)))
 
     join_and_export(parts, "ENV_RoomShell_v4", snap_floor_zero=False)
 
@@ -583,7 +550,7 @@ def build_room_shell():
 # ---------------------------------------------------------------------------
 def build_window_glass():
     clear_scene()
-    parts = [make_box("WindowGlass_Pane", (19.6, 0.06, 13.9), (0.0, 0.0, 0.0), "MAT_V4_WindowGlass", bevel=0.0, segments=0)]
+    parts = [make_box("WindowGlass_Pane", (17.6, 0.06, 13.0), (0.0, 0.0, 0.0), "MAT_V4_WindowGlass", bevel=0.0, segments=0)]
     join_and_export(parts, "ENV_WindowGlass_v4", snap_floor_zero=False)
 
 
@@ -596,8 +563,8 @@ def build_curtain_panel(asset_name, tie_side):
     obj = bpy.data.objects.new(asset_name, mesh)
     bpy.context.collection.objects.link(obj)
 
-    width_x = 3.8
-    height_z = 17.6  # Hangs from Z = 0 (rod pivot) down to Z = -17.6 (Y=21.8 -> 4.2 UU)
+    width_x = 3.2
+    height_z = 16.0  # Hangs from Z = 0 (rod pivot Y=20.4) down to Z = -16.0 (Y=4.4, reachable from bed!)
     nx, nz = 40, 34
     bm = bmesh.new()
     grid = []
@@ -641,13 +608,13 @@ def build_curtain_panel(asset_name, tie_side):
 def build_pennant_bunting():
     clear_scene()
     parts = []
-    # Two graceful overhead catenary strands anchored near the North curtain rod -> East shelf/wardrobe & West wall!
-    # Coordinates in Blender room space (Unity X=-Bx, Unity Y=Bz, Unity Z=-By), then pivoted at top center (0, -14, 21)
+    # Strung gracefully at Y = 11.5..12.8 from North Window curtain side diagonally toward Bookshelf/Wardrobe top!
+    # Coordinates in Blender room space (Unity X=-Bx, Unity Y=Bz, Unity Z=-By), pivoted at top center (0, -10, 14.2)
     strands = [
-        # Strand 1: Right curtain bracket Unity (+9.3, 21.5, +24.8) -> East upper wall Unity (+28.2, 19.6, -4.5)
-        (Vector((-9.3, -24.8, 21.5)), Vector((-28.2, +4.5, 19.6)), 3.2, 14),
-        # Strand 2: Left curtain bracket Unity (-15.3, 21.5, +24.8) -> West upper wall Unity (-28.2, 20.2, +11.5)
-        (Vector((+15.3, -24.8, 21.5)), Vector((+28.2, -11.5, 20.2)), 2.2, 8),
+        # Strand 1: Right curtain edge Unity (+6.5, 14.2, +19.5) -> East Bookshelf/Wardrobe top Unity (+18.2, 14.6, -4.5)
+        (Vector((-6.5, -19.5, 14.2)), Vector((-18.2, +4.5, 14.6)), 2.5, 12),
+        # Strand 2: Left curtain edge Unity (-12.5, 14.2, +19.5) -> West wall above bed Unity (-18.5, 14.2, +6.0)
+        (Vector((+12.5, -19.5, 14.2)), Vector((+18.5, -6.0, 14.2)), 2.0, 7),
     ]
     flag_mats = [
         "MAT_V4_Bunting_BrickRed",
@@ -656,7 +623,7 @@ def build_pennant_bunting():
         "MAT_V4_Bunting_Sage",
         "MAT_V4_Bunting_Cream",
     ]
-    pivot = Vector((0.0, -16.0, 21.0))
+    pivot = Vector((0.0, -10.0, 14.2))
 
     for s_idx, (p0, p1, sag, n_flags) in enumerate(strands):
         rope_pts = []
@@ -714,8 +681,8 @@ def build_pennant_bunting():
 def build_window_vista():
     clear_scene()
     parts = []
-    # Positioned at Unity (0, 0, 0); outside North window means Unity Z > +28 -> Blender Y < -28!
-    # 1. Curved Cyclorama Sky Backdrop Arc spanning widely behind North window (Blender Y ~ -58..-66)
+    # Positioned at Unity (0, 0, 0); outside North window means Unity Z > +22.5 -> Blender Y < -22.5!
+    # 1. Curved Cyclorama Sky Backdrop Arc spanning widely behind North window (Blender Y ~ -52..-60)
     mesh = bpy.data.meshes.new("Vista_SkyArc_Mesh")
     sky_obj = bpy.data.objects.new("Vista_SkyArc", mesh)
     bpy.context.collection.objects.link(sky_obj)
@@ -730,9 +697,9 @@ def build_window_vista():
         for iu in range(nu + 1):
             u = iu / nu
             ang = math.radians(-58.0 + u * 116.0)
-            r = 56.0
+            r = 52.0
             x = 3.0 + math.sin(ang) * r
-            y = -14.0 - math.cos(ang) * r
+            y = -10.0 - math.cos(ang) * r
             row.append(bm.verts.new(Vector((x, y, z))))
         grid.append(row)
     for iv in range(nv):
@@ -747,20 +714,20 @@ def build_window_vista():
     sky_obj.data.polygons.foreach_set("use_smooth", [True] * len(sky_obj.data.polygons))
     parts.append(sky_obj)
 
-    # 2. Soft Rolling Ghibli Distant Hills (Blender Y ~ -52..-58)
+    # 2. Soft Rolling Ghibli Distant Hills (Blender Y ~ -48..-54)
     for idx, (hx, hy, rx, ry, rz) in enumerate((
-        (-16.0, -56.0, 26.0, 8.0, 14.0),
-        (+12.0, -58.0, 30.0, 9.0, 16.5),
-        (+34.0, -54.0, 22.0, 8.0, 12.5),
+        (-16.0, -51.0, 26.0, 8.0, 14.0),
+        (+12.0, -53.0, 30.0, 9.0, 16.5),
+        (+34.0, -49.0, 22.0, 8.0, 12.5),
     )):
         parts.append(make_uv_sphere(f"Vista_Hill_{idx}", (rx, ry, rz), (hx, hy, 2.0), "MAT_V4_Vista_Hills", segments=22, ring_count=10))
 
-    # 3. Cozy Neighborhood Houses & Pitched Tile Rooftops Silhouettes (Blender Y ~ -40..-50)
+    # 3. Cozy Neighborhood Houses & Pitched Tile Rooftops Silhouettes (Blender Y ~ -36..-44)
     houses = [
-        (-14.5, -43.0, 11.5, 8.5, 9.5, 4.2, "MAT_V4_Vista_RoofTerracotta", 6.0),
-        (-2.5,  -46.5, 13.0, 9.0, 10.2, 4.8, "MAT_V4_Vista_RoofSlate", -4.0),
-        (+11.5, -42.5, 11.0, 8.5, 9.0, 4.4, "MAT_V4_Vista_RoofTerracotta", 3.0),
-        (+23.0, -45.5, 12.0, 8.0, 10.8, 4.6, "MAT_V4_Vista_RoofSlate", -7.0),
+        (-14.5, -38.0, 11.5, 8.5, 9.5, 4.2, "MAT_V4_Vista_RoofTerracotta", 6.0),
+        (-2.5,  -41.5, 13.0, 9.0, 10.2, 4.8, "MAT_V4_Vista_RoofSlate", -4.0),
+        (+11.5, -37.5, 11.0, 8.5, 9.0, 4.4, "MAT_V4_Vista_RoofTerracotta", 3.0),
+        (+23.0, -40.5, 12.0, 8.0, 10.8, 4.6, "MAT_V4_Vista_RoofSlate", -7.0),
     ]
     for idx, (hx, hy, hw_x, hd_y, wall_h, roof_h, roof_mat, yaw_d) in enumerate(houses):
         rot = (0.0, 0.0, math.radians(yaw_d))
@@ -797,8 +764,8 @@ def build_window_vista():
         parts.append(make_box(f"Vista_WinGlow_{idx}", (1.8, 0.25, 2.2), (hx - 1.5, hy + hd_y * 0.5 + 0.08, wall_h - 2.6), "MAT_Lamp_ShadeWarm", bevel=0.0, segments=0, rot_euler=rot))
 
     # 4. Neighborhood Wooden Utility Poles & Graceful Catenary Power Lines!
-    pole_a = Vector((-19.5, -36.5, 0.0))
-    pole_b = Vector((+22.5, -38.0, 0.0))
+    pole_a = Vector((-19.5, -31.5, 0.0))
+    pole_b = Vector((+22.5, -33.0, 0.0))
     for p_idx, pp in enumerate((pole_a, pole_b)):
         parts.append(make_cylinder(f"Vista_Pole_{p_idx}", 0.36, 20.5, (pp.x, pp.y, 10.25), "MAT_Wood_Walnut", verts=14, bevel=0.02))
         parts.append(make_box(f"Vista_CrossArm1_{p_idx}", (3.4, 0.34, 0.34), (pp.x, pp.y, 18.6), "MAT_Wood_Walnut", bevel=0.03))
@@ -873,128 +840,107 @@ def build_window_tree_branch():
 
 
 # ---------------------------------------------------------------------------
-# 6. ENV_Rug_CityRoad_v4.fbx (18.0 x 14.0 x 0.045 UU City Road-Map Play Rug!)
+# 6. ENV_Rug_CityRoad_v4.fbx (15.0 x 13.0 x 0.025 UU City Road-Map Play Rug!)
 # ---------------------------------------------------------------------------
 def build_city_road_rug():
     clear_scene()
     parts = []
-    W, L, H = 18.0, 14.0, 0.045
+    W, L, H = 15.0, 13.0, 0.025
     # Low beveled woven slab mapped 0..1 planar to tex_rug_cityroad_v4.png!
-    parts.append(make_box("Rug_CityRoad_Main", (W, L, H), (0.0, 0.0, H * 0.5), "MAT_V4_Rug_CityRoad", bevel=0.020, segments=3, planar_uv={"axis": "Z", "flip_u": True, "flip_v": True}))
+    parts.append(make_box("Rug_CityRoad_Main", (W, L, H), (0.0, 0.0, H * 0.5), "MAT_V4_Rug_CityRoad", bevel=0.010, segments=2, planar_uv={"axis": "Z", "flip_u": True, "flip_v": True}))
     # Tightly stitched woven binding lip around all 4 edges (connected flush, 0.00 UU gap!)
-    border_t = 0.20
-    parts.append(make_box("Rug_Trim_N", (W + 0.08, border_t, H * 0.92), (0.0, -L * 0.5, H * 0.46), "MAT_Fabric_BeanbagSlate", bevel=0.018, segments=2))
-    parts.append(make_box("Rug_Trim_S", (W + 0.08, border_t, H * 0.92), (0.0, +L * 0.5, H * 0.46), "MAT_Fabric_BeanbagSlate", bevel=0.018, segments=2))
-    parts.append(make_box("Rug_Trim_W", (border_t, L + 0.08, H * 0.92), (+W * 0.5, 0.0, H * 0.46), "MAT_Fabric_BeanbagSlate", bevel=0.018, segments=2))
-    parts.append(make_box("Rug_Trim_E", (border_t, L + 0.08, H * 0.92), (-W * 0.5, 0.0, H * 0.46), "MAT_Fabric_BeanbagSlate", bevel=0.018, segments=2))
+    border_t = 0.16
+    parts.append(make_box("Rug_Trim_N", (W + 0.06, border_t, H * 0.92), (0.0, -L * 0.5, H * 0.46), "MAT_Fabric_BeanbagSlate", bevel=0.008, segments=2))
+    parts.append(make_box("Rug_Trim_S", (W + 0.06, border_t, H * 0.92), (0.0, +L * 0.5, H * 0.46), "MAT_Fabric_BeanbagSlate", bevel=0.008, segments=2))
+    parts.append(make_box("Rug_Trim_W", (border_t, L + 0.06, H * 0.92), (+W * 0.5, 0.0, H * 0.46), "MAT_Fabric_BeanbagSlate", bevel=0.008, segments=2))
+    parts.append(make_box("Rug_Trim_E", (border_t, L + 0.06, H * 0.92), (-W * 0.5, 0.0, H * 0.46), "MAT_Fabric_BeanbagSlate", bevel=0.008, segments=2))
 
     join_and_export(parts, "ENV_Rug_CityRoad_v4")
 
 
 # ---------------------------------------------------------------------------
-# 7. ENV_Bed_v4.fbx (18.5 x 13.5 UU Boy's Slatted Bed, Star-Cloud Quilt, Bolster!)
-#    STRICT: Top Y = 4.35 UU, Under-Bed Clearance = 2.05 UU, ZERO Floating Slats!
+# 7. ENV_Bed_v4.fbx (10.6 x 19.5 UU Lengthwise Along West Wall, Headboard South!)
+#    STRICT: Top Y = 4.30 UU, Under-Bed Clearance = 2.10 UU, ZERO Floating Slats!
 # ---------------------------------------------------------------------------
 def build_boys_bed():
     clear_scene()
     parts = []
-    # Headboard at Blender +X (= Unity -X West wall).
-    L, W = 18.5, 13.5
-    leg_s = 0.88
-    under_h = 2.05
-    rail_h = 0.78  # Z = 2.05 .. 2.83
+    # Placed at Unity (-13.5, 0, -2.25): Unity X in [-18.8..-8.2] (W=10.6), Unity Z in [-12.0..+7.5] (L=19.5).
+    # In Blender local: X in [-5.3..+5.3] (+X = West wall, -X = East room side); Y in [-9.75..+9.75] (+Y = South headboard, -Y = North foot).
+    W, L = 10.6, 19.5
+    leg_s = 0.80
+    under_h = 2.10
+    rail_h = 0.72  # Z = 2.10 .. 2.82
 
-    lx = L * 0.5 - leg_s * 0.5 - 0.14
-    ly = W * 0.5 - leg_s * 0.5 - 0.14
+    lx = W * 0.5 - leg_s * 0.5 - 0.12
+    ly = L * 0.5 - leg_s * 0.5 - 0.12
 
-    # 4 Sturdy Beveled Bed Legs (all grounded strictly at Z = 0.0)
-    parts.append(make_box("Bed_Leg_FootL", (leg_s, leg_s, 4.15), (-lx, -ly, 2.075), "MAT_Wood_Walnut", bevel=0.07, segments=3))
-    parts.append(make_box("Bed_Leg_FootR", (leg_s, leg_s, 4.15), (-lx, +ly, 2.075), "MAT_Wood_Walnut", bevel=0.07, segments=3))
-    parts.append(make_box("Bed_Leg_HeadL", (leg_s, leg_s, 10.40), (+lx, -ly, 5.20), "MAT_Wood_Walnut", bevel=0.07, segments=3))
-    parts.append(make_box("Bed_Leg_HeadR", (leg_s, leg_s, 10.40), (+lx, +ly, 5.20), "MAT_Wood_Walnut", bevel=0.07, segments=3))
+    # 4 Sturdy Beveled Bed Legs (grounded strictly at Z = 0.0; low-profile headboard corner posts at South +ly!)
+    parts.append(make_box("Bed_Leg_FootW", (leg_s, leg_s, 4.10), (+lx, -ly, 2.05), "MAT_Wood_Walnut", bevel=0.06, segments=3))
+    parts.append(make_box("Bed_Leg_FootE", (leg_s, leg_s, 4.10), (-lx, -ly, 2.05), "MAT_Wood_Walnut", bevel=0.06, segments=3))
+    parts.append(make_box("Bed_Leg_HeadW", (leg_s, leg_s, 4.90), (+lx, +ly, 2.45), "MAT_Wood_Walnut", bevel=0.06, segments=3))
+    parts.append(make_box("Bed_Leg_HeadE", (leg_s, leg_s, 4.90), (-lx, +ly, 2.45), "MAT_Wood_Walnut", bevel=0.06, segments=3))
 
-    # Bed Frame Side & End Rails (span solidly into legs, bottom strictly at Z = 2.05 UU!)
-    parts.append(make_box("Bed_Rail_N", (L - 0.32, 0.52, rail_h), (0.0, -W * 0.5 + 0.30, under_h + rail_h * 0.5), "MAT_Wood_Walnut", bevel=0.05))
-    parts.append(make_box("Bed_Rail_S", (L - 0.32, 0.52, rail_h), (0.0, +W * 0.5 - 0.30, under_h + rail_h * 0.5), "MAT_Wood_Walnut", bevel=0.05))
-    parts.append(make_box("Bed_Rail_Foot", (0.54, W - 0.32, rail_h + 0.85), (-L * 0.5 + 0.32, 0.0, under_h + (rail_h + 0.85) * 0.5), "MAT_Wood_Walnut", bevel=0.05))
-    parts.append(make_box("Bed_Rail_Head", (0.54, W - 0.32, rail_h), (+L * 0.5 - 0.32, 0.0, under_h + rail_h * 0.5), "MAT_Wood_Walnut", bevel=0.05))
+    # Bed Frame Side & End Rails (span solidly into legs, bottom strictly at Z = 2.10 UU!)
+    parts.append(make_box("Bed_Rail_West", (0.48, L - 0.28, rail_h), (+W * 0.5 - 0.28, 0.0, under_h + rail_h * 0.5), "MAT_Wood_Walnut", bevel=0.04))
+    parts.append(make_box("Bed_Rail_East", (0.48, L - 0.28, rail_h), (-W * 0.5 + 0.28, 0.0, under_h + rail_h * 0.5), "MAT_Wood_Walnut", bevel=0.04))
+    parts.append(make_box("Bed_Rail_FootN", (W - 0.28, 0.50, rail_h + 0.70), (0.0, -L * 0.5 + 0.30, under_h + (rail_h + 0.70) * 0.5), "MAT_Wood_Walnut", bevel=0.04))
+    parts.append(make_box("Bed_Rail_HeadS", (W - 0.28, 0.50, rail_h + 1.55), (0.0, +L * 0.5 - 0.30, under_h + (rail_h + 1.55) * 0.5), "MAT_Wood_Walnut", bevel=0.05))
+    # Clean low-profile boy headboard cap rail (top exact Z = 4.65 UU -> Nightstand 2.85 -> Bed 4.30 climbs cleanly!)
+    parts.append(make_box("Headboard_TopCap", (W + 0.16, 0.84, 0.36), (0.0, +ly, 4.47), "MAT_Wood_LightOak", bevel=0.06, segments=3))
 
-    # Wooden Slats TIGHTLY CONNECTED into N/S side rails (span W - 0.45 so they overlap rails by 0.08 UU -> 0.000 UU gap!)
+    # Wooden Slats TIGHTLY CONNECTED into West/East rails (0.000 UU gap!)
     for i in range(11):
-        sx = -L * 0.5 + 1.4 + i * ((L - 2.8) / 10.0)
-        parts.append(make_box(f"Bed_Slat_{i}", (0.76, W - 0.45, 0.24), (sx, 0.0, under_h + 0.26), "MAT_Wood_LightOak", bevel=0.025))
+        sy = -L * 0.5 + 1.4 + i * ((L - 2.8) / 10.0)
+        parts.append(make_box(f"Bed_Slat_{i}", (W - 0.42, 0.72, 0.22), (0.0, sy, under_h + 0.24), "MAT_Wood_LightOak", bevel=0.02))
 
-    # Boy's Headboard with Built-In Shelf Cubby (all touching!)
-    hb_x = +lx - 0.24
-    parts.append(make_box("Headboard_BackPanel", (0.34, W - 0.32, 6.1), (+lx + 0.24, 0.0, 7.35), "MAT_Wood_LightOak", bevel=0.03))
-    parts.append(make_box("Headboard_TopCap", (1.68, W + 0.32, 0.54), (hb_x, 0.0, 10.25), "MAT_Wood_Walnut", bevel=0.07, segments=3))
-    parts.append(make_box("Headboard_ShelfBot", (1.50, W - 0.60, 0.36), (hb_x, 0.0, 7.15), "MAT_Wood_Walnut", bevel=0.04))
-    for dy in (-2.2, +2.2):
-        parts.append(make_box(f"Headboard_Div_{dy}", (1.38, 0.32, 2.95), (hb_x, dy, 8.65), "MAT_Wood_Walnut", bevel=0.03))
-    # Lower headboard slats anchored solidly between Bed_Rail_Head and Headboard_ShelfBot
-    for i in range(9):
-        sy = -W * 0.5 + 1.3 + i * ((W - 2.6) / 8.0)
-        parts.append(make_box(f"Headboard_Slat_{i}", (0.30, 0.85, 4.45), (+lx - 0.05, sy, 4.95), "MAT_Wood_LightOak", bevel=0.03))
-    # Headboard shelf boy keepsakes (firmly resting on Headboard_ShelfBot Z = 7.33!)
-    for i, bmat in enumerate(("MAT_Book_Indigo", "MAT_Book_Terracotta", "MAT_Book_Ochre")):
-        bh = 1.45 + i * 0.14
-        parts.extend(make_standing_book(f"Cubby_Book_{i}", (1.05, 0.38, bh), (hb_x - 0.06, -4.6 + i * 0.42, 7.33 + bh * 0.5), bmat, spine_dir=(-1, 0, 0)))
-    # Mini wooden robot buddy silhouette sitting on headboard shelf!
-    parts.append(make_box("Cubby_BotTorso", (0.55, 0.72, 0.82), (hb_x - 0.05, +0.3, 7.33 + 0.66), "MAT_Wood_PaintedSage", bevel=0.04))
-    parts.append(make_box("Cubby_BotLegL", (0.26, 0.24, 0.30), (hb_x - 0.05, +0.10, 7.33 + 0.15), "MAT_V4_DarkIron", bevel=0.02))
-    parts.append(make_box("Cubby_BotLegR", (0.26, 0.24, 0.30), (hb_x - 0.05, +0.50, 7.33 + 0.15), "MAT_V4_DarkIron", bevel=0.02))
-    parts.append(make_box("Cubby_BotHead", (0.48, 0.56, 0.48), (hb_x - 0.05, +0.3, 7.33 + 1.28), "MAT_Wood_PaintedMustard", bevel=0.04))
+    # Thick Quilted Mattress (bottom overlaps slats at Z=2.45 -> top exact Z = 4.30 UU!)
+    parts.append(make_box("Bed_Mattress", (W - 0.84, L - 1.50, 1.85), (0.0, -0.15, 2.45 + 0.925), "MAT_Fabric_Mattress", bevel=0.24, segments=4, tile_size=4.0))
 
-    # Thick Quilted Mattress (bottom overlaps slats at Z=2.48 -> top exact Z = 4.35 UU!)
-    parts.append(make_box("Bed_Mattress", (L - 2.0, W - 0.90, 1.87), (-0.42, 0.0, 2.48 + 0.935), "MAT_Fabric_Mattress", bevel=0.28, segments=4, tile_size=4.5))
-
-    # Rumpled Subdivided Star-Cloud Patchwork Quilt (mapped planar 0..1 to tex_quilt_starcloud_v4.png!)
-    # Drapes smoothly over South, North & Foot sides while stopping strictly >= Z = 2.38 UU (cavern wide open!)
+    # Rumpled Subdivided Star-Cloud Patchwork Quilt draped over North/Middle/East sides (stops >= Z = 2.42 UU!)
     mesh = bpy.data.meshes.new("Bed_StarCloudQuilt_Mesh")
     q_obj = bpy.data.objects.new("Bed_StarCloudQuilt", mesh)
     bpy.context.collection.objects.link(q_obj)
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.verify()
-    qx, qy = 52, 48
-    q_x_min, q_x_max = -9.15, +2.65
-    q_y_half = W * 0.5 - 0.22
+    qx, qy = 44, 52
+    q_x_half = W * 0.5 - 0.22
+    q_y_min, q_y_max = -9.45, +3.60
     grid = []
-    for iy in range(qy + 1):
-        vy = iy / qy  # 0 (North drape) .. 1 (South drape)
+    for ix in range(qx + 1):
+        vx = ix / qx  # 0 (East drape -X) .. 1 (West drape +X)
         row = []
-        for ix in range(qx + 1):
-            vx = ix / qx  # 0 (Foot) .. 1 (Head cuff)
-            # Top region: vy in [0.16, 0.84], Side drapes: vy < 0.16 or vy > 0.84
-            if vy < 0.16:
-                t_drape = (0.16 - vy) / 0.16  # 0 at top edge .. 1 at bottom hem
-                y = -q_y_half - 0.22 * math.sin(t_drape * math.pi * 0.5) - 0.08 * math.sin(vx * 11.0) * t_drape
-                z = 4.44 - t_drape * 1.98 + 0.04 * math.sin(vx * 9.0) * t_drape
-            elif vy > 0.84:
-                t_drape = (vy - 0.84) / 0.16
-                y = +q_y_half + 0.22 * math.sin(t_drape * math.pi * 0.5) + 0.10 * math.sin(vx * 10.0 + 1.2) * t_drape
-                z = 4.44 - t_drape * 1.95 + 0.05 * math.cos(vx * 8.0) * t_drape
+        for iy in range(qy + 1):
+            vy = iy / qy  # 0 (North foot) .. 1 (South cuff)
+            if vx < 0.16:
+                t_drape = (0.16 - vx) / 0.16
+                x = -q_x_half - 0.20 * math.sin(t_drape * math.pi * 0.5) - 0.06 * math.sin(vy * 11.0) * t_drape
+                z = 4.38 - t_drape * 1.82 + 0.04 * math.sin(vy * 9.0) * t_drape
+            elif vx > 0.84:
+                t_drape = (vx - 0.84) / 0.16
+                x = +q_x_half + 0.14 * math.sin(t_drape * math.pi * 0.5)
+                z = 4.38 - t_drape * 1.78
             else:
-                v_top = (vy - 0.16) / 0.68
-                y = (v_top - 0.5) * (q_y_half * 2.0)
-                puff = 0.032 * math.sin(vx * math.pi * 6.0) * math.sin(v_top * math.pi * 5.0)
-                rumple = 0.045 * math.sin(vx * 7.5 + v_top * 4.2) + 0.025 * math.cos(vx * 13.0 - v_top * 6.0)
-                z = 4.44 + puff + rumple
+                u_top = (vx - 0.16) / 0.68
+                x = (u_top - 0.5) * (q_x_half * 2.0)
+                puff = 0.030 * math.sin(vy * math.pi * 6.0) * math.sin(u_top * math.pi * 5.0)
+                rumple = 0.038 * math.sin(vy * 7.5 + u_top * 4.2) + 0.022 * math.cos(vy * 13.0 - u_top * 6.0)
+                z = 4.38 + puff + rumple
 
-            x = q_x_min + vx * (q_x_max - q_x_min)
-            # Slight lived-in diagonal pull-back near top-South corner
-            if vx > 0.80 and vy > 0.65:
-                x -= 0.55 * ((vx - 0.80) / 0.20) * ((vy - 0.65) / 0.35)
+            y = q_y_min + vy * (q_y_max - q_y_min)
+            if vy > 0.82 and vx < 0.35:
+                y -= 0.55 * ((vy - 0.82) / 0.18) * ((0.35 - vx) / 0.35)
             row.append(bm.verts.new(Vector((x, y, z))))
         grid.append(row)
 
-    for iy in range(qy):
-        for ix in range(qx):
-            f = bm.faces.new((grid[iy][ix], grid[iy][ix + 1], grid[iy + 1][ix + 1], grid[iy + 1][ix]))
+    for ix in range(qx):
+        for iy in range(qy):
+            f = bm.faces.new((grid[ix][iy], grid[ix + 1][iy], grid[ix + 1][iy + 1], grid[ix][iy + 1]))
             uvs = [
-                (ix / qx, iy / qy),
-                ((ix + 1) / qx, iy / qy),
-                ((ix + 1) / qx, (iy + 1) / qy),
-                (ix / qx, (iy + 1) / qy),
+                (iy / qy, ix / qx),
+                (iy / qy, (ix + 1) / qx),
+                ((iy + 1) / qy, (ix + 1) / qx),
+                ((iy + 1) / qy, ix / qx),
             ]
             for lp, uv in zip(f.loops, uvs):
                 lp[uv_layer].uv = uv
@@ -1006,71 +952,64 @@ def build_boys_bed():
     bpy.context.view_layer.objects.active = q_obj
     q_obj.select_set(True)
     sol = q_obj.modifiers.new(name="Solidify", type="SOLIDIFY")
-    sol.thickness = 0.14
+    sol.thickness = 0.12
     sol.offset = -1.0
     bpy.ops.object.modifier_apply(modifier=sol.name)
     q_obj.select_set(False)
     q_obj.data.polygons.foreach_set("use_smooth", [True] * len(q_obj.data.polygons))
     parts.append(q_obj)
 
-    # Folded Cream Blanket Cuff + Battered Plump Bolster Pillow (touches mattress cleanly!)
-    parts.append(make_sculpted_cushion("Bed_QuiltCuff", (1.65, W - 0.65, 0.44), (+2.55, -0.15, 4.45), "MAT_Fabric_PillowCream", seg_x=14, seg_y=12, puff=0.14, rot_euler=(0, 0, math.radians(-3))))
-    # Plump battered cylindrical bolster (classic Southeast Asian / Indonesian guling!)
-    parts.append(make_cylinder("Bed_Bolster", 0.72, 5.2, (+4.85, +2.2, 4.82), "MAT_Fabric_BeanbagSlate", verts=26, bevel=0.26, segments=4, rot_euler=(math.radians(90), 0, math.radians(14))))
-    # Classic sleeping pillow beside where CC0_Pillow_Throw will rest
-    parts.append(make_sculpted_cushion("Bed_SleepPillow", (3.2, 4.9, 1.15), (+5.95, +2.9, 4.80), "MAT_Fabric_PillowCream", seg_x=16, seg_y=12, puff=0.24, rot_euler=(0, math.radians(-10), math.radians(-8))))
+    # Folded Cream Blanket Cuff + Battered Plump Bolster + Sleeping Pillow at South Headboard (+Y)
+    parts.append(make_sculpted_cushion("Bed_QuiltCuff", (W - 0.70, 1.55, 0.38), (0.0, +3.55, 4.38), "MAT_Fabric_PillowCream", seg_x=12, seg_y=14, puff=0.14, rot_euler=(0, 0, math.radians(-2.5))))
+    parts.append(make_cylinder("Bed_Bolster", 0.65, 4.6, (-1.6, +6.2, 4.72), "MAT_Fabric_BeanbagSlate", verts=26, bevel=0.22, segments=4, rot_euler=(0, math.radians(90), math.radians(12))))
+    parts.append(make_sculpted_cushion("Bed_SleepPillow", (4.2, 2.8, 1.05), (-1.4, +7.6, 4.70), "MAT_Fabric_PillowCream", seg_x=14, seg_y=12, puff=0.22, rot_euler=(math.radians(8), 0, math.radians(-6))))
 
     join_and_export(parts, "ENV_Bed_v4")
 
 
 # ---------------------------------------------------------------------------
 # 8. ENV_UnderBedFort_v4.fbx (Under-Bed Cardboard Fort: MARKAS RAHASIA!)
-#    Leaves East (+X), South (-Z), AND North (+Z) center arches WIDE OPEN (2.00 UU)!
+#    Authored for 10.6 x 19.5 Bed (open 2.10 UU underside facing East -X!)
 # ---------------------------------------------------------------------------
 def build_underbed_fort():
     clear_scene()
     parts = []
-    # Authored in Bed local coords (Bed center = (0,0,0); Blender -X = Unity +X East; Blender +Y = Unity -Z South).
-    # Bed legs sit at (+/-8.67, +/-6.17). Stay strictly inside Z in [0.0, 2.02] and clear of legs!
+    # Bed legs at (+/-4.78, +/-9.23). Open East entrance along Blender X = -4.95!
+    # Keep central East arch Y in [-3.8, +3.8] WIDE OPEN (7.6 UU wide x 2.08 UU high)!
 
-    # 1. Corrugated Cardboard Floor Mats (flat 0.032 UU walkable base inside fort!)
-    parts.append(make_box("Fort_FloorMat1", (6.8, 5.2, 0.032), (+1.4, -0.8, 0.016), "MAT_V4_Cardboard_Kraft", bevel=0.01, segments=1, rot_euler=(0, 0, math.radians(3))))
-    parts.append(make_box("Fort_FloorMat2", (5.2, 4.2, 0.028), (-2.6, +1.2, 0.014), "MAT_V4_Cardboard_Kraft", bevel=0.01, segments=1, rot_euler=(0, 0, math.radians(-5))))
+    # 1. Corrugated Cardboard Floor Mats (flat 0.03 UU walkable base inside fort)
+    parts.append(make_box("Fort_FloorMat1", (6.4, 7.6, 0.030), (+0.6, -0.4, 0.015), "MAT_V4_Cardboard_Kraft", bevel=0.01, segments=1, rot_euler=(0, 0, math.radians(2.5))))
+    parts.append(make_box("Fort_FloorMat2", (5.2, 5.4, 0.026), (-0.4, +4.2, 0.013), "MAT_V4_Cardboard_Kraft", bevel=0.01, segments=1, rot_euler=(0, 0, math.radians(-4))))
 
-    # 2. East Cut-Out Cardboard Fort Facade (Blender X = -8.45, leaving center Y in [-2.6, +2.6] WIDE OPEN 5.2 UU arch!)
-    # Left & Right cardboard flank flaps with masking tape strips holding them to bed apron
-    parts.append(make_box("Fort_EastFlap_N", (0.14, 3.0, 1.98), (-8.40, -4.25, 0.99), "MAT_V4_Cardboard_Kraft", bevel=0.02, segments=1, rot_euler=(0, math.radians(3), math.radians(-6))))
-    parts.append(make_box("Fort_EastFlap_S", (0.14, 2.8, 1.98), (-8.40, +4.15, 0.99), "MAT_V4_Cardboard_Kraft", bevel=0.02, segments=1, rot_euler=(0, math.radians(-2), math.radians(8))))
+    # 2. East Cut-Out Cardboard Fort Facade (Blender X = -4.95)
+    parts.append(make_box("Fort_EastFlap_N", (0.14, 3.8, 2.02), (-4.92, -6.4, 1.01), "MAT_V4_Cardboard_Kraft", bevel=0.02, segments=1, rot_euler=(0, math.radians(2), math.radians(-5))))
+    parts.append(make_box("Fort_EastFlap_S", (0.14, 3.8, 2.02), (-4.92, +6.4, 1.01), "MAT_V4_Cardboard_Kraft", bevel=0.02, segments=1, rot_euler=(0, math.radians(-2), math.radians(4))))
     # Slightly torn/bent side seam flap (StitchPoint_FortFlap target for Phase 4B-3 Seam-Stitching!)
-    parts.append(make_box("Fort_TornSeamFlap", (0.12, 1.35, 1.45), (-8.15, +2.92, 0.74), "MAT_V4_Cardboard_Kraft", bevel=0.02, segments=1, rot_euler=(math.radians(5), math.radians(-8), math.radians(24))))
-    # Masking tape pieces holding cardboard flaps up
-    parts.append(make_box("Fort_Tape1", (0.20, 0.95, 0.24), (-8.46, -4.25, 1.90), "MAT_Wood_Trim", bevel=0.005, rot_euler=(math.radians(8), 0, math.radians(-6))))
-    parts.append(make_box("Fort_Tape2", (0.20, 0.95, 0.24), (-8.46, +4.15, 1.90), "MAT_Wood_Trim", bevel=0.005, rot_euler=(math.radians(-6), 0, math.radians(8))))
+    parts.append(make_box("Fort_TornSeamFlap", (0.12, 1.35, 1.45), (-4.72, +4.15, 0.74), "MAT_V4_Cardboard_Kraft", bevel=0.02, segments=1, rot_euler=(math.radians(4), math.radians(-6), math.radians(22))))
+    parts.append(make_box("Fort_Tape1", (0.20, 0.90, 0.24), (-4.98, -6.4, 1.94), "MAT_Wood_Trim", bevel=0.005))
+    parts.append(make_box("Fort_Tape2", (0.20, 0.90, 0.24), (-4.98, +6.4, 1.94), "MAT_Wood_Trim", bevel=0.005))
 
-    # 3. South-East Cardboard Wing & Crooked "MARKAS RAHASIA" Sign (Blender X in [-7.6, -4.4], Y = +6.15 -> leaves South center X in [-3.5, +4.5] 100% OPEN!)
-    parts.append(make_box("Fort_SouthWing_E", (3.2, 0.14, 1.96), (-6.15, +6.15, 0.98), "MAT_V4_Cardboard_Kraft", bevel=0.02, segments=1, rot_euler=(math.radians(-3), 0, math.radians(4))))
-    # Crooked "MARKAS RAHASIA" corrugated sign taped slightly askew (-4.2 deg) cleanly in front of Fort_SouthWing_E (zero Z-fighting!)
+    # 3. Crooked "MARKAS RAHASIA" Sign taped onto East-South cardboard flap facing EAST (-X in Blender = +X Unity!)
     parts.append(make_box(
         "Fort_Sign_MarkasRahasia",
-        (2.58, 0.08, 1.32),
-        (-5.90, +6.36, 1.08),
+        (0.08, 2.55, 1.30),
+        (-5.10, +6.40, 1.12),
         "MAT_V4_Sign_SecretBase",
         bevel=0.012,
         segments=1,
-        rot_euler=(math.radians(-3), math.radians(-4.2), math.radians(4)),
-        planar_uv={"axis": "Y", "flip_u": True, "flip_v": False},
+        rot_euler=(math.radians(-4.2), math.radians(-2.0), math.radians(4.0)),
+        planar_uv={"axis": "X", "flip_u": True, "flip_v": False},
     ))
-    # Masking tape bridges connecting the sign cleanly onto Fort_SouthWing_E (0.000 UU detached islands!)
-    parts.append(make_box("Fort_SignTape_L", (0.48, 0.24, 0.18), (-6.85, +6.27, 1.66), "MAT_Wood_Trim", bevel=0.005, rot_euler=(math.radians(-3), math.radians(14), math.radians(4))))
-    parts.append(make_box("Fort_SignTape_R", (0.48, 0.24, 0.18), (-4.95, +6.27, 1.54), "MAT_Wood_Trim", bevel=0.005, rot_euler=(math.radians(-3), math.radians(-16), math.radians(4))))
+    parts.append(make_box("Fort_SignTape_L", (0.22, 0.48, 0.18), (-5.01, +5.45, 1.66), "MAT_Wood_Trim", bevel=0.005, rot_euler=(math.radians(14), 0, math.radians(4))))
+    parts.append(make_box("Fort_SignTape_R", (0.22, 0.48, 0.18), (-5.01, +7.35, 1.54), "MAT_Wood_Trim", bevel=0.005, rot_euler=(math.radians(-16), 0, math.radians(4))))
 
-    # 4. Cozy Interior Fort Furnishing (tucked cleanly along West headboard interior X in [+4.8, +7.6] so center stays wide open!)
-    # Foam Cushion & Mini Pillow (QuietMoment_FortCorner!)
-    parts.append(make_sculpted_cushion("Fort_FoamCushion", (2.9, 3.4, 0.44), (+5.6, +2.4, 0.22), "MAT_Fabric_ThrowTerracotta", seg_x=14, seg_y=12, puff=0.20, rot_euler=(0, 0, math.radians(12))))
-    parts.append(make_sculpted_cushion("Fort_MiniPillow", (1.3, 1.9, 0.34), (+6.3, +2.7, 0.52), "MAT_Fabric_PillowCream", seg_x=12, seg_y=10, puff=0.20, rot_euler=(0, math.radians(-8), math.radians(-16))))
+    # 4. Cozy Interior Fort Furnishing tucked along West interior wall (+X in Blender = West wall!)
+    # QuietMoment_FortCorner plush cushion & mini pillow
+    parts.append(make_sculpted_cushion("Fort_FoamCushion", (2.8, 3.6, 0.42), (+3.0, -3.6, 0.21), "MAT_Fabric_ThrowTerracotta", seg_x=14, seg_y=12, puff=0.20, rot_euler=(0, 0, math.radians(10))))
+    parts.append(make_sculpted_cushion("Fort_MiniPillow", (1.3, 1.8, 0.34), (+3.6, -3.2, 0.50), "MAT_Fabric_PillowCream", seg_x=12, seg_y=10, puff=0.20, rot_euler=(0, math.radians(-8), math.radians(-14))))
 
-    # Mini Wooden Scrap Crate (West-North interior pocket)
-    cx, cy = +6.6, -2.5
+    # Mini Wooden Scrap Crate (West-South interior pocket)
+    cx, cy = +3.4, +4.4
     parts.append(make_box("Fort_Crate_Bot", (1.8, 2.5, 0.16), (cx, cy, 0.08), "MAT_Wood_LightOak", bevel=0.02))
     parts.append(make_box("Fort_Crate_Top", (1.8, 2.5, 0.16), (cx, cy, 1.48), "MAT_Wood_LightOak", bevel=0.02))
     parts.append(make_box("Fort_Crate_Mid", (1.7, 2.3, 0.14), (cx, cy, 0.78), "MAT_Wood_LightOak", bevel=0.02))
@@ -1078,17 +1017,13 @@ def build_underbed_fort():
     parts.append(make_box("Fort_Crate_SideR", (1.8, 0.16, 1.52), (cx, cy + 1.18, 0.76), "MAT_Wood_Walnut", bevel=0.02))
     parts.append(make_box("Fort_Crate_Back", (0.14, 2.5, 1.52), (cx + 0.82, cy, 0.76), "MAT_Wood_Walnut", bevel=0.02))
     for i, bmat in enumerate(("MAT_V4_Brass_Brushed", "MAT_Wood_PaintedTerracotta", "MAT_Wood_PaintedSage")):
-        parts.append(make_cylinder(f"Fort_Button_{i}", 0.26, 0.09, (cx - 0.15, cy - 0.55 + i * 0.52, 0.89), bmat, verts=18, bevel=0.02))
-    parts.append(make_cylinder("Fort_MiniSpool", 0.24, 0.44, (cx - 0.12, cy + 0.42, 1.78), "MAT_Wood_PaintedMustard", verts=18, bevel=0.02))
+        parts.append(make_cylinder(f"Fort_Button_{i}", 0.24, 0.09, (cx - 0.15, cy - 0.55 + i * 0.52, 0.89), bmat, verts=18, bevel=0.02))
+    parts.append(make_cylinder("Fort_MiniSpool", 0.22, 0.42, (cx - 0.12, cy + 0.42, 1.76), "MAT_Wood_PaintedMustard", verts=18, bevel=0.02))
 
-    # Stray Cozy Felt Slipper tucked inside South-West edge (clear of South center entry!)
-    parts.append(make_sculpted_cushion("Fort_Slipper_Sole", (2.5, 1.22, 0.22), (+5.2, +4.9, 0.11), "MAT_Wood_Walnut", seg_x=10, seg_y=8, puff=0.08, rot_euler=(0, 0, math.radians(-26))))
-    parts.append(make_sculpted_cushion("Fort_Slipper_Upper", (1.68, 1.14, 0.58), (+4.8, +5.1, 0.39), "MAT_Fabric_BeanbagSlate", seg_x=12, seg_y=8, puff=0.18, rot_euler=(0, 0, math.radians(-26))))
-
-    # Warm Fairy String Lights draped neatly along inner underside rails (Z ~ 1.84..2.02)
+    # Warm Fairy String Lights draped neatly along inner East underside rail (Z ~ 1.88..2.06)
     rail_loops = [
-        [(-7.6 + i * (15.2 / 14), +5.95, 2.01 - 0.18 * abs(math.sin(i * math.pi / 3.5))) for i in range(15)],
-        [(-8.35, -5.4 + i * (10.8 / 10), 2.01 - 0.17 * abs(math.sin(i * math.pi / 3.3))) for i in range(11)],
+        [(-4.82, -8.2 + i * (16.4 / 14), 2.06 - 0.18 * abs(math.sin(i * math.pi / 3.5))) for i in range(15)],
+        [(-4.2 + i * (8.4 / 8), -9.05, 2.06 - 0.15 * abs(math.sin(i * math.pi / 2.8))) for i in range(9)],
     ]
     for l_idx, pts in enumerate(rail_loops):
         parts.append(make_tube_along_points(f"Fort_FairyWire_{l_idx}", pts, 0.022, "MAT_V4_DarkIron", ring_verts=8))
@@ -1101,44 +1036,44 @@ def build_underbed_fort():
 
 
 # ---------------------------------------------------------------------------
-# 9. ENV_StudyDesk_v4.fbx (Compact Boy-Scale Study & Robot Desk, Top Exact Y = 4.65!)
+# 9. ENV_StudyDesk_v4.fbx (13.5 x 6.5 x 4.65 UU Along North Wall, Facing South!)
 # ---------------------------------------------------------------------------
 def build_study_desk():
     clear_scene()
     parts = []
-    # Local W (X) = 8.8, L (Y) = 16.0, H (Z) = 4.65 UU.
-    # Placed at Unity (+24.2, 0, +7.2) -> East wall at Blender X = -4.4, room-facing front at Blender X = +4.4!
-    W, L, H = 8.8, 16.0, 4.65
+    # Local W (X) = 13.5, D (Y) = 6.5, H (Z) = 4.65 UU.
+    # Placed at Unity (+7.75, 0, +17.25): back against North wall (-Y in Blender), front facing South (+Y in Blender)!
+    W, D, H = 13.5, 6.5, 4.65
     top_t = 0.36
     leg_h = H - top_t
 
-    # Desktop slab (top exact Z = 4.65 UU) + modest back lip rail
-    parts.append(make_box("Desk_Top", (W, L, top_t), (0.0, 0.0, H - top_t * 0.5), "MAT_Wood_Walnut", bevel=0.06, segments=3))
-    parts.append(make_box("Desk_ApronBack", (0.28, L - 1.2, 0.72), (-W * 0.5 + 0.45, 0.0, leg_h - 0.36), "MAT_Wood_Walnut", bevel=0.03))
-    parts.append(make_box("Desk_ApronFront", (0.26, L - 5.4, 0.48), (+W * 0.5 - 0.52, -1.9, leg_h - 0.24), "MAT_Wood_Walnut", bevel=0.03))
+    # Desktop slab (top exact Z = 4.65 UU) + modest aprons
+    parts.append(make_box("Desk_Top", (W, D, top_t), (0.0, 0.0, H - top_t * 0.5), "MAT_Wood_Walnut", bevel=0.06, segments=3))
+    parts.append(make_box("Desk_ApronBack", (W - 1.2, 0.26, 0.68), (0.0, -D * 0.5 + 0.42, leg_h - 0.34), "MAT_Wood_Walnut", bevel=0.03))
+    parts.append(make_box("Desk_ApronFront", (W - 4.6, 0.24, 0.44), (+1.65, +D * 0.5 - 0.48, leg_h - 0.22), "MAT_Wood_Walnut", bevel=0.03))
 
-    # Sturdy Connected Legs (North pair + South pedestal feet — 0.00 UU gap into top!)
+    # Sturdy Connected West Legs (Blender +X = Unity -X left side of desk!)
     for lname, lx, ly in (
-        ("Leg_NE", -W * 0.5 + 0.55, -L * 0.5 + 0.55),
-        ("Leg_NW", +W * 0.5 - 0.55, -L * 0.5 + 0.55),
+        ("Leg_NW", +W * 0.5 - 0.52, -D * 0.5 + 0.52),
+        ("Leg_SW", +W * 0.5 - 0.52, +D * 0.5 - 0.52),
     ):
-        parts.append(make_box(f"Desk_{lname}", (0.56, 0.56, leg_h), (lx, ly, leg_h * 0.5), "MAT_Wood_Walnut", bevel=0.05))
-    parts.append(make_box("Desk_SideRailN", (W - 1.3, 0.34, 0.42), (0.0, -L * 0.5 + 0.55, 1.05), "MAT_Wood_Walnut", bevel=0.03))
-    parts.append(make_box("Desk_BackStretcher", (0.34, L - 5.2, 0.40), (-W * 0.5 + 0.55, -1.8, 1.05), "MAT_Wood_Walnut", bevel=0.03))
+        parts.append(make_box(f"Desk_{lname}", (0.52, 0.52, leg_h), (lx, ly, leg_h * 0.5), "MAT_Wood_Walnut", bevel=0.05))
+    parts.append(make_box("Desk_SideRailW", (0.32, D - 1.2, 0.38), (+W * 0.5 - 0.52, 0.0, 1.05), "MAT_Wood_Walnut", bevel=0.03))
+    parts.append(make_box("Desk_BackStretcher", (W - 4.6, 0.32, 0.38), (+1.65, -D * 0.5 + 0.52, 1.05), "MAT_Wood_Walnut", bevel=0.03))
 
-    # South Drawer Bank (Blender Y in [+3.8, +7.6]) — bottom drawer slightly pulled out for human imperfection!
+    # East Drawer Pedestal (Blender X in [-6.35, -3.05] = Unity X in [+10.8..+14.1]) — bottom drawer slightly open!
     ped_h = leg_h - 0.30
-    ped_y = +5.75
-    parts.append(make_box("Desk_Pedestal", (W - 0.85, 3.8, ped_h), (-0.15, ped_y, 0.30 + ped_h * 0.5), "MAT_Wood_Walnut", bevel=0.05))
+    ped_x = -W * 0.5 + 1.95
+    parts.append(make_box("Desk_Pedestal", (3.30, D - 0.75, ped_h), (ped_x, -0.10, 0.30 + ped_h * 0.5), "MAT_Wood_Walnut", bevel=0.05))
     for sx in (-1, 1):
         for sy in (-1, 1):
-            parts.append(make_box(f"Desk_PedFoot_{sx}_{sy}", (0.44, 0.44, 0.32), (-0.15 + sx * 3.4, ped_y + sy * 1.45, 0.16), "MAT_V4_DarkIron", bevel=0.03))
+            parts.append(make_box(f"Desk_PedFoot_{sx}_{sy}", (0.40, 0.40, 0.32), (ped_x + sx * 1.25, -0.10 + sy * 2.40, 0.16), "MAT_V4_DarkIron", bevel=0.03))
     for i, zc in enumerate((1.02, 2.18, 3.34)):
-        pull_out = 0.42 if i == 0 else 0.0  # Bottom drawer left casually slightly open!
-        parts.append(make_box(f"Desk_DrawerFront_{i}", (0.22, 3.24, 0.98), (+W * 0.5 - 0.52 + pull_out, ped_y, zc), "MAT_Wood_LightOak", bevel=0.04))
+        pull_out = 0.36 if i == 0 else 0.0
+        parts.append(make_box(f"Desk_DrawerFront_{i}", (2.92, 0.22, 0.96), (ped_x, +D * 0.5 - 0.42 + pull_out, zc), "MAT_Wood_LightOak", bevel=0.04))
         if pull_out > 0.01:
-            parts.append(make_box(f"Desk_DrawerTray_{i}", (0.65, 3.00, 0.72), (+W * 0.5 - 0.85 + pull_out * 0.5, ped_y, zc - 0.08), "MAT_Wood_LightOak", bevel=0.02))
-        parts.append(make_box(f"Desk_DrawerPull_{i}", (0.22, 1.05, 0.16), (+W * 0.5 - 0.34 + pull_out, ped_y, zc), "MAT_V4_Brass_Brushed", bevel=0.03))
+            parts.append(make_box(f"Desk_DrawerTray_{i}", (2.70, 0.58, 0.70), (ped_x, +D * 0.5 - 0.72 + pull_out * 0.5, zc - 0.08), "MAT_Wood_LightOak", bevel=0.02))
+        parts.append(make_box(f"Desk_DrawerPull_{i}", (0.96, 0.20, 0.16), (ped_x, +D * 0.5 - 0.24 + pull_out, zc), "MAT_V4_Brass_Brushed", bevel=0.03))
 
     join_and_export(parts, "ENV_StudyDesk_v4")
 
@@ -1371,7 +1306,7 @@ def build_taped_poster(asset_name, width_u, height_u, mat_name, tape_tilt=12.0):
     for iz in range(nz):
         for ix in range(nx):
             f = bm.faces.new((grid[iz][ix], grid[iz][ix + 1], grid[iz + 1][ix + 1], grid[iz + 1][ix]))
-            for lp, uv in zip(f.loops, [(ix / nx, iz / nz), ((ix + 1) / nx, iz / nz), ((ix + 1) / nx, (iz + 1) / nz), (ix / nx, (iz + 1) / nz)]):
+            for lp, uv in zip(f.loops, [(1.0 - ix / nx, iz / nz), (1.0 - (ix + 1) / nx, iz / nz), (1.0 - (ix + 1) / nx, (iz + 1) / nz), (1.0 - ix / nx, (iz + 1) / nz)]):
                 lp[uv_layer].uv = uv
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bm.to_mesh(mesh)
@@ -1465,39 +1400,34 @@ def build_glow_sticker_cluster():
 def build_comic_open_facedown():
     clear_scene()
     parts = []
-    # Open vintage kid comic left tent-style / face-down on the floor to save a page!
-    # Left & right angled halves meeting cleanly at top spine ridge (Z = 0.44 UU), resting at Z = 0.0!
-    half_w = 1.68
-    depth_y = 2.35
-    ridge_z = 0.42
+    # Open vintage kid comic lying flat face-down on floor (strictly <= 0.075 UU tall for clean low-profile walkthrough!)
+    half_w = 1.25
+    depth_y = 1.90
+    ridge_z = 0.042
     ang = math.atan2(ridge_z, half_w)
     slab_w = math.hypot(half_w, ridge_z)
 
-    # Outer spread mapped cleanly with tex_comic_spread_v4.png (left half u=0..0.5, right half u=0.5..1.0)
     parts.append(make_box(
         "Comic_LeftWing",
-        (slab_w, depth_y, 0.055),
-        (-half_w * 0.5, 0.0, ridge_z * 0.5 + 0.025),
+        (slab_w, depth_y, 0.026),
+        (-half_w * 0.5, 0.0, ridge_z * 0.5 + 0.013),
         "MAT_V4_Comic_Spread",
-        bevel=0.012,
+        bevel=0.005,
         segments=1,
         rot_euler=(0.0, -ang, 0.0),
         planar_uv={"axis": "Z", "uv_rect": (0.0, 0.0, 0.5, 1.0)},
     ))
     parts.append(make_box(
         "Comic_RightWing",
-        (slab_w, depth_y, 0.055),
-        (+half_w * 0.5, 0.0, ridge_z * 0.5 + 0.025),
+        (slab_w, depth_y, 0.026),
+        (+half_w * 0.5, 0.0, ridge_z * 0.5 + 0.013),
         "MAT_V4_Comic_Spread",
-        bevel=0.012,
+        bevel=0.005,
         segments=1,
         rot_euler=(0.0, +ang, 0.0),
         planar_uv={"axis": "Z", "uv_rect": (0.5, 0.0, 1.0, 1.0)},
     ))
-    # Spine bridge + inner white pages peeking slightly under edges
-    parts.append(make_cylinder("Comic_Spine", 0.045, depth_y, (0.0, 0.0, ridge_z + 0.02), "MAT_Book_Indigo", verts=12, rot_euler=(math.radians(90), 0, 0)))
-    parts.append(make_box("Comic_InnerPagesL", (slab_w * 0.94, depth_y - 0.14, 0.04), (-half_w * 0.48, 0.0, ridge_z * 0.46), "MAT_Book_Pages", bevel=0.008, segments=1, rot_euler=(0.0, -ang * 0.92, 0.0)))
-    parts.append(make_box("Comic_InnerPagesR", (slab_w * 0.94, depth_y - 0.14, 0.04), (+half_w * 0.48, 0.0, ridge_z * 0.46), "MAT_Book_Pages", bevel=0.008, segments=1, rot_euler=(0.0, +ang * 0.92, 0.0)))
+    parts.append(make_cylinder("Comic_Spine", 0.022, depth_y, (0.0, 0.0, ridge_z + 0.010), "MAT_Book_Indigo", verts=12, rot_euler=(math.radians(90), 0, 0)))
 
     join_and_export(parts, "PROP_ComicOpen_v4")
 
@@ -1705,47 +1635,43 @@ def build_push_block_v4():
 def build_wardrobe():
     clear_scene()
     parts = []
-    W, D, H = 11.2, 6.0, 18.4
-    thick = 0.42
-    plinth = 1.10
+    W, D, H = 10.5, 5.2, 17.6
+    thick = 0.40
+    plinth = 1.05
 
-    parts.append(make_box("WR_Back", (W - 0.2, 0.28, H - 0.4), (0.0, -D * 0.5 + 0.18, H * 0.5), "MAT_Wood_LightOak", bevel=0.02))
+    parts.append(make_box("WR_Back", (W - 0.2, 0.26, H - 0.4), (0.0, -D * 0.5 + 0.16, H * 0.5), "MAT_Wood_LightOak", bevel=0.02))
     parts.append(make_box("WR_SideL", (thick, D, H - 0.6), (-W * 0.5 + thick * 0.5, 0.0, (H - 0.6) * 0.5), "MAT_Wood_Walnut", bevel=0.05))
     parts.append(make_box("WR_SideR", (thick, D, H - 0.6), (+W * 0.5 - thick * 0.5, 0.0, (H - 0.6) * 0.5), "MAT_Wood_Walnut", bevel=0.05))
     parts.append(make_box("WR_Bottom", (W - 0.4, D - 0.3, plinth), (0.0, -0.05, plinth * 0.5), "MAT_Wood_Walnut", bevel=0.05))
-    parts.append(make_box("WR_Top", (W + 0.45, D + 0.45, 0.62), (0.0, 0.08, H - 0.31), "MAT_Wood_Walnut", bevel=0.07, segments=3))
-    parts.append(make_box("WR_CrownMolding", (W + 0.78, D + 0.70, 0.44), (0.0, 0.14, H - 0.80), "MAT_Wood_Walnut", bevel=0.05))
-    parts.append(make_box("WR_IntShelf", (W - 2 * thick + 0.12, D - 0.8, 0.32), (0.0, -0.15, 14.4), "MAT_Wood_LightOak", bevel=0.03))
-    # Clothes rod spans solidly into both side walls (0.00 UU gap!)
-    parts.append(make_cylinder("WR_ClothesRod", 0.14, W - 0.50, (0.0, 0.22, 13.1), "MAT_V4_Brass_Brushed", verts=18, rot_euler=(0, math.radians(90), 0)))
+    parts.append(make_box("WR_Top", (W + 0.36, D + 0.36, 0.58), (0.0, 0.06, H - 0.29), "MAT_Wood_Walnut", bevel=0.06, segments=3))
+    parts.append(make_box("WR_CrownMolding", (W + 0.64, D + 0.58, 0.40), (0.0, 0.10, H - 0.74), "MAT_Wood_Walnut", bevel=0.05))
+    parts.append(make_box("WR_IntShelf", (W - 2 * thick + 0.12, D - 0.7, 0.30), (0.0, -0.12, 13.8), "MAT_Wood_LightOak", bevel=0.03))
+    parts.append(make_cylinder("WR_ClothesRod", 0.13, W - 0.50, (0.0, 0.18, 12.6), "MAT_V4_Brass_Brushed", verts=18, rot_euler=(0, math.radians(90), 0)))
 
-    # Hanging Boy's Clothes: Rod -> Hanger Hook -> Hanger Bar -> Shirt/Jacket (EVERY part solidly touching -> 0 floating islands!)
     garment_mats = ["MAT_V4_Bunting_Denim", "MAT_Wood_PaintedTerracotta", "MAT_Fabric_QuiltSage", "MAT_Fabric_Ochre", "MAT_Fabric_PillowCream"]
     for g_i, gmat in enumerate(garment_mats):
-        gx = -0.3 + g_i * 1.10
-        parts.append(make_cylinder(f"WR_Hook_{g_i}", 0.06, 0.48, (gx, 0.22, 12.92), "MAT_V4_DarkIron", verts=8))
-        parts.append(make_box(f"WR_Hanger_{g_i}", (0.14, 2.65, 0.20), (gx, 0.22, 12.66), "MAT_Wood_LightOak", bevel=0.03))
-        parts.append(make_sculpted_cushion(f"WR_Garment_{g_i}", (0.84, 2.75, 6.35), (gx, 0.22, 9.62), gmat, seg_x=10, seg_y=8, puff=0.14))
+        gx = -0.3 + g_i * 1.02
+        parts.append(make_cylinder(f"WR_Hook_{g_i}", 0.055, 0.46, (gx, 0.18, 12.42), "MAT_V4_DarkIron", verts=8))
+        parts.append(make_box(f"WR_Hanger_{g_i}", (0.14, 2.35, 0.18), (gx, 0.18, 12.18), "MAT_Wood_LightOak", bevel=0.03))
+        parts.append(make_sculpted_cushion(f"WR_Garment_{g_i}", (0.78, 2.45, 6.0), (gx, 0.18, 9.25), gmat, seg_x=10, seg_y=8, puff=0.14))
 
     dw = W * 0.5 - thick - 0.08
-    dh = H - plinth - 1.12
+    dh = H - plinth - 1.06
     dz = plinth + dh * 0.5
-    # Left Door (Closed)
-    parts.append(make_box("WR_DoorL_Leaf", (dw, 0.34, dh), (-W * 0.5 + thick + dw * 0.5, D * 0.5 - 0.18, dz), "MAT_Wood_Walnut", bevel=0.04))
-    parts.append(make_box("WR_DoorL_PanelTop", (dw - 1.2, 0.14, dh * 0.45), (-W * 0.5 + thick + dw * 0.5, D * 0.5 + 0.02, dz + dh * 0.22), "MAT_Wood_LightOak", bevel=0.04))
-    parts.append(make_box("WR_DoorL_PanelBot", (dw - 1.2, 0.14, dh * 0.35), (-W * 0.5 + thick + dw * 0.5, D * 0.5 + 0.02, dz - dh * 0.24), "MAT_Wood_LightOak", bevel=0.04))
-    parts.append(make_uv_sphere("WR_KnobL", (0.24, 0.24, 0.24), (-0.50, D * 0.5 + 0.12, 9.4), "MAT_V4_Brass_Brushed", segments=16, ring_count=12))
+    parts.append(make_box("WR_DoorL_Leaf", (dw, 0.32, dh), (-W * 0.5 + thick + dw * 0.5, D * 0.5 - 0.16, dz), "MAT_Wood_Walnut", bevel=0.04))
+    parts.append(make_box("WR_DoorL_PanelTop", (dw - 1.1, 0.14, dh * 0.45), (-W * 0.5 + thick + dw * 0.5, D * 0.5 + 0.02, dz + dh * 0.22), "MAT_Wood_LightOak", bevel=0.04))
+    parts.append(make_box("WR_DoorL_PanelBot", (dw - 1.1, 0.14, dh * 0.35), (-W * 0.5 + thick + dw * 0.5, D * 0.5 + 0.02, dz - dh * 0.24), "MAT_Wood_LightOak", bevel=0.04))
+    parts.append(make_uv_sphere("WR_KnobL", (0.22, 0.22, 0.22), (-0.48, D * 0.5 + 0.12, 9.0), "MAT_V4_Brass_Brushed", segments=16, ring_count=12))
 
-    # Right Door (Slightly Ajar 22 deg so hanging clothes peek out!)
-    hinge = Vector((+W * 0.5 - thick, D * 0.5 - 0.18, 0.0))
-    ajar = math.radians(-22.0)
+    hinge = Vector((+W * 0.5 - thick, D * 0.5 - 0.16, 0.0))
+    ajar = math.radians(-20.0)
     d_dir = Vector((-math.cos(ajar), -math.sin(ajar), 0.0))
     d_nrm = Vector((-math.sin(ajar), math.cos(ajar), 0.0))
     leaf_r_c = hinge + d_dir * (dw * 0.5) + Vector((0, 0, dz))
-    parts.append(make_box("WR_DoorR_Leaf", (dw, 0.34, dh), leaf_r_c, "MAT_Wood_Walnut", bevel=0.04, rot_euler=(0, 0, ajar)))
-    parts.append(make_box("WR_DoorR_PanelTop", (dw - 1.2, 0.14, dh * 0.45), hinge + d_dir * (dw * 0.5) + d_nrm * 0.18 + Vector((0, 0, dz + dh * 0.22)), "MAT_Wood_LightOak", bevel=0.04, rot_euler=(0, 0, ajar)))
-    parts.append(make_box("WR_DoorR_PanelBot", (dw - 1.2, 0.14, dh * 0.35), hinge + d_dir * (dw * 0.5) + d_nrm * 0.18 + Vector((0, 0, dz - dh * 0.24)), "MAT_Wood_LightOak", bevel=0.04, rot_euler=(0, 0, ajar)))
-    parts.append(make_uv_sphere("WR_KnobR", (0.24, 0.24, 0.24), hinge + d_dir * (dw - 0.46) + d_nrm * 0.26 + Vector((0, 0, 9.4)), "MAT_V4_Brass_Brushed", segments=16, ring_count=12))
+    parts.append(make_box("WR_DoorR_Leaf", (dw, 0.32, dh), leaf_r_c, "MAT_Wood_Walnut", bevel=0.04, rot_euler=(0, 0, ajar)))
+    parts.append(make_box("WR_DoorR_PanelTop", (dw - 1.1, 0.14, dh * 0.45), hinge + d_dir * (dw * 0.5) + d_nrm * 0.17 + Vector((0, 0, dz + dh * 0.22)), "MAT_Wood_LightOak", bevel=0.04, rot_euler=(0, 0, ajar)))
+    parts.append(make_box("WR_DoorR_PanelBot", (dw - 1.1, 0.14, dh * 0.35), hinge + d_dir * (dw * 0.5) + d_nrm * 0.17 + Vector((0, 0, dz - dh * 0.24)), "MAT_Wood_LightOak", bevel=0.04, rot_euler=(0, 0, ajar)))
+    parts.append(make_uv_sphere("WR_KnobR", (0.22, 0.22, 0.22), hinge + d_dir * (dw - 0.44) + d_nrm * 0.25 + Vector((0, 0, 9.0)), "MAT_V4_Brass_Brushed", segments=16, ring_count=12))
 
     join_and_export(parts, "ENV_Wardrobe_v4")
 
@@ -1753,121 +1679,65 @@ def build_wardrobe():
 def build_bookshelf():
     clear_scene()
     parts = []
-    # Tall Boy's Bookshelf (9.4 x 3.2 x 16.2 UU), front faces Blender +Y (= Unity -Z South into room!)
-    # Shelf top surfaces at exact Z:
-    #   Drawer box top (pulled out slightly!) = 1.65 UU (organic parkour step!)
-    #   Shelf 0 top = 2.65 UU  -> room for CC0_Books_Encyclopedia (5.12 x 1.52 x 2.20)!
-    #   Shelf 1 top = 5.65 UU  -> room for CC0_Books_Encyclopedia!
-    #   Shelf 2 top = 8.65 UU  -> room for CC0_Books_Encyclopedia + CC0_Toy_RubberDuck!
-    #   Shelf 3 top = 11.65 UU -> assorted books + cardboard box!
-    W, D, H = 9.4, 3.2, 16.2
+    # Tall Boy's Bookshelf (10.0 x 3.4 x 15.2 UU), flush East wall (front faces West -X when yaw=+90 deg!)
+    W, D, H = 10.0, 3.4, 15.2
     thick = 0.38
 
     parts.append(make_box("BS_SideL", (thick, D, H), (-W * 0.5 + thick * 0.5, 0.0, H * 0.5), "MAT_Wood_Walnut", bevel=0.05))
     parts.append(make_box("BS_SideR", (thick, D, H), (+W * 0.5 - thick * 0.5, 0.0, H * 0.5), "MAT_Wood_Walnut", bevel=0.05))
     parts.append(make_box("BS_Back", (W - 0.2, 0.24, H - 0.2), (0.0, -D * 0.5 + 0.14, H * 0.5), "MAT_Wood_LightOak", bevel=0.02))
-    parts.append(make_box("BS_Top", (W + 0.36, D + 0.28, 0.46), (0.0, 0.06, H - 0.23), "MAT_Wood_Walnut", bevel=0.06, segments=3))
+    parts.append(make_box("BS_Top", (W + 0.32, D + 0.24, 0.44), (0.0, 0.04, H - 0.22), "MAT_Wood_Walnut", bevel=0.06, segments=3))
     parts.append(make_box("BS_BottomBase", (W - 0.2, D - 0.2, 0.42), (0.0, -0.05, 0.21), "MAT_Wood_Walnut", bevel=0.04))
 
-    # Slightly Pulled-Out Lower Wooden Drawer (Z in [0.42, 1.65], protruding +1.65 UU forward into room as organic step-up!)
-    parts.append(make_box("BS_PullDrawer_Box", (W - 1.10, D + 1.15, 1.22), (0.0, +0.92, 0.42 + 0.61), "MAT_Wood_LightOak", bevel=0.04))
-    parts.append(make_box("BS_PullDrawer_Front", (W - 0.90, 0.24, 1.32), (0.0, +D * 0.5 + 1.52, 0.42 + 0.64), "MAT_Wood_Walnut", bevel=0.04))
-    parts.append(make_box("BS_PullDrawer_HandleL", (1.05, 0.20, 0.18), (-2.1, +D * 0.5 + 1.70, 1.08), "MAT_V4_Brass_Brushed", bevel=0.03))
-    parts.append(make_box("BS_PullDrawer_HandleR", (1.05, 0.20, 0.18), (+2.1, +D * 0.5 + 1.70, 1.08), "MAT_V4_Brass_Brushed", bevel=0.03))
+    # Slightly Pulled-Out Lower Wooden Drawer (organic step-up Z = 1.60 UU!)
+    parts.append(make_box("BS_PullDrawer_Box", (W - 1.10, D + 0.85, 1.18), (0.0, +0.62, 0.42 + 0.59), "MAT_Wood_LightOak", bevel=0.04))
+    parts.append(make_box("BS_PullDrawer_Front", (W - 0.90, 0.24, 1.26), (0.0, +D * 0.5 + 1.06, 0.42 + 0.62), "MAT_Wood_Walnut", bevel=0.04))
+    parts.append(make_box("BS_PullDrawer_HandleL", (1.00, 0.18, 0.16), (-2.2, +D * 0.5 + 1.22, 1.05), "MAT_V4_Brass_Brushed", bevel=0.03))
+    parts.append(make_box("BS_PullDrawer_HandleR", (1.00, 0.18, 0.16), (+2.2, +D * 0.5 + 1.22, 1.05), "MAT_V4_Brass_Brushed", bevel=0.03))
 
-    shelf_tops = [2.65, 5.65, 8.65, 11.65]
+    shelf_tops = [2.55, 5.55, 8.55, 11.55]
     shelf_t = 0.32
     book_mats = ["MAT_Book_Terracotta", "MAT_Book_Sage", "MAT_Book_Indigo", "MAT_Book_Ochre"]
 
     for s_idx, top_z in enumerate(shelf_tops):
         parts.append(make_box(f"BS_Shelf_{s_idx}", (W - 2 * thick + 0.10, D - 0.26, shelf_t), (0.0, 0.04, top_z - shelf_t * 0.5), "MAT_Wood_Walnut", bevel=0.035))
 
-    # Varied custom books filling the remaining side slots beside the 3 CC0_Books_Encyclopedia sets!
-    # Shelf 0 (top_z=2.65): CC0_Books_Encyclopedia sits at X in [-4.0, +1.2]; add horizontal book stack on right X in [+1.8, +4.0]!
-    parts.extend(make_curved_book("BS_HorizBk1", (2.15, 1.85, 0.42), (+2.85, 0.22, 2.65 + 0.21), "MAT_Book_Indigo", rot_euler=(0, 0, math.radians(5))))
-    parts.extend(make_curved_book("BS_HorizBk2", (1.95, 1.75, 0.38), (+2.80, 0.24, 2.65 + 0.61), "MAT_Book_Terracotta", rot_euler=(0, 0, math.radians(-4))))
-    parts.extend(make_curved_book("BS_HorizBk3", (1.80, 1.65, 0.34), (+2.88, 0.20, 2.65 + 0.97), "MAT_Book_Ochre", rot_euler=(0, 0, math.radians(2))))
+    parts.extend(make_curved_book("BS_HorizBk1", (2.15, 1.85, 0.42), (+3.05, 0.22, 2.55 + 0.21), "MAT_Book_Indigo", rot_euler=(0, 0, math.radians(5))))
+    parts.extend(make_curved_book("BS_HorizBk2", (1.95, 1.75, 0.38), (+3.00, 0.24, 2.55 + 0.61), "MAT_Book_Terracotta", rot_euler=(0, 0, math.radians(-4))))
+    parts.extend(make_curved_book("BS_HorizBk3", (1.80, 1.65, 0.34), (+3.08, 0.20, 2.55 + 0.97), "MAT_Book_Ochre", rot_euler=(0, 0, math.radians(2))))
 
-    # Shelf 1 (top_z=5.65): CC0_Books_Encyclopedia sits at X in [-1.2, +4.0]; add upright books on left X in [-4.1, -1.6]!
     for i in range(4):
         bh = 1.95 + (i % 3) * 0.22
-        parts.extend(make_standing_book(f"BS_S1_Bk_{i}", (0.48, 1.85, bh), (-3.85 + i * 0.56, 0.18, 5.65 + bh * 0.5), book_mats[i % 4], spine_dir=(0, 1, 0)))
+        parts.extend(make_standing_book(f"BS_S1_Bk_{i}", (0.48, 1.85, bh), (-4.05 + i * 0.56, 0.18, 5.55 + bh * 0.5), book_mats[i % 4], spine_dir=(0, 1, 0)))
 
-    # Shelf 2 (top_z=8.65): CC0_Books_Encyclopedia sits at X in [-4.0, +1.2]; leave right side (+1.8..+4.0) clear for CC0_Toy_RubberDuck!
-    # Shelf 3 (top_z=11.65): Mix of standing books + kraft storage box + toy cube!
     for i in range(6):
         bh = 1.90 + (i % 3) * 0.24
-        parts.extend(make_standing_book(f"BS_S3_Bk_{i}", (0.50, 1.85, bh), (-3.85 + i * 0.56, 0.18, 11.65 + bh * 0.5), book_mats[(i + 1) % 4], spine_dir=(0, 1, 0)))
-    parts.append(make_box("BS_S3_Box", (2.6, 2.1, 1.55), (+2.5, 0.18, 11.65 + 0.775), "MAT_V4_Cardboard_Kraft", bevel=0.04))
+        parts.extend(make_standing_book(f"BS_S3_Bk_{i}", (0.50, 1.85, bh), (-4.05 + i * 0.56, 0.18, 11.55 + bh * 0.5), book_mats[(i + 1) % 4], spine_dir=(0, 1, 0)))
+    parts.append(make_box("BS_S3_Box", (2.6, 2.1, 1.55), (+2.6, 0.18, 11.55 + 0.775), "MAT_V4_Cardboard_Kraft", bevel=0.04))
 
     join_and_export(parts, "ENV_Bookshelf_v4")
-
-
-def build_window_bench():
-    clear_scene()
-    parts = []
-    W, D, H = 11.0, 4.0, 3.10
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            parts.append(make_box(f"WB_Leg_{sx}_{sy}", (0.48, 0.48, H - 0.52), (sx * (W * 0.5 - 0.55), sy * (D * 0.5 - 0.48), (H - 0.52) * 0.5), "MAT_Wood_Walnut", bevel=0.05))
-    parts.append(make_box("WB_LowerShelf", (W - 1.0, D - 0.9, 0.26), (0.0, 0.0, 0.95), "MAT_Wood_LightOak", bevel=0.03))
-    parts.append(make_box("WB_TopFrame", (W, D, 0.34), (0.0, 0.0, H - 0.50), "MAT_Wood_Walnut", bevel=0.05))
-    parts.append(make_sculpted_cushion("WB_SeatCushion", (W - 0.25, D - 0.25, 0.42), (0.0, 0.0, H - 0.18), "MAT_Fabric_BeanbagSlate", seg_x=18, seg_y=12, puff=0.12))
-    # Climb book stack on West end (+X in Blender = Unity -X) reaching exact Z = 4.65 UU -> effortless climb to Window Sill (6.20 UU)!
-    parts.extend(make_curved_book("WB_ClimbBook1", (2.95, 2.45, 0.52), (+3.55, 0.08, 3.36), "MAT_Book_Indigo", rot_euler=(0, 0, math.radians(4))))
-    parts.extend(make_curved_book("WB_ClimbBook2", (2.78, 2.32, 0.52), (+3.60, 0.04, 3.88), "MAT_Book_Terracotta", rot_euler=(0, 0, math.radians(-5))))
-    parts.extend(make_curved_book("WB_ClimbBook3", (2.68, 2.25, 0.51), (+3.54, 0.00, 4.395), "MAT_Book_Sage", rot_euler=(0, 0, math.radians(2))))
-    # Kraft toy bins resting solidly on WB_LowerShelf (Z=1.08)
-    parts.append(make_box("WB_Bin1", (3.5, 2.7, 1.32), (-2.1, 0.0, 1.08 + 0.66), "MAT_V4_Cardboard_Kraft", bevel=0.08, segments=2))
-    parts.append(make_box("WB_Bin2", (3.5, 2.7, 1.32), (+2.1, 0.0, 1.08 + 0.66), "MAT_V4_Cardboard_Kraft", bevel=0.08, segments=2))
-
-    join_and_export(parts, "ENV_WindowBench_v4")
-
-
-def build_bookstack_steps():
-    clear_scene()
-    parts = []
-    # Exact 0.35 / 0.70 / 1.05 / 1.40 UU risers flush to Nightstand (top 2.85)!
-    steps = [
-        ("StepBook_1", 3.10, 2.40, 0.00, 0.35,  0.12, +2.50,  3.5, "MAT_Book_Indigo"),
-        ("StepBook_2", 2.95, 2.35, 0.35, 0.70, -0.08, +1.50, -3.0, "MAT_Book_Terracotta"),
-        ("StepBook_3", 2.85, 2.30, 0.70, 1.05,  0.08, +0.52,  2.0, "MAT_Book_Sage"),
-        ("StepBook_4", 2.80, 2.40, 1.05, 1.40,  0.00, -0.46, -1.0, "MAT_Book_Ochre"),
-    ]
-    for name, wx, dy, zb, zt, cx, cy, yaw_deg, mat in steps:
-        h = zt - zb
-        cz = 0.5 * (zb + zt)
-        rot = (0.0, 0.0, math.radians(yaw_deg))
-        if zb > 0.01:
-            parts.append(make_box(f"{name}_Support", (wx * 0.94, dy * 0.94, zb), (cx, cy, zb * 0.5), "MAT_Book_Pages", bevel=0.02, rot_euler=rot))
-        parts.extend(make_curved_book(name, (wx, dy, h), (cx, cy, cz), mat, rot_euler=rot))
-
-    join_and_export(parts, "ENV_BookStack_Steps_v4")
 
 
 def build_toy_chest():
     clear_scene()
     parts = []
-    W, D, H = 6.6, 3.6, 3.10
-    parts.append(make_box("Chest_Base", (W, D, 0.32), (0.0, 0.0, 0.16), "MAT_Wood_Walnut", bevel=0.05))
-    parts.append(make_box("Chest_Front", (W, 0.28, H - 0.32), (0.0, D * 0.5 - 0.14, 0.32 + (H - 0.32) * 0.5), "MAT_Wood_LightOak", bevel=0.05))
-    parts.append(make_box("Chest_Back", (W, 0.28, H - 0.32), (0.0, -D * 0.5 + 0.14, 0.32 + (H - 0.32) * 0.5), "MAT_Wood_LightOak", bevel=0.05))
-    parts.append(make_box("Chest_SideL", (0.28, D - 0.46, H - 0.32), (-W * 0.5 + 0.14, 0.0, 0.32 + (H - 0.32) * 0.5), "MAT_Wood_Walnut", bevel=0.05))
-    parts.append(make_box("Chest_SideR", (0.28, D - 0.46, H - 0.32), (+W * 0.5 - 0.14, 0.0, 0.32 + (H - 0.32) * 0.5), "MAT_Wood_Walnut", bevel=0.05))
-    # Inner floor shelf supporting peeking toys (connects toys solidly to chest -> 0 floating islands!)
-    parts.append(make_box("Chest_InnerTray", (W - 0.5, D - 0.5, 0.22), (0.0, 0.0, 1.72), "MAT_Wood_LightOak", bevel=0.02))
-    # Hinged wooden lid leaning open at 74 deg (connected solidly to Chest_Back top edge!)
-    parts.append(make_box("Chest_Lid", (W + 0.16, D + 0.16, 0.28), (0.0, -D * 0.5 - 0.38, H + 1.62), "MAT_Wood_Walnut", bevel=0.06, rot_euler=(math.radians(-74), 0, 0)))
-    # Toys peeking out (resting solidly on Chest_InnerTray Z=1.83!)
-    parts.append(make_box("Chest_ToyBlk1", (1.20, 1.20, 1.20), (-1.6, 0.05, 1.83 + 0.56), "MAT_Wood_PaintedTerracotta", bevel=0.07, rot_euler=(0, 0, math.radians(18))))
-    parts.append(make_box("Chest_ToyBlk2", (1.15, 1.15, 1.15), (+1.7, -0.10, 1.83 + 0.54), "MAT_Wood_PaintedSage", bevel=0.07, rot_euler=(0, 0, math.radians(-16))))
-    parts.append(make_sculpted_cushion("Chest_BlanketRoll", (2.4, 2.2, 1.45), (0.05, 0.18, 1.83 + 0.62), "MAT_Fabric_Ochre", seg_x=12, seg_y=10, puff=0.22))
+    # Heavy Toy Chest (3.6 x 3.2 x 2.85 UU) fitting neatly in the East alcove between Wardrobe & Bookshelf!
+    W, D, H = 3.6, 3.2, 2.85
+    parts.append(make_box("Chest_Base", (W, D, 0.30), (0.0, 0.0, 0.15), "MAT_Wood_Walnut", bevel=0.05))
+    parts.append(make_box("Chest_Front", (W, 0.26, H - 0.30), (0.0, D * 0.5 - 0.13, 0.30 + (H - 0.30) * 0.5), "MAT_Wood_LightOak", bevel=0.05))
+    parts.append(make_box("Chest_Back", (W, 0.26, H - 0.30), (0.0, -D * 0.5 + 0.13, 0.30 + (H - 0.30) * 0.5), "MAT_Wood_LightOak", bevel=0.05))
+    parts.append(make_box("Chest_SideL", (0.26, D - 0.42, H - 0.30), (-W * 0.5 + 0.13, 0.0, 0.30 + (H - 0.30) * 0.5), "MAT_Wood_Walnut", bevel=0.05))
+    parts.append(make_box("Chest_SideR", (0.26, D - 0.42, H - 0.30), (+W * 0.5 - 0.13, 0.0, 0.30 + (H - 0.30) * 0.5), "MAT_Wood_Walnut", bevel=0.05))
+    parts.append(make_box("Chest_InnerTray", (W - 0.46, D - 0.46, 0.20), (0.0, 0.0, 1.58), "MAT_Wood_LightOak", bevel=0.02))
+    # Hinged wooden lid closed/slightly cracked on top (clean low silhouette, zero overhang!)
+    parts.append(make_box("Chest_Lid", (W + 0.14, D + 0.14, 0.28), (0.0, 0.0, H + 0.10), "MAT_Wood_Walnut", bevel=0.06, segments=3))
+    parts.append(make_box("Chest_Clasp", (0.52, 0.14, 0.44), (0.0, D * 0.5 + 0.04, H - 0.06), "MAT_V4_Brass_Brushed", bevel=0.02))
 
     join_and_export(parts, "ENV_ToyChest_v4")
 
 
 def main():
-    print(f"[BedroomV4] Generating Handcrafted 58x52x28 UU Syira's Bedroom Hub v4 Custom FBXs into: {OUT_DIR}")
+    print(f"[BedroomV4] Generating Handcrafted 38x42x26 UU Syira's Bedroom Hub v4 Custom FBXs into: {OUT_DIR}")
     build_room_shell()
     build_window_glass()
     build_curtain_panel("ENV_Curtain_L_v4", tie_side=+1.0)
@@ -1879,32 +1749,26 @@ def main():
     build_boys_bed()
     build_underbed_fort()
     build_study_desk()
-    build_power_strip()
     build_cutting_mat()
     build_sketchbook_open()
     build_scrap_tray_barang_keren()
     build_dimmed_tablet()
     build_kid_ceramic_mug()
-    build_taped_poster("Poster_Rocket_v4", 4.8, 7.2, "MAT_V4_Poster_Rocket", tape_tilt=10.0)
-    build_taped_poster("Poster_Dino_v4", 4.8, 7.2, "MAT_V4_Poster_Dino", tape_tilt=-14.0)
-    build_taped_poster("Poster_Mecha_v4", 4.8, 7.2, "MAT_V4_Poster_Mecha", tape_tilt=8.0)
-    build_taped_poster("Drawing_FamilyCrayon_v4", 4.2, 4.2, "MAT_V4_Drawing_Family", tape_tilt=-18.0)
+    build_taped_poster("Poster_Rocket_v4", 4.6, 6.8, "MAT_V4_Poster_Rocket", tape_tilt=10.0)
+    build_taped_poster("Poster_Dino_v4", 4.6, 6.8, "MAT_V4_Poster_Dino", tape_tilt=-14.0)
+    build_taped_poster("Poster_Mecha_v4", 4.6, 6.8, "MAT_V4_Poster_Mecha", tape_tilt=8.0)
+    build_taped_poster("Drawing_FamilyCrayon_v4", 4.0, 4.0, "MAT_V4_Drawing_Family", tape_tilt=-18.0)
     build_height_chart_doorframe()
     build_glow_sticker_cluster()
     build_comic_open_facedown()
-    build_wooden_ruler_ramp()
     build_toy_xylophone()
-    build_biscuit_tin()
     build_sneakers_pair()
-    build_baseball_cap()
     build_hoodie_slumped()
     build_window_cushion()
     build_toy_binoculars()
     build_push_block_v4()
     build_wardrobe()
     build_bookshelf()
-    build_window_bench()
-    build_bookstack_steps()
     build_toy_chest()
 
     total_tris = sum(TRI_SUMMARY.values())

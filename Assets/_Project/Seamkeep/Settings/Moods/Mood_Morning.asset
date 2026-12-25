@@ -14,38 +14,38 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   moodKind: 0
   displayBadge: "Pagi \xB7 Morning"
-  sunEulerAngles: {x: 34, y: 148, z: 0}
-  sunColor: {r: 1, g: 0.94, b: 0.84, a: 1}
-  sunIntensity: 2.35
-  sunShadowStrength: 0.56
-  ambientSkyColor: {r: 0.7, g: 0.78, b: 0.9, a: 1}
-  ambientEquatorColor: {r: 0.76, g: 0.72, b: 0.65, a: 1}
-  ambientGroundColor: {r: 0.54, g: 0.49, b: 0.42, a: 1}
+  sunEulerAngles: {x: 32, y: 152, z: 0}
+  sunColor: {r: 1, g: 0.949, b: 0.863, a: 1}
+  sunIntensity: 2.2
+  sunShadowStrength: 0.45
+  ambientSkyColor: {r: 0.839, g: 0.894, b: 0.941, a: 1}
+  ambientEquatorColor: {r: 0.937, g: 0.89, b: 0.824, a: 1}
+  ambientGroundColor: {r: 0.749, g: 0.663, b: 0.573, a: 1}
   cameraClearColor: {r: 0.62, g: 0.76, b: 0.92, a: 1}
   windowSkyBaseColor: {r: 0.78, g: 0.88, b: 0.98, a: 1}
   windowSkyEmission: {r: 1.45, g: 1.62, b: 1.85, a: 1}
-  windowBounceColor: {r: 0.92, g: 0.95, b: 1, a: 1}
-  windowBounceIntensity: 48
-  deskSpotIntensity: 8
+  windowBounceColor: {r: 0.922, g: 0.957, b: 1, a: 1}
+  windowBounceIntensity: 62
+  deskSpotIntensity: 12
   deskSpotShadowStrength: 0.55
-  deskBounceIntensity: 8
-  nightstandSpotIntensity: 6
+  deskBounceIntensity: 12
+  nightstandSpotIntensity: 10
   nightstandSpotShadowStrength: 0.55
-  nightstandBounceIntensity: 8
-  ceilingFillIntensity: 44
-  ceilingFillColor: {r: 1, g: 0.97, b: 0.91, a: 1}
-  underBedBaseFillIntensity: 14
-  underBedBaseFillColor: {r: 0.98, g: 0.86, b: 0.66, a: 1}
+  nightstandBounceIntensity: 10
+  ceilingFillIntensity: 58
+  ceilingFillColor: {r: 1, g: 0.98, b: 0.93, a: 1}
+  underBedBaseFillIntensity: 26
+  underBedBaseFillColor: {r: 1, g: 0.9, b: 0.72, a: 1}
   lampEmissiveScale: 1
   fairyLightsEmissiveScale: 1
-  postExposure: 0.12
+  postExposure: 0.22
   contrast: 5
   saturation: 5
   colorFilter: {r: 1, g: 1, b: 1, a: 1}
-  bloomThreshold: 1.18
-  bloomIntensity: 0.22
+  bloomThreshold: 1.15
+  bloomIntensity: 0.2
   bloomScatter: 0.6
-  vignetteIntensity: 0.12
+  vignetteIntensity: 0.08
   dustMotesRate: 28
   dustMotesColor: {r: 1, g: 0.97, b: 0.88, a: 0.45}
   rainStreaksRate: 0

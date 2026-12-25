@@ -128,7 +128,6 @@ namespace Seamkeep.Editor
             "ENV_Bed_v4",
             "ENV_UnderBedFort_v4",
             "ENV_StudyDesk_v4",
-            "ENV_PowerStrip_v4",
             "PROP_CuttingMat_v4",
             "PROP_SketchbookOpen_v4",
             "PROP_ScrapTray_BarangKeren_v4",
@@ -141,19 +140,14 @@ namespace Seamkeep.Editor
             "HeightChart_Doorframe_v4",
             "GlowSticker_Cluster_v4",
             "PROP_ComicOpen_v4",
-            "PROP_WoodenRulerRamp_v4",
             "PROP_ToyXylophone_v4",
-            "PROP_BiscuitTin_v4",
             "PROP_Sneakers_v4",
-            "PROP_BaseballCap_v4",
             "PROP_Hoodie_Slumped_v4",
             "PROP_WindowCushion_v4",
             "PROP_ToyBinoculars_v4",
             "PROP_PushBlock_v4",
             "ENV_Wardrobe_v4",
             "ENV_Bookshelf_v4",
-            "ENV_WindowBench_v4",
-            "ENV_BookStack_Steps_v4",
             "ENV_ToyChest_v4",
         };
 
@@ -161,6 +155,16 @@ namespace Seamkeep.Editor
         {
             return new[]
             {
+                // --- Bright Readable Toy-Story / Pikmin-4 Interior Shell Materials (Zero Dark Brown Soup!) ---
+                new MatSpec("MAT_V4_Plaster_Wall", V4Gfx("tex_wall_plaster_cream_v4.png"), Cc0Norm("Wall_Plaster"), Cc0Mask("Wall_Plaster"),
+                    Color.white, 0.12f, 0.00f, 0.45f, 1.0f, 1.0f),
+                new MatSpec("MAT_V4_Plaster_Wainscot", V4Gfx("tex_wall_plaster_cream_v4.png"), Cc0Norm("Wall_Plaster"), Cc0Mask("Wall_Plaster"),
+                    new Color(0.96f, 0.94f, 0.90f), 0.16f, 0.00f, 0.40f, 1.0f, 1.0f),
+                new MatSpec("MAT_V4_Plaster_Ceiling", V4Gfx("tex_ceiling_plaster_v4.png"), Cc0Norm("Wall_Plaster"), Cc0Mask("Wall_Plaster"),
+                    Color.white, 0.09f, 0.00f, 0.32f, 1.0f, 1.0f),
+                new MatSpec("MAT_V4_Floor_HoneyOak", V4Gfx("tex_floor_honeyoak_v4.png"), Cc0Norm("Floor_WarmOak"), Cc0Mask("Floor_WarmOak"),
+                    Color.white, 0.28f, 0.00f, 0.72f, 1.0f, 1.0f),
+
                 // --- Handcrafted Kid-Room Graphics (All 13 textures <= 1024px, ZERO BedroomV3 deps!) ---
                 new MatSpec("MAT_V4_Rug_CityRoad", V4Gfx("tex_rug_cityroad_v4.png"), Cc0Norm("Fabric_Linen"), null,
                     Color.white, 0.11f, 0.00f, 0.68f),
@@ -335,10 +339,10 @@ namespace Seamkeep.Editor
 
                 BuildLightProbesAndReflectionProbe(handles.EnvRoot.transform);
 
-                // Spawn single authoritative Player_SeamDoll facing the City Road-Map Rug, Desk & Window!
+                // Spawn single authoritative Player_SeamDoll on the bright City Road-Map Rug facing Desk & Window!
                 SeamkeepMCPDiagnostics.PurgeExistingDollsAndLeakedClones();
-                Vector3 spawnPos = new Vector3(-2.4f, movementConfig.SkinWidth, -10.8f);
-                Quaternion spawnRot = Quaternion.Euler(0f, 14f, 0f);
+                Vector3 spawnPos = new Vector3(1.2f, movementConfig.SkinWidth, -6.2f);
+                Quaternion spawnRot = Quaternion.Euler(0f, 8f, 0f);
 
                 GameObject playerRoot = BuildPlayerSeamDollWithFoley(
                     dollModelAsset,
@@ -360,13 +364,13 @@ namespace Seamkeep.Editor
                     inputReader,
                     dollController,
                     spawnPos,
-                    initialYawDeg: 14f,
+                    initialYawDeg: 8f,
                     out SeamCameraRigController camRig);
                 WireCameraController(inputReader, axisCtrl, dollController, camRig);
 
-                // Snap Edit-Mode lighting & micro-motion visuals cleanly to Default Evening (Sore) mood!
-                atmo.SetMood(SeamkeepMoodKind.Evening, immediate: true);
-                roomLife.ApplyMoodVisualsImmediate(SeamkeepMoodKind.Evening);
+                // Snap Edit-Mode lighting & micro-motion visuals cleanly to Default Bright Sunny Morning (F5) mood!
+                atmo.SetMood(SeamkeepMoodKind.Morning, immediate: true);
+                roomLife.ApplyMoodVisualsImmediate(SeamkeepMoodKind.Morning);
 
                 Physics.SyncTransforms();
 
@@ -403,22 +407,18 @@ namespace Seamkeep.Editor
             LightingSettings ls = EnsureBedroomV4LightingSettings();
             Lightmapping.lightingSettings = ls;
 
-            // Bake Mixed GI under calm Morning neutral bounce so Night & Rain never inherit baked orange tint!
+            // Bake Mixed GI + Baked Window Portal Area Light in Bright Sunny Morning!
             SeamkeepAtmosphereController atmo = UnityEngine.Object.FindFirstObjectByType<SeamkeepAtmosphereController>();
             SeamkeepRoomLife life = UnityEngine.Object.FindFirstObjectByType<SeamkeepRoomLife>();
             if (atmo != null) atmo.SetMood(SeamkeepMoodKind.Morning, immediate: true);
             if (life != null) life.ApplyMoodVisualsImmediate(SeamkeepMoodKind.Morning);
-            Light sun = RenderSettings.sun;
-            float savedSunInt = sun != null ? sun.intensity : 2.35f;
-            if (sun != null) sun.intensity = 1.15f;
 
-            Debug.Log("[BedroomV4 Bake] Starting synchronous Mixed GI lightmap + LightProbes + ReflectionProbe bake...");
+            Debug.Log("[BedroomV4 Bake] Starting synchronous Mixed GI + Window Portal Area Light + LightProbes + ReflectionProbe bake...");
             bool ok = Lightmapping.Bake();
 
-            // Restore Default Evening (Sore) mood for live PlayMode & EditMode!
-            if (sun != null) sun.intensity = savedSunInt;
-            if (atmo != null) atmo.SetMood(SeamkeepMoodKind.Evening, immediate: true);
-            if (life != null) life.ApplyMoodVisualsImmediate(SeamkeepMoodKind.Evening);
+            // Leave scene in Default Bright Sunny Morning (F5) mood!
+            if (atmo != null) atmo.SetMood(SeamkeepMoodKind.Morning, immediate: true);
+            if (life != null) life.ApplyMoodVisualsImmediate(SeamkeepMoodKind.Morning);
             EditorSceneManager.SaveOpenScenes();
             AssetDatabase.SaveAssets();
             Debug.Log($"[BedroomV4 Bake] Finished (success={ok}). Lightmaps count={LightmapSettings.lightmaps.Length}, LightProbes={(LightmapSettings.lightProbes != null ? LightmapSettings.lightProbes.count : 0)}.");
@@ -453,9 +453,9 @@ namespace Seamkeep.Editor
                         SetPropBool(settings, "AfterOpaque", false);
                         SetPropInt(settings, "Source", 1);          // DepthNormals
                         SetPropInt(settings, "NormalSamples", 1);   // Medium
-                        SetPropFloat(settings, "Intensity", 0.54f); // Soft contact grounding (0.48-0.62, zero blotches!)
-                        SetPropFloat(settings, "DirectLightingStrength", 0.16f);
-                        SetPropFloat(settings, "Radius", 0.72f);
+                        SetPropFloat(settings, "Intensity", 0.42f); // Crisp contact grounding without darkening corners into mud!
+                        SetPropFloat(settings, "DirectLightingStrength", 0.12f);
+                        SetPropFloat(settings, "Radius", 0.68f);
                         SetPropInt(settings, "Samples", 1);         // Medium
                         SetPropInt(settings, "BlurQuality", 0);     // High bilateral
                         SetPropFloat(settings, "Falloff", 90f);
@@ -917,25 +917,25 @@ namespace Seamkeep.Editor
             bloom.threshold.overrideState = true;
             bloom.threshold.value = 1.15f;
             bloom.intensity.overrideState = true;
-            bloom.intensity.value = 0.24f;
+            bloom.intensity.value = 0.20f;
             bloom.scatter.overrideState = true;
-            bloom.scatter.value = 0.62f;
+            bloom.scatter.value = 0.60f;
 
             if (!profile.TryGet(out ColorAdjustments colorAdj)) colorAdj = profile.Add<ColorAdjustments>(overrides: true);
             colorAdj.active = true;
             colorAdj.postExposure.overrideState = true;
-            colorAdj.postExposure.value = 0.14f;
+            colorAdj.postExposure.value = 0.20f;
             colorAdj.contrast.overrideState = true;
-            colorAdj.contrast.value = 6f;
+            colorAdj.contrast.value = 5f;
             colorAdj.saturation.overrideState = true;
-            colorAdj.saturation.value = 6f;
+            colorAdj.saturation.value = 5f;
             colorAdj.colorFilter.overrideState = true;
             colorAdj.colorFilter.value = Color.white;
 
             if (!profile.TryGet(out Vignette vignette)) vignette = profile.Add<Vignette>(overrides: true);
             vignette.active = true;
             vignette.intensity.overrideState = true;
-            vignette.intensity.value = 0.14f;
+            vignette.intensity.value = 0.08f;
             vignette.smoothness.overrideState = true;
             vignette.smoothness.value = 0.52f;
 
@@ -995,38 +995,113 @@ namespace Seamkeep.Editor
             night = AssetDatabase.LoadAssetAtPath<SeamkeepMoodPreset>($"{MoodsFolder}/Mood_Night.asset");
             rain = AssetDatabase.LoadAssetAtPath<SeamkeepMoodPreset>($"{MoodsFolder}/Mood_Rain.asset");
 
-            // Keep bloom, warm wall fill & shadow strengths calibrated to eye-comfort ranges across all 4 moods!
+            // Bright, Toy-Story / Pikmin-4 readable interior lighting across all 4 moods (zero dark brown soup!)
             if (morning != null)
             {
-                morning.sunShadowStrength = 0.56f;
-                morning.bloomIntensity = 0.22f;
-                morning.bloomThreshold = 1.18f;
-                morning.ceilingFillIntensity = 44f;
+                morning.sunEulerAngles = new Vector3(32f, 152f, 0f);
+                morning.sunColor = new Color(1.00f, 0.949f, 0.863f); // #FFF2DC crisp warm daylight
+                morning.sunIntensity = 2.20f;
+                morning.sunShadowStrength = 0.45f;
+                morning.ambientSkyColor = new Color(0.839f, 0.894f, 0.941f);     // #D6E4F0
+                morning.ambientEquatorColor = new Color(0.937f, 0.890f, 0.824f); // #EFE3D2
+                morning.ambientGroundColor = new Color(0.749f, 0.663f, 0.573f);  // #BFA992
+                morning.windowBounceColor = new Color(0.922f, 0.957f, 1.00f);    // #EBF4FF
+                morning.windowBounceIntensity = 62f;
+                morning.ceilingFillColor = new Color(1.00f, 0.98f, 0.93f);
+                morning.ceilingFillIntensity = 58f;
+                morning.deskSpotIntensity = 12f;
+                morning.deskBounceIntensity = 12f;
+                morning.nightstandSpotIntensity = 10f;
+                morning.nightstandBounceIntensity = 10f;
+                morning.underBedBaseFillIntensity = 26f;
+                morning.underBedBaseFillColor = new Color(1.00f, 0.90f, 0.72f);
+                morning.postExposure = 0.22f;
+                morning.contrast = 5f;
+                morning.saturation = 5f;
+                morning.bloomThreshold = 1.15f;
+                morning.bloomIntensity = 0.20f;
+                morning.vignetteIntensity = 0.08f;
                 EditorUtility.SetDirty(morning);
             }
             if (evening != null)
             {
-                evening.sunShadowStrength = 0.60f;
-                evening.bloomIntensity = 0.24f;
+                evening.sunEulerAngles = new Vector3(22f, 156f, 0f);
+                evening.sunColor = new Color(1.00f, 0.84f, 0.62f);
+                evening.sunIntensity = 2.30f;
+                evening.sunShadowStrength = 0.50f;
+                evening.ambientSkyColor = new Color(0.66f, 0.70f, 0.82f);
+                evening.ambientEquatorColor = new Color(0.84f, 0.74f, 0.62f);
+                evening.ambientGroundColor = new Color(0.62f, 0.53f, 0.44f);
+                evening.windowBounceColor = new Color(1.00f, 0.88f, 0.70f);
+                evening.windowBounceIntensity = 58f;
+                evening.ceilingFillColor = new Color(1.00f, 0.92f, 0.78f);
+                evening.ceilingFillIntensity = 52f;
+                evening.deskSpotIntensity = 38f;
+                evening.deskBounceIntensity = 22f;
+                evening.nightstandSpotIntensity = 32f;
+                evening.nightstandBounceIntensity = 20f;
+                evening.underBedBaseFillIntensity = 24f;
+                evening.underBedBaseFillColor = new Color(1.00f, 0.84f, 0.58f);
+                evening.postExposure = 0.20f;
+                evening.contrast = 5f;
+                evening.saturation = 5f;
                 evening.bloomThreshold = 1.15f;
-                evening.postExposure = 0.16f;
-                evening.ceilingFillIntensity = 46f;
+                evening.bloomIntensity = 0.20f;
+                evening.vignetteIntensity = 0.08f;
                 EditorUtility.SetDirty(evening);
             }
             if (night != null)
             {
-                night.sunShadowStrength = 0.54f;
-                night.bloomIntensity = 0.26f;
-                night.bloomThreshold = 1.14f;
-                night.ceilingFillIntensity = 36f;
+                night.sunEulerAngles = new Vector3(26f, 160f, 0f);
+                night.sunColor = new Color(0.56f, 0.72f, 1.00f);
+                night.sunIntensity = 0.85f;
+                night.sunShadowStrength = 0.52f;
+                night.ambientSkyColor = new Color(0.28f, 0.38f, 0.60f);
+                night.ambientEquatorColor = new Color(0.38f, 0.34f, 0.34f);
+                night.ambientGroundColor = new Color(0.26f, 0.23f, 0.22f);
+                night.windowBounceColor = new Color(0.48f, 0.68f, 1.00f);
+                night.windowBounceIntensity = 30f;
+                night.ceilingFillColor = new Color(1.00f, 0.80f, 0.52f);
+                night.ceilingFillIntensity = 24f;
+                night.deskSpotIntensity = 72f;
+                night.deskBounceIntensity = 38f;
+                night.nightstandSpotIntensity = 60f;
+                night.nightstandBounceIntensity = 34f;
+                night.underBedBaseFillIntensity = 34f;
+                night.underBedBaseFillColor = new Color(1.00f, 0.76f, 0.42f);
+                night.postExposure = 0.08f;
+                night.contrast = 6f;
+                night.saturation = 6f;
+                night.bloomThreshold = 1.12f;
+                night.bloomIntensity = 0.24f;
+                night.vignetteIntensity = 0.12f;
                 EditorUtility.SetDirty(night);
             }
             if (rain != null)
             {
-                rain.sunShadowStrength = 0.52f;
-                rain.bloomIntensity = 0.24f;
+                rain.sunEulerAngles = new Vector3(32f, 158f, 0f);
+                rain.sunColor = new Color(0.82f, 0.90f, 0.96f);
+                rain.sunIntensity = 1.45f;
+                rain.sunShadowStrength = 0.46f;
+                rain.ambientSkyColor = new Color(0.62f, 0.70f, 0.78f);
+                rain.ambientEquatorColor = new Color(0.72f, 0.69f, 0.64f);
+                rain.ambientGroundColor = new Color(0.52f, 0.49f, 0.45f);
+                rain.windowBounceColor = new Color(0.80f, 0.89f, 0.96f);
+                rain.windowBounceIntensity = 48f;
+                rain.ceilingFillColor = new Color(1.00f, 0.90f, 0.74f);
+                rain.ceilingFillIntensity = 46f;
+                rain.deskSpotIntensity = 48f;
+                rain.deskBounceIntensity = 26f;
+                rain.nightstandSpotIntensity = 40f;
+                rain.nightstandBounceIntensity = 22f;
+                rain.underBedBaseFillIntensity = 26f;
+                rain.underBedBaseFillColor = new Color(1.00f, 0.82f, 0.54f);
+                rain.postExposure = 0.20f;
+                rain.contrast = 5f;
+                rain.saturation = 4f;
                 rain.bloomThreshold = 1.15f;
-                rain.ceilingFillIntensity = 40f;
+                rain.bloomIntensity = 0.20f;
+                rain.vignetteIntensity = 0.09f;
                 EditorUtility.SetDirty(rain);
             }
         }
@@ -1051,96 +1126,266 @@ namespace Seamkeep.Editor
             GameObject envRoot = new GameObject("BedroomV4_Environment");
             h.EnvRoot = envRoot;
 
-            // --- 1. Room Shell (58 x 52 x 28 UU, Static ContributeGI) ---
+            // --- 1. Authentic Cozy Boy's Bedroom Shell (38 x 42 x 26 UU, X:-19..+19, Z:-21..+21, Y:0..26) ---
             GameObject shell = InstantiateCustom("ENV_RoomShell_v4", envRoot.transform, Vector3.zero, 0f, mats, markGiStatic: true);
-            AddBoxColliderChild(shell.transform, "Col_Floor", new Vector3(0f, -0.5f, 0f), new Vector3(60f, 1.0f, 54f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(shell.transform, "Col_Ceiling", new Vector3(0f, 28.5f, 0f), new Vector3(60f, 1.0f, 54f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(shell.transform, "Col_Wall_West", new Vector3(-29.6f, 14f, 0f), new Vector3(1.2f, 28f, 54f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(shell.transform, "Col_Wall_East", new Vector3(+29.6f, 14f, 0f), new Vector3(1.2f, 28f, 54f), SeamSurfaceKind.Wood);
-            // South wall split around ajar door (Unity X in [-13.5, -4.5]) + hallway backstop
-            AddBoxColliderChild(shell.transform, "Col_Wall_South_East", new Vector3(12.25f, 14f, -26.6f), new Vector3(33.5f, 28f, 1.2f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(shell.transform, "Col_Wall_South_West", new Vector3(-21.25f, 14f, -26.6f), new Vector3(15.5f, 28f, 1.2f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(shell.transform, "Col_Wall_South_DoorStop", new Vector3(-9.0f, 14f, -27.2f), new Vector3(9.5f, 28f, 1.0f), SeamSurfaceKind.Wood);
-            // North wall split around twin-bay window (Unity X in [-13.0, +7.0], Y in [6.2, 20.4])
-            AddBoxColliderChild(shell.transform, "Col_Wall_North_BelowWin", new Vector3(-3.0f, 3.1f, 26.6f), new Vector3(20.0f, 6.2f, 1.2f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(shell.transform, "Col_Wall_North_AboveWin", new Vector3(-3.0f, 24.2f, 26.6f), new Vector3(20.0f, 7.6f, 1.2f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(shell.transform, "Col_Wall_North_West", new Vector3(-21.0f, 14f, 26.6f), new Vector3(16.0f, 28f, 1.2f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(shell.transform, "Col_Wall_North_East", new Vector3(18.0f, 14f, 26.6f), new Vector3(22.0f, 28f, 1.2f), SeamSurfaceKind.Wood);
-            // Deep Playable Window Sill (top exact Y = 6.20 UU!) + Glass blocker + High Wall Shelves
-            AddBoxColliderChild(shell.transform, "Col_Window_Sill", new Vector3(-3.0f, 5.97f, 26.45f), new Vector3(21.6f, 0.46f, 3.05f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(shell.transform, "Col_Window_Glass", new Vector3(-3.0f, 13.3f, 27.95f), new Vector3(20.5f, 14.5f, 0.40f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(shell.transform, "Col_Shelf_EastHigh", new Vector3(28.0f, 17.4f, 8.25f), new Vector3(2.0f, 0.36f, 13.5f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(shell.transform, "Col_Shelf_WestNW", new Vector3(-28.0f, 14.6f, 18.5f), new Vector3(1.85f, 0.34f, 8.2f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(shell.transform, "Col_Floor", new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1.0f, 44f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(shell.transform, "Col_Ceiling", new Vector3(0f, 26.5f, 0f), new Vector3(40f, 1.0f, 44f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(shell.transform, "Col_Wall_West", new Vector3(-19.6f, 13f, 0f), new Vector3(1.2f, 26f, 44f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(shell.transform, "Col_Wall_East", new Vector3(+19.6f, 13f, 0f), new Vector3(1.2f, 26f, 44f), SeamSurfaceKind.Wood);
+            // South wall split around ajar paneled door (Unity X in [+6.0, +14.0]) + hallway backstop
+            AddBoxColliderChild(shell.transform, "Col_Wall_South_West", new Vector3(-6.5f, 13f, -21.6f), new Vector3(25.0f, 26f, 1.2f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(shell.transform, "Col_Wall_South_East", new Vector3(+16.5f, 13f, -21.6f), new Vector3(5.0f, 26f, 1.2f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(shell.transform, "Col_Wall_South_DoorStop", new Vector3(+10.0f, 13f, -22.2f), new Vector3(8.5f, 26f, 1.0f), SeamSurfaceKind.Wood);
+            // North wall split around twin-bay window (Unity X in [-12.0, +6.0], Y in [5.8, 19.2])
+            AddBoxColliderChild(shell.transform, "Col_Wall_North_BelowWin", new Vector3(-3.0f, 2.9f, 21.6f), new Vector3(18.0f, 5.8f, 1.2f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(shell.transform, "Col_Wall_North_AboveWin", new Vector3(-3.0f, 22.6f, 21.6f), new Vector3(18.0f, 6.8f, 1.2f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(shell.transform, "Col_Wall_North_West", new Vector3(-15.5f, 13f, 21.6f), new Vector3(7.0f, 26f, 1.2f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(shell.transform, "Col_Wall_North_East", new Vector3(+12.5f, 13f, 21.6f), new Vector3(13.0f, 26f, 1.2f), SeamSurfaceKind.Wood);
+            // Deep Playable Window Sill (Unity Z: +19.45..+22.45, top exact Y = 5.80 UU!) + Glass blocker
+            AddBoxColliderChild(shell.transform, "Col_Window_Sill", new Vector3(-3.0f, 5.58f, 20.95f), new Vector3(19.4f, 0.44f, 3.00f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(shell.transform, "Col_Window_Glass", new Vector3(-3.0f, 12.5f, 22.45f), new Vector3(18.5f, 13.6f, 0.40f), SeamSurfaceKind.Wood);
 
             // Subtle transparent window glass pane (non-solid visual)
-            GameObject winGlass = InstantiateCustom("ENV_WindowGlass_v4", envRoot.transform, new Vector3(-3.0f, 13.3f, 27.60f), 0f, mats, markGiStatic: false);
+            GameObject winGlass = InstantiateCustom("ENV_WindowGlass_v4", envRoot.transform, new Vector3(-3.0f, 12.5f, 22.15f), 0f, mats, markGiStatic: false);
             winGlass.name = "WindowGlass_Pane";
             SetShadowCasting(winGlass, ShadowCastingMode.Off);
 
-            // Ceiling Pendant Fixture (CC0 #7: 1.81 x 1.81 x 4.00 UU, bottom at Y=24.0 -> top touches ceiling Y=28.00!)
-            GameObject ceilLamp = InstantiateCc0("CC0_Lamp_CeilingPendant", envRoot.transform, new Vector3(0.0f, 24.0f, -1.0f), 0f, Vector3.one, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(ceilLamp, "Col_CeilingPendant", SeamSurfaceKind.Wood, inset: 0.04f);
+            // Ceiling Pendant Fixture (CC0 #7: 1.81 x 1.81 x 4.00 UU, bottom Y=22.0 -> top touches ceiling Y=26.00!)
+            GameObject ceilLamp = InstantiateCc0("CC0_Lamp_CeilingPendant", envRoot.transform, new Vector3(0.0f, 22.0f, 0.0f), 0f, Vector3.one, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(ceilLamp, "Col_CeilingPendant", SeamSurfaceKind.Wood, inset: 0.08f);
 
-            // Wind-Swaying Draped Linen Curtains (non-solid cloth, pivoted cleanly at curtain rod Y = 21.80!)
-            GameObject curtL = InstantiateCustom("ENV_Curtain_L_v4", envRoot.transform, new Vector3(-13.85f, 21.80f, 25.10f), 0f, mats, markGiStatic: false);
+            // Wind-Swaying Draped Linen Curtains (non-solid cloth, pivoted cleanly at curtain rod Y = 20.40, Z = +19.55!)
+            GameObject curtL = InstantiateCustom("ENV_Curtain_L_v4", envRoot.transform, new Vector3(-12.0f, 20.40f, 19.55f), 0f, mats, markGiStatic: false);
             curtL.name = "CurtainCloth_Left";
             h.CurtainLeft = curtL.transform;
 
-            GameObject curtR = InstantiateCustom("ENV_Curtain_R_v4", envRoot.transform, new Vector3(+7.85f, 21.80f, 25.10f), 0f, mats, markGiStatic: false);
+            GameObject curtR = InstantiateCustom("ENV_Curtain_R_v4", envRoot.transform, new Vector3(+6.0f, 20.40f, 19.55f), 0f, mats, markGiStatic: false);
             curtR.name = "CurtainCloth_Right";
             h.CurtainRight = curtR.transform;
 
-            // Wind-Swaying Overhead Fabric Pennant Bunting (non-solid overhead cloth garland!)
-            GameObject bunting = InstantiateCustom("ENV_PennantBunting_v4", envRoot.transform, new Vector3(0.0f, 21.0f, 16.0f), 0f, mats, markGiStatic: false);
+            // Overhead Pennant Bunting strung gracefully at Y = 11.5..12.8 toward Bookshelf/Wardrobe top!
+            GameObject bunting = InstantiateCustom("ENV_PennantBunting_v4", envRoot.transform, new Vector3(0.0f, 14.2f, 10.0f), 0f, mats, markGiStatic: false);
             bunting.name = "NonSolid_PennantBunting";
             h.PennantBunting = bunting.transform;
 
-            // --- 2. Ghibli Outside-Window Vista + Swaying Tree Branch Casting Dappled Shadows! ---
+            // --- 2. Ghibli Outside-Window Vista + Swaying Tree Branch Casting Sunlit Dappled Shadows! ---
             GameObject vista = InstantiateCustom("ENV_WindowVista_v4", envRoot.transform, Vector3.zero, 0f, mats, markGiStatic: false);
             vista.name = "Vista_OutsideWindow_v4";
-            SetShadowCasting(vista, ShadowCastingMode.Off); // Never blocks directional sun coming from North-West!
+            SetShadowCasting(vista, ShadowCastingMode.Off);
             h.WindowVistaRenderer = vista.GetComponentInChildren<Renderer>();
 
-            GameObject treeBranch = InstantiateCustom("ENV_WindowTreeBranch_v4", envRoot.transform, new Vector3(-14.5f, 16.5f, 31.5f), 0f, mats, markGiStatic: false);
+            GameObject treeBranch = InstantiateCustom("ENV_WindowTreeBranch_v4", envRoot.transform, new Vector3(-12.5f, 15.2f, 25.0f), 0f, mats, markGiStatic: false);
             treeBranch.name = "Vista_TreeBranch_v4";
-            SetShadowCasting(treeBranch, ShadowCastingMode.On); // Casts real gentle moving dappled leaf shadows onto bedroom floor!
+            SetShadowCasting(treeBranch, ShadowCastingMode.On);
             h.OutsideTreeBranch = treeBranch.transform;
 
-            // --- 3. Wall Graphics (Crooked Taped Boy Posters, Family Drawing, Doorframe Height Chart, Glow Stickers) ---
-            // West wall (X = -28.92, facing East +X -> yaw = +90 deg so Blender +Y faces Unity +X!)
-            GameObject pRocket = InstantiateCustom("Poster_Rocket_v4", envRoot.transform, new Vector3(-28.92f, 15.8f, 6.2f), 90f, mats, markGiStatic: false);
-            pRocket.transform.Rotate(0f, 0f, +2.8f, Space.Self);
+            // --- 3. Wall Graphics (Crooked Posters on West Wall, Crayon Family Drawing above Desk, Height Chart, Glow Stickers) ---
+            // West Wall (X = -18.92, front face local -Z faces East +X -> yaw = -90 deg!)
+            GameObject pRocket = InstantiateCustom("Poster_Rocket_v4", envRoot.transform, new Vector3(-18.92f, 14.2f, -6.5f), -90f, mats, markGiStatic: false);
+            pRocket.transform.Rotate(0f, 0f, +2.6f, Space.Self);
 
-            GameObject pDino = InstantiateCustom("Poster_Dino_v4", envRoot.transform, new Vector3(-28.92f, 14.8f, -5.2f), 90f, mats, markGiStatic: false);
-            pDino.transform.Rotate(0f, 0f, -3.4f, Space.Self);
+            GameObject pDino = InstantiateCustom("Poster_Dino_v4", envRoot.transform, new Vector3(-18.92f, 13.8f, +1.2f), -90f, mats, markGiStatic: false);
+            pDino.transform.Rotate(0f, 0f, -3.2f, Space.Self);
 
-            // East wall above study desk (X = +28.92, facing West -X -> yaw = -90 deg!)
-            GameObject pMecha = InstantiateCustom("Poster_Mecha_v4", envRoot.transform, new Vector3(+28.92f, 12.2f, 9.2f), -90f, mats, markGiStatic: false);
-            pMecha.transform.Rotate(0f, 0f, +2.2f, Space.Self);
+            GameObject pMecha = InstantiateCustom("Poster_Mecha_v4", envRoot.transform, new Vector3(-18.92f, 14.0f, +9.4f), -90f, mats, markGiStatic: false);
+            pMecha.transform.Rotate(0f, 0f, +2.0f, Space.Self);
 
-            GameObject dFamily = InstantiateCustom("Drawing_FamilyCrayon_v4", envRoot.transform, new Vector3(+28.92f, 11.4f, 1.8f), -90f, mats, markGiStatic: false);
-            dFamily.transform.Rotate(0f, 0f, -4.0f, Space.Self);
-
-            // Doorframe Crayon Height Chart on East casing of South door (facing North +Z into room -> yaw = 180 deg!)
-            GameObject hChart = InstantiateCustom("HeightChart_Doorframe_v4", envRoot.transform, new Vector3(-3.88f, 1.15f, -25.56f), 180f, mats, markGiStatic: false);
-            hChart.transform.Rotate(0f, 0f, 0.8f, Space.Self);
-
-            // Scattered Glow-in-the-Dark Star/Moon/Saturn Stickers on West wall above bed headboard!
-            GameObject glowStickers = InstantiateCustom("GlowSticker_Cluster_v4", envRoot.transform, new Vector3(-28.90f, 18.2f, 7.2f), 90f, mats, markGiStatic: false);
+            // Glow-in-the-dark star/moon/planet stickers near upper West wall/ceiling above bed!
+            GameObject glowStickers = InstantiateCustom("GlowSticker_Cluster_v4", envRoot.transform, new Vector3(-18.90f, 19.6f, -1.5f), 90f, mats, markGiStatic: false);
             SetShadowCasting(glowStickers, ShadowCastingMode.Off);
             h.GlowStickersRenderer = glowStickers.GetComponentInChildren<Renderer>();
 
-            // --- 4. Zone 1 — Center: City Road-Map Play Rug Arena, PushBlock, Gamepad, Comic, Sneakers, Cap ---
-            // Slightly off-axis (-4.5 deg), well clear of South ajar door sweep (Z < -18.0)!
-            GameObject rug = InstantiateCustom("ENV_Rug_CityRoad_v4", envRoot.transform, new Vector3(1.5f, 0.0f, -5.8f), -4.5f, mats, markGiStatic: true);
-            AddBoxColliderChild(rug.transform, "Col_Rug_Center", new Vector3(0f, 0.0225f, 0f), new Vector3(17.5f, 0.045f, 13.5f), SeamSurfaceKind.Rug);
-            AddAngledBoxCollider(rug.transform, "Col_Rug_RampN", new Vector3(0f, 0.005f, +6.95f), new Vector3(18.0f, 0.045f, 0.65f), new Vector3(+5.5f, 0f, 0f), SeamSurfaceKind.Rug);
-            AddAngledBoxCollider(rug.transform, "Col_Rug_RampS", new Vector3(0f, 0.005f, -6.95f), new Vector3(18.0f, 0.045f, 0.65f), new Vector3(-5.5f, 0f, 0f), SeamSurfaceKind.Rug);
-            AddAngledBoxCollider(rug.transform, "Col_Rug_RampE", new Vector3(+8.95f, 0.005f, 0f), new Vector3(0.65f, 0.045f, 14.0f), new Vector3(0f, 0f, -5.5f), SeamSurfaceKind.Rug);
-            AddAngledBoxCollider(rug.transform, "Col_Rug_RampW", new Vector3(-8.95f, 0.005f, 0f), new Vector3(0.65f, 0.045f, 14.0f), new Vector3(0f, 0f, +5.5f), SeamSurfaceKind.Rug);
+            // Kid's Crayon Family Drawing taped on North wall directly above Study Desk (X=+10.2, Z=+20.92, facing South -Z -> yaw=0!)
+            GameObject dFamily = InstantiateCustom("Drawing_FamilyCrayon_v4", envRoot.transform, new Vector3(+10.2f, 10.6f, +20.92f), 0f, mats, markGiStatic: false);
+            dFamily.transform.Rotate(0f, 0f, -3.5f, Space.Self);
 
-            // Interactive Calibrated PushBlock (1.50 UU cube) placed just South of City Rug ramp lip!
-            GameObject pushBlock = InstantiateCustom("PROP_PushBlock_v4", envRoot.transform, new Vector3(1.5f, 0.0f, -14.1f), 0f, mats, markGiStatic: false);
+            // Crayon Height Chart on left (West) doorframe of South Door (X = +5.35, Z = -20.84, facing North +Z -> yaw=180!)
+            GameObject hChart = InstantiateCustom("HeightChart_Doorframe_v4", envRoot.transform, new Vector3(+5.35f, 1.00f, -20.84f), 180f, mats, markGiStatic: false);
+            hChart.transform.Rotate(0f, 0f, 0.6f, Space.Self);
+
+            // --- 4. South Wall SW Corner (X:-18.5..-12.0, Z:-20.5..-16.5; Door lane X:+5..+15, Z:-21..-12 100% CLEAR!) ---
+            GameObject hamper = InstantiateCc0("CC0_Basket_Wicker", envRoot.transform, new Vector3(-16.9f, 0.0f, -18.8f), 14f, new Vector3(0.74f, 0.84f, 0.74f), mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(hamper, "Col_WickerHamper", SeamSurfaceKind.Cardboard, inset: 0.14f);
+
+            GameObject sneakers = InstantiateCustom("PROP_Sneakers_v4", envRoot.transform, new Vector3(-12.2f, 0.0f, -18.8f), 14f, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(sneakers, "Col_Sneakers", SeamSurfaceKind.Cloth, inset: 0.06f);
+
+            GameObject football = InstantiateCc0("CC0_Toy_Football", envRoot.transform, new Vector3(-9.2f, 0.0f, -19.2f), 18f, new Vector3(0.92f, 0.92f, 0.92f), mats, markGiStatic: false);
+            SphereCollider ballCol = football.AddComponent<SphereCollider>();
+            ballCol.center = new Vector3(0f, 1.075f, 0f);
+            ballCol.radius = 1.075f;
+            football.AddComponent<SeamSurfaceTag>().SurfaceKind = SeamSurfaceKind.Cloth;
+
+            // --- 5. West Wall (X = -19.0) — Sleep, Under-Bed Living Base & Organic Climb (ZERO fake ramps/stairs!) ---
+            // Boy's Bed lengthwise along West wall (X:-18.8..-8.2, Z:-12.0..+7.5), mattress top Y=4.30, open 2.10 UU underside!
+            GameObject bed = InstantiateCustom("ENV_Bed_v4", envRoot.transform, new Vector3(-13.5f, 0.0f, -2.25f), 0f, mats, markGiStatic: true);
+            float bLegX = 4.78f;
+            float bLegZ = 9.23f;
+            AddBoxColliderChild(bed.transform, "Col_Bed_Leg_FW", new Vector3(-bLegX, 2.05f, +bLegZ), new Vector3(0.80f, 4.10f, 0.80f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(bed.transform, "Col_Bed_Leg_FE", new Vector3(+bLegX, 2.05f, +bLegZ), new Vector3(0.80f, 4.10f, 0.80f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(bed.transform, "Col_Bed_Leg_HW", new Vector3(-bLegX, 2.15f, -bLegZ), new Vector3(0.80f, 4.30f, 0.80f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(bed.transform, "Col_Bed_Leg_HE", new Vector3(+bLegX, 2.15f, -bLegZ), new Vector3(0.80f, 4.30f, 0.80f), SeamSurfaceKind.Wood);
+            // Mattress slab strictly Y in [2.10, 4.30] -> exact 2.10 UU clear Under-Bed cavern!
+            AddBoxColliderChild(bed.transform, "Col_Bed_MattressSlab", new Vector3(0f, 3.20f, 0f), new Vector3(10.45f, 2.20f, 19.35f), SeamSurfaceKind.Cloth);
+
+            // CC0 #16: Throw Pillows resting cleanly at South headboard end of mattress (Y = 4.30 UU!)
+            GameObject bedPillows = InstantiateCc0("CC0_Pillow_Throw", envRoot.transform, new Vector3(-16.0f, 4.30f, -9.2f), 14f, new Vector3(0.82f, 0.82f, 0.82f), mats, markGiStatic: false);
+            bedPillows.name = "CC0_Pillow_Throw_Cluster";
+            AddTightBoxColliderFromMesh(bedPillows, "Col_ThrowPillows", SeamSurfaceKind.Cloth, inset: 0.12f);
+
+            // Under-Bed Cardboard Fort ("MARKAS RAHASIA") — wide-open 2.10 UU East entrance facing center rug!
+            GameObject fort = InstantiateCustom("ENV_UnderBedFort_v4", envRoot.transform, new Vector3(-13.5f, 0.0f, -2.25f), 0f, mats, markGiStatic: false);
+            fort.name = "LivingBase_UnderBedBase_Fort";
+            AddBoxColliderChild(fort.transform, "Col_Fort_Mat1", new Vector3(-0.6f, 0.015f, +0.4f), new Vector3(6.2f, 0.030f, 7.4f), SeamSurfaceKind.Cardboard);
+            AddBoxColliderChild(fort.transform, "Col_Fort_EastFlapN", new Vector3(+4.92f, 1.01f, +6.40f), new Vector3(0.16f, 2.02f, 3.7f), SeamSurfaceKind.Cardboard);
+            AddBoxColliderChild(fort.transform, "Col_Fort_EastFlapS", new Vector3(+4.92f, 1.01f, -6.40f), new Vector3(0.16f, 2.02f, 3.7f), SeamSurfaceKind.Cardboard);
+            AddBoxColliderChild(fort.transform, "Col_Fort_FoamCushion", new Vector3(-3.0f, 0.21f, +3.6f), new Vector3(2.7f, 0.42f, 3.4f), SeamSurfaceKind.Cloth);
+            AddBoxColliderChild(fort.transform, "Col_Fort_MiniCrate", new Vector3(-3.4f, 0.76f, -4.4f), new Vector3(1.80f, 1.52f, 2.48f), SeamSurfaceKind.Wood);
+
+            // Nightstand (CC0 #3, top exact Y = 2.85) tucked tightly beside South headboard at X = -17.0, Z = -13.75!
+            GameObject nightstand = InstantiateCc0("CC0_Nightstand_Painted", envRoot.transform, new Vector3(-17.0f, 0.0f, -13.75f), 0f, new Vector3(1.38f, 1.00f, 1.38f), mats, markGiStatic: true);
+            AddBoxColliderChild(nightstand.transform, "Col_Nightstand", new Vector3(0f, 1.425f, 0f), new Vector3(2.30f, 2.85f, 2.32f), SeamSurfaceKind.Wood);
+
+            // CC0 #14 & #15: Alarm Clock & Standing Photo Frame on West half of Nightstand (facing East/SE into room!)
+            GameObject alarmClock = InstantiateCc0("CC0_Clock_Alarm", envRoot.transform, new Vector3(-17.85f, 2.85f, -14.30f), -145f, Vector3.one, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(alarmClock, "Col_AlarmClock", SeamSurfaceKind.Wood, inset: 0.04f);
+
+            GameObject standingFrame = InstantiateCc0("CC0_Frame_Standing", envRoot.transform, new Vector3(-17.85f, 2.85f, -13.00f), -130f, Vector3.one, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(standingFrame, "Col_StandingFrame", SeamSurfaceKind.Wood, inset: 0.05f);
+
+            // Organic Bed Climb Step: CC0_Stool_Wooden scaled cleanly to EXACT H = 1.90 UU at X = -11.5, Z = -14.0!
+            // Natural human route: Floor (0) -> Stool (1.90) -> Nightstand (2.85) -> Bed (4.30)!
+            float stoolScaleY = 1.90f / 2.20f;
+            GameObject stool = InstantiateCc0("CC0_Stool_Wooden", envRoot.transform, new Vector3(-11.5f, 0.0f, -14.0f), 0f, new Vector3(1.0f, stoolScaleY, 1.0f), mats, markGiStatic: false);
+            AddBoxColliderChild(stool.transform, "Col_WoodenStool", new Vector3(0f, 1.10f, 0f), new Vector3(3.12f, 2.20f, 2.14f), SeamSurfaceKind.Wood);
+
+            // Toy Xylophone tucked neatly along bed's SE corner near X = -6.8, Z = -10.8 (Phase 8 music corner, zero walkway block!)
+            GameObject xylophone = InstantiateCustom("PROP_ToyXylophone_v4", envRoot.transform, new Vector3(-6.8f, 0.0f, -10.8f), 88f, mats, markGiStatic: false);
+            xylophone.transform.localScale = new Vector3(0.76f, 0.76f, 0.76f);
+            AddTightBoxColliderFromMesh(xylophone, "Col_ToyXylophone", SeamSurfaceKind.Wood, inset: 0.06f);
+
+            // --- 6. North Wall (Z = +21.0) — Daylight Window, Desk Workshop & High-Road Start ---
+            // QuietMoment_WindowSill Cushion + Toy Binoculars on deep sill (Y = 5.80 exact, Z = +20.2)!
+            GameObject winCushion = InstantiateCustom("PROP_WindowCushion_v4", envRoot.transform, new Vector3(-7.0f, 5.80f, +20.2f), 2f, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(winCushion, "Col_WindowCushion", SeamSurfaceKind.Cloth, inset: 0.06f);
+
+            GameObject bino = InstantiateCustom("PROP_ToyBinoculars_v4", envRoot.transform, new Vector3(-3.0f, 5.80f, +20.1f), -22f, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(bino, "Col_ToyBinoculars", SeamSurfaceKind.Wood, inset: 0.05f);
+
+            // NW Sunny Corner: CC0_Plant_Terracotta at X = -16.5, Z = +17.5 soaking up real window light!
+            GameObject plantBig = InstantiateCc0("CC0_Plant_Terracotta", envRoot.transform, new Vector3(-16.5f, 0.0f, +17.5f), 24f, Vector3.one, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(plantBig, "Col_PlantTerracotta", SeamSurfaceKind.Wood, inset: 0.14f);
+
+            // Study & Tinker Desk (13.5 x 6.5 x 4.65 UU) along NE window/wall (X:+1.0..+14.5, Z:+14.0..+20.5)!
+            GameObject desk = InstantiateCustom("ENV_StudyDesk_v4", envRoot.transform, new Vector3(+7.75f, 0.0f, +17.25f), 0f, mats, markGiStatic: true);
+            desk.name = "ENV_Desk_v4";
+            AddBoxColliderChild(desk.transform, "Col_Desk_Top", new Vector3(0f, 4.47f, 0f), new Vector3(13.45f, 0.36f, 6.45f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(desk.transform, "Col_Desk_Pedestal", new Vector3(+4.80f, 2.15f, +0.10f), new Vector3(3.30f, 4.30f, 5.70f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(desk.transform, "Col_Desk_LegNW", new Vector3(-6.23f, 2.15f, +2.73f), new Vector3(0.52f, 4.30f, 0.52f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(desk.transform, "Col_Desk_LegSW", new Vector3(-6.23f, 2.15f, -2.73f), new Vector3(0.52f, 4.30f, 0.52f), SeamSurfaceKind.Wood);
+
+            // Desk Surface Story Props (All grounded strictly at Y = 4.650 UU, natural lived-in spacing!)
+            GameObject cutMat = InstantiateCustom("PROP_CuttingMat_v4", envRoot.transform, new Vector3(+7.2f, 4.65f, +16.7f), 90f, mats, markGiStatic: false);
+            AddBoxColliderChild(cutMat.transform, "Col_CuttingMat", new Vector3(0f, 0.018f, 0f), new Vector3(4.18f, 0.036f, 5.78f), SeamSurfaceKind.Cardboard);
+
+            // Open doodle sketchbook resting on cutting mat facing South (-Z) toward Study Chair!
+            GameObject sketchbook = InstantiateCustom("PROP_SketchbookOpen_v4", envRoot.transform, new Vector3(+7.1f, 4.686f, +16.4f), 4f, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(sketchbook, "Col_SketchbookOpen", SeamSurfaceKind.Paper, inset: 0.04f);
+
+            // "BARANG KEREN" scrap tray (Phase 5/6 Workshop hook) on East-Front desk wing (clear of Lamp & Stationery!)
+            GameObject scrapTray = InstantiateCustom("PROP_ScrapTray_BarangKeren_v4", envRoot.transform, new Vector3(+12.3f, 4.65f, +15.8f), -84f, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(scrapTray, "Col_ScrapTray", SeamSurfaceKind.Wood, inset: 0.04f);
+
+            // Dimmed grey-blue resting tablet (subtle story hook) on West desk wing!
+            GameObject tablet = InstantiateCustom("PROP_DimmedTablet_v4", envRoot.transform, new Vector3(+3.0f, 4.65f, +16.2f), 14f, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(tablet, "Col_DimmedTablet", SeamSurfaceKind.Wood, inset: 0.04f);
+
+            // Kid ceramic mug (cozy NW-center desk spot clear of Sketchbook, Tablet & Succulent!)
+            GameObject kidMug = InstantiateCustom("PROP_KidCeramicMug_v4", envRoot.transform, new Vector3(+4.6f, 4.65f, +19.0f), 26f, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(kidMug, "Col_KidMug", SeamSurfaceKind.Wood, inset: 0.04f);
+
+            // CC0 #6: Articulated Swing-Arm Desk Lamp at NE corner of desk
+            GameObject deskLamp = InstantiateCc0("CC0_Lamp_DeskArm", envRoot.transform, new Vector3(+13.2f, 4.65f, +19.3f), -132f, Vector3.one, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(deskLamp, "Col_DeskLampArm", SeamSurfaceKind.Wood, inset: 0.08f);
+
+            // CC0 #10: Stationery Supplies Cluster beside sketchbook (clean gap from Lamp & ScrapTray!)
+            GameObject stationery = InstantiateCc0("CC0_Desk_Stationery", envRoot.transform, new Vector3(+9.2f, 4.65f, +19.2f), 12f, Vector3.one, mats, markGiStatic: false);
+            stationery.name = "CC0_Desk_Stationery_Cluster";
+            AddTightBoxColliderFromMesh(stationery, "Col_DeskStationery", SeamSurfaceKind.Wood, inset: 0.06f);
+
+            // CC0 #5: Small Potted Succulent at NW desk corner soaking up window light
+            GameObject succulent = InstantiateCc0("CC0_Plant_Succulent", envRoot.transform, new Vector3(+2.2f, 4.65f, +19.2f), 18f, Vector3.one, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(succulent, "Col_Succulent", SeamSurfaceKind.Wood, inset: 0.08f);
+
+            // CC0 #1: Study Chair (seat Y = 3.15) pulled out naturally at X = +7.5, Z = +11.5 facing desk (+Z, lived-in yaw -15 deg) + Hoodie!
+            GameObject chairAsm = new GameObject("StudyChair_Assembly");
+            chairAsm.transform.SetParent(envRoot.transform, false);
+            chairAsm.transform.position = new Vector3(+7.5f, 0.0f, +11.5f);
+            chairAsm.transform.rotation = Quaternion.Euler(0f, -15f, 0f);
+
+            GameObject chair = InstantiateCc0("CC0_Chair_Study", chairAsm.transform, Vector3.zero, 0f, Vector3.one, mats, markGiStatic: false);
+            chair.transform.localPosition = Vector3.zero;
+            chair.transform.localRotation = Quaternion.identity;
+            AddBoxColliderChild(chair.transform, "Col_Chair_Seat", new Vector3(0f, 2.98f, 0f), new Vector3(2.85f, 0.34f, 2.95f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(chair.transform, "Col_Chair_Back", new Vector3(0f, 4.82f, -1.55f), new Vector3(2.85f, 3.30f, 0.42f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(chair.transform, "Col_Chair_Base", new Vector3(0f, 1.45f, 0f), new Vector3(2.60f, 2.90f, 2.80f), SeamSurfaceKind.Wood);
+
+            GameObject hoodie = InstantiateCustom("PROP_Hoodie_Slumped_v4", chairAsm.transform, Vector3.zero, 0f, mats, markGiStatic: false);
+            hoodie.transform.localPosition = new Vector3(0.0f, 6.25f, -1.55f);
+            hoodie.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            AddTightBoxColliderFromMesh(hoodie, "Col_HoodieSlumped", SeamSurfaceKind.Cloth, inset: 0.10f);
+
+            // Organic Desk Climb Step: CC0_Box_Cardboard scaled cleanly to EXACT H = 1.85 UU at X = -0.8, Z = +16.5!
+            // Natural route: Floor (0) -> Storage Box (1.85) -> Chair Seat (3.15) -> Desk (4.65) -> Window Sill (5.80)!
+            float boxScaleY = 1.85f / 2.60f;
+            GameObject cardBox = InstantiateCc0("CC0_Box_Cardboard", envRoot.transform, new Vector3(-0.8f, 0.0f, +16.5f), 0f, new Vector3(0.84f, boxScaleY, 0.84f), mats, markGiStatic: false);
+            AddBoxColliderChild(cardBox.transform, "Col_StorageBox", new Vector3(0f, 1.30f, 0f), new Vector3(2.86f, 2.60f, 3.84f), SeamSurfaceKind.Cardboard);
+
+            // --- 7. East Wall (X = +19.0) — Bookshelf, Air-Vent, Toy Chest, SidequestPocket & Double Wardrobe ---
+            // Bookshelf flush East wall (X:+15.4..+18.8, Z:+1.5..+11.5), front facing West (-X) via yaw = +90 deg!
+            GameObject bookshelf = InstantiateCustom("ENV_Bookshelf_v4", envRoot.transform, new Vector3(+17.1f, 0.0f, +6.5f), 90f, mats, markGiStatic: true);
+            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_Back", new Vector3(0f, 7.60f, +1.56f), new Vector3(9.9f, 15.2f, 0.28f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_SideL", new Vector3(-4.81f, 7.60f, 0f), new Vector3(0.38f, 15.2f, 3.35f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_SideR", new Vector3(+4.81f, 7.60f, 0f), new Vector3(0.38f, 15.2f, 3.35f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_Top", new Vector3(0f, 14.98f, 0f), new Vector3(10.0f, 0.44f, 3.4f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_PulledDrawer", new Vector3(0f, 0.80f, -0.70f), new Vector3(8.9f, 1.60f, 4.1f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_Shelf0", new Vector3(0f, 2.39f, 0f), new Vector3(9.2f, 0.32f, 3.1f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_Shelf1", new Vector3(0f, 5.39f, 0f), new Vector3(9.2f, 0.32f, 3.1f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_Shelf2", new Vector3(0f, 8.39f, 0f), new Vector3(9.2f, 0.32f, 3.1f), SeamSurfaceKind.Wood);
+            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_Shelf3", new Vector3(0f, 11.39f, 0f), new Vector3(9.2f, 0.32f, 3.1f), SeamSurfaceKind.Wood);
+
+            // CC0 #8: Encyclopedia Book Sets filling Bookshelf shelves 0, 1, 2 (grounded strictly on 2.55 / 5.55 / 8.55!)
+            GameObject enc0 = InstantiateCc0("CC0_Books_Encyclopedia", envRoot.transform, new Vector3(+17.0f, 2.55f, +7.9f), 90f, Vector3.one, mats, markGiStatic: false);
+            enc0.name = "CC0_Books_Encyclopedia_S0_Cluster";
+            AddTightBoxColliderFromMesh(enc0, "Col_Enc0", SeamSurfaceKind.Paper, inset: 0.04f);
+
+            GameObject enc1 = InstantiateCc0("CC0_Books_Encyclopedia", envRoot.transform, new Vector3(+17.0f, 5.55f, +5.1f), 90f, Vector3.one, mats, markGiStatic: false);
+            enc1.name = "CC0_Books_Encyclopedia_S1_Cluster";
+            AddTightBoxColliderFromMesh(enc1, "Col_Enc1", SeamSurfaceKind.Paper, inset: 0.04f);
+
+            GameObject enc2 = InstantiateCc0("CC0_Books_Encyclopedia", envRoot.transform, new Vector3(+17.0f, 8.55f, +7.9f), 90f, Vector3.one, mats, markGiStatic: false);
+            enc2.name = "CC0_Books_Encyclopedia_S2_Cluster";
+            AddTightBoxColliderFromMesh(enc2, "Col_Enc2", SeamSurfaceKind.Paper, inset: 0.04f);
+
+            // CC0 #17: Playful Rubber Duck perched on Bookshelf Shelf 2 (Y = 8.55 UU!)
+            GameObject duck = InstantiateCc0("CC0_Toy_RubberDuck", envRoot.transform, new Vector3(+16.8f, 8.55f, +3.6f), -65f, Vector3.one, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(duck, "Col_RubberDuck", SeamSurfaceKind.Wood, inset: 0.04f);
+
+            // Heavy Toy Chest nestled neatly in the 5.5 UU East alcove (X:+15.2..+18.6, Z:-3.2..+0.4), facing West!
+            GameObject toyChest = InstantiateCustom("ENV_ToyChest_v4", envRoot.transform, new Vector3(+16.9f, 0.0f, -1.4f), 90f, mats, markGiStatic: true);
+            AddBoxColliderChild(toyChest.transform, "Col_ToyChest", new Vector3(0f, 1.50f, 0f), new Vector3(3.55f, 3.00f, 3.15f), SeamSurfaceKind.Wood);
+
+            // Double Wardrobe flush East wall (X:+13.6..+18.8, Z:-14.5..-4.0), one door slightly ajar, leaves 6.5 UU lane to South wall!
+            GameObject wardrobe = InstantiateCustom("ENV_Wardrobe_v4", envRoot.transform, new Vector3(+16.2f, 0.0f, -9.25f), 90f, mats, markGiStatic: true);
+            AddBoxColliderChild(wardrobe.transform, "Col_Wardrobe_Body", new Vector3(0f, 8.80f, 0f), new Vector3(10.45f, 17.6f, 5.15f), SeamSurfaceKind.Wood);
+
+            // --- 8. Center Floor (X:-5.5..+9.5, Z:-8.0..+5.0) — Clean Play Arena (ZERO Clutter, Tight Low Colliders!) ---
+            // City Road-Map Play Rug (15.0 x 13.0 x 0.025 UU) centered X=+2.0, Z=-1.5 — wide oak walkways on ALL 4 sides!
+            GameObject rug = InstantiateCustom("ENV_Rug_CityRoad_v4", envRoot.transform, new Vector3(+2.0f, 0.0f, -1.5f), 0f, mats, markGiStatic: true);
+            AddBoxColliderChild(rug.transform, "Col_Rug_Center", new Vector3(0f, 0.0125f, 0f), new Vector3(15.0f, 0.025f, 13.0f), SeamSurfaceKind.Rug);
+
+            // PROP_PushBlock_v2 cleanly placed near SE corner of rug (X=+7.0, Z=-5.5) resting flush on top of 0.025 UU rug!
+            GameObject pushBlock = InstantiateCustom("PROP_PushBlock_v4", envRoot.transform, new Vector3(+7.0f, 0.025f, -5.5f), 0f, mats, markGiStatic: false);
             pushBlock.name = "PROP_PushBlock_v2";
             BoxCollider pushCol = pushBlock.AddComponent<BoxCollider>();
             pushCol.center = new Vector3(0f, 0.75f, 0f);
@@ -1164,234 +1409,31 @@ namespace Seamkeep.Editor
             pushSo.FindProperty("allowLedgeClimb").boolValue = true;
             pushSo.ApplyModifiedPropertiesWithoutUndo();
 
-            // CC0 #9: Retro Gamepad (4.04 x 4.35 x 0.19 UU) placed NATURALLY on floor near rug/bedside (NOT crowding desk!)
-            GameObject gamepad = InstantiateCc0("CC0_Toy_Gamepad", envRoot.transform, new Vector3(-4.8f, 0.0f, +3.8f), -26f, Vector3.one, mats, markGiStatic: false);
-            // Tight stepped colliders on controller & cord (0.19 UU tall <= 0.45 StepOffset so doll steps onto it cleanly!)
-            AddTightBoxColliderFromMesh(gamepad, "Col_Gamepad_Deck", SeamSurfaceKind.Wood, inset: 0.03f);
+            // CC0 #9: Retro Gamepad resting near SW rug corner (X=-3.8, Z=-5.8, tight collider strictly <= 0.22 UU tall!)
+            GameObject gamepad = InstantiateCc0("CC0_Toy_Gamepad", envRoot.transform, new Vector3(-3.8f, 0.025f, -5.8f), -18f, new Vector3(0.78f, 0.78f, 0.78f), mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(gamepad, "Col_Gamepad_Deck", SeamSurfaceKind.Wood, inset: 0.14f, maxHeightCap: 0.18f);
 
-            // Vintage Kid Comic left open face-down beside City Rug edge!
-            GameObject comic = InstantiateCustom("PROP_ComicOpen_v4", envRoot.transform, new Vector3(9.4f, 0.0f, -14.2f), -24f, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(comic, "Col_ComicOpen", SeamSurfaceKind.Paper, inset: 0.03f);
-
-            // Boy's Kicked Sneakers (one straight, one kicked sideways!) + Baseball Cap
-            GameObject sneakers = InstantiateCustom("PROP_Sneakers_v4", envRoot.transform, new Vector3(-15.6f, 0.0f, -14.2f), 16f, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(sneakers, "Col_Sneakers", SeamSurfaceKind.Cloth, inset: 0.04f);
-
-            GameObject cap = InstantiateCustom("PROP_BaseballCap_v4", envRoot.transform, new Vector3(-8.2f, 0.0f, -15.4f), -38f, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(cap, "Col_BaseballCap", SeamSurfaceKind.Cloth, inset: 0.04f);
-
-            // --- 5. Zone 2 — West: Boy's Bed, Under-Bed Cardboard Fort (MARKAS RAHASIA), Nightstand & BookStack Climb ---
-            GameObject bed = InstantiateCustom("ENV_Bed_v4", envRoot.transform, new Vector3(-18.5f, 0.0f, 7.0f), 0f, mats, markGiStatic: true);
-            float bLegX = 8.67f;
-            float bLegZ = 6.17f;
-            AddBoxColliderChild(bed.transform, "Col_Bed_Leg_FL", new Vector3(+bLegX, 2.075f, -bLegZ), new Vector3(0.90f, 4.15f, 0.90f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(bed.transform, "Col_Bed_Leg_FR", new Vector3(+bLegX, 2.075f, +bLegZ), new Vector3(0.90f, 4.15f, 0.90f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(bed.transform, "Col_Bed_Leg_HL", new Vector3(-bLegX, 5.20f, -bLegZ), new Vector3(0.90f, 10.40f, 0.90f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(bed.transform, "Col_Bed_Leg_HR", new Vector3(-bLegX, 5.20f, +bLegZ), new Vector3(0.90f, 10.40f, 0.90f), SeamSurfaceKind.Wood);
-            // Mattress slab strictly Y in [2.05, 4.35] -> 2.05 UU clear Under-Bed cavern!
-            AddBoxColliderChild(bed.transform, "Col_Bed_MattressSlab", new Vector3(0.25f, 3.20f, 0f), new Vector3(17.9f, 2.30f, 13.4f), SeamSurfaceKind.Cloth);
-            AddBoxColliderChild(bed.transform, "Col_Bed_Headboard", new Vector3(-8.40f, 7.35f, 0f), new Vector3(1.68f, 6.10f, 13.5f), SeamSurfaceKind.Wood);
-
-            // CC0 #16: Throw Pillows resting cleanly on bed mattress top (Y = 4.35 UU!)
-            GameObject bedPillows = InstantiateCc0("CC0_Pillow_Throw", envRoot.transform, new Vector3(-23.4f, 4.35f, 9.6f), 68f, new Vector3(0.95f, 0.95f, 0.95f), mats, markGiStatic: false);
-            bedPillows.name = "CC0_Pillow_Throw_Cluster";
-            AddTightBoxColliderFromMesh(bedPillows, "Col_ThrowPillows", SeamSurfaceKind.Cloth, inset: 0.06f);
-
-            // Under-Bed Cardboard Fort ("MARKAS RAHASIA") — East, South & North arches WIDE OPEN for 1.40 UU standing & 0.88 UU crouch!
-            GameObject fort = InstantiateCustom("ENV_UnderBedFort_v4", envRoot.transform, new Vector3(-18.5f, 0.0f, 7.0f), 0f, mats, markGiStatic: false);
-            fort.name = "LivingBase_UnderBedBase_Fort";
-            AddBoxColliderChild(fort.transform, "Col_Fort_Mat1", new Vector3(-1.4f, 0.016f, +0.8f), new Vector3(6.8f, 0.032f, 5.2f), SeamSurfaceKind.Cardboard);
-            AddBoxColliderChild(fort.transform, "Col_Fort_EastFlapN", new Vector3(+8.40f, 0.99f, +4.25f), new Vector3(0.18f, 1.98f, 3.0f), SeamSurfaceKind.Cardboard);
-            AddBoxColliderChild(fort.transform, "Col_Fort_EastFlapS", new Vector3(+8.40f, 0.99f, -4.15f), new Vector3(0.18f, 1.98f, 2.8f), SeamSurfaceKind.Cardboard);
-            AddBoxColliderChild(fort.transform, "Col_Fort_SouthWingE", new Vector3(+6.15f, 0.98f, -6.15f), new Vector3(3.2f, 1.96f, 0.24f), SeamSurfaceKind.Cardboard);
-            AddBoxColliderChild(fort.transform, "Col_Fort_FoamCushion", new Vector3(-5.6f, 0.22f, -2.4f), new Vector3(2.9f, 0.44f, 3.4f), SeamSurfaceKind.Cloth);
-            AddBoxColliderChild(fort.transform, "Col_Fort_MiniCrate", new Vector3(-6.6f, 0.76f, +2.5f), new Vector3(1.85f, 1.52f, 2.55f), SeamSurfaceKind.Wood);
-
-            // CC0 #3: Painted Wooden Nightstand beside Bed (scaled gently to 3.98 x 3.89 x 2.85 UU exact top Y = 2.85!)
-            GameObject nightstand = InstantiateCc0("CC0_Nightstand_Painted", envRoot.transform, new Vector3(-11.2f, 0.0f, -2.10f), 0f, new Vector3(1.70f, 1.00f, 1.65f), mats, markGiStatic: true);
-            AddBoxColliderChild(nightstand.transform, "Col_Nightstand", new Vector3(0f, 1.425f, 0f), new Vector3(2.32f, 2.85f, 2.34f), SeamSurfaceKind.Wood);
-
-            // CC0 #14 & #15: Retro Alarm Clock & Standing Photo Frame perched on West half of Nightstand (Y = 2.85 exact, leaves East climb lane clear!)
-            GameObject alarmClock = InstantiateCc0("CC0_Clock_Alarm", envRoot.transform, new Vector3(-12.35f, 2.85f, -2.85f), 22f, Vector3.one, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(alarmClock, "Col_AlarmClock", SeamSurfaceKind.Wood, inset: 0.02f);
-
-            GameObject standingFrame = InstantiateCc0("CC0_Frame_Standing", envRoot.transform, new Vector3(-12.35f, 2.85f, -1.25f), 52f, Vector3.one, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(standingFrame, "Col_StandingFrame", SeamSurfaceKind.Wood, inset: 0.02f);
-
-            // Stair-Calibrated Hardcover BookStack Steps (0.35 / 0.70 / 1.05 / 1.40 UU -> Nightstand 2.85 -> Bed 4.35!)
-            GameObject bookSteps = InstantiateCustom("ENV_BookStack_Steps_v4", envRoot.transform, new Vector3(-10.5f, 0.0f, -5.65f), 0f, mats, markGiStatic: false);
-            AddBoxColliderChild(bookSteps.transform, "Col_Step1", new Vector3(-0.12f, 0.175f, -2.50f), new Vector3(3.10f, 0.35f, 2.40f), SeamSurfaceKind.Paper);
-            AddBoxColliderChild(bookSteps.transform, "Col_Step2", new Vector3(+0.08f, 0.350f, -1.50f), new Vector3(2.95f, 0.70f, 2.35f), SeamSurfaceKind.Paper);
-            AddBoxColliderChild(bookSteps.transform, "Col_Step3", new Vector3(-0.08f, 0.525f, -0.52f), new Vector3(2.85f, 1.05f, 2.30f), SeamSurfaceKind.Paper);
-            AddBoxColliderChild(bookSteps.transform, "Col_Step4", new Vector3(0.00f, 0.700f, +0.46f), new Vector3(2.80f, 1.40f, 2.40f), SeamSurfaceKind.Paper);
-
-            // --- 6. Zone 3 — North-East: Boy-Scale Study & Robot Desk (Y = 4.65 UU) + Skewed Chair + Workshop Breathing Room ---
-            GameObject desk = InstantiateCustom("ENV_StudyDesk_v4", envRoot.transform, new Vector3(24.2f, 0.0f, 7.2f), 0f, mats, markGiStatic: true);
-            AddBoxColliderChild(desk.transform, "Col_Desk_Top", new Vector3(0f, 4.47f, 0f), new Vector3(8.8f, 0.36f, 16.0f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(desk.transform, "Col_Desk_Pedestal", new Vector3(+0.15f, 2.15f, -5.75f), new Vector3(7.95f, 4.30f, 3.80f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(desk.transform, "Col_Desk_LegNE", new Vector3(+3.85f, 2.15f, +7.45f), new Vector3(0.58f, 4.30f, 0.58f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(desk.transform, "Col_Desk_LegNW", new Vector3(-3.85f, 2.15f, +7.45f), new Vector3(0.58f, 4.30f, 0.58f), SeamSurfaceKind.Wood);
-
-            // Braided Power Strip + Cable hugging East baseboard from outlet (X=+28.85, Z=+2.8 — surge box clear in open desk knee bay!)
-            GameObject powerStrip = InstantiateCustom("ENV_PowerStrip_v4", envRoot.transform, new Vector3(28.85f, 0.0f, 2.8f), 0f, mats, markGiStatic: false);
-            AddBoxColliderChild(powerStrip.transform, "Col_PowerStrip", new Vector3(-1.65f, 0.13f, +2.60f), new Vector3(0.86f, 0.26f, 2.65f), SeamSurfaceKind.Wood);
-
-            // Desk Surface Story Props (All grounded strictly at Y = 4.650 UU, natural lived-in spacing!)
-            GameObject cutMat = InstantiateCustom("PROP_CuttingMat_v4", envRoot.transform, new Vector3(22.5f, 4.65f, 6.7f), 2.5f, mats, markGiStatic: false);
-            AddBoxColliderChild(cutMat.transform, "Col_CuttingMat", new Vector3(0f, 0.018f, 0f), new Vector3(4.2f, 0.036f, 5.8f), SeamSurfaceKind.Cardboard);
-
-            GameObject sketchbook = InstantiateCustom("PROP_SketchbookOpen_v4", envRoot.transform, new Vector3(22.3f, 4.686f, 6.2f), -98f, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(sketchbook, "Col_SketchbookOpen", SeamSurfaceKind.Paper, inset: 0.02f);
-
-            GameObject scrapTray = InstantiateCustom("PROP_ScrapTray_BarangKeren_v4", envRoot.transform, new Vector3(26.5f, 4.65f, 9.8f), 6f, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(scrapTray, "Col_ScrapTray", SeamSurfaceKind.Wood, inset: 0.02f);
-
-            GameObject tablet = InstantiateCustom("PROP_DimmedTablet_v4", envRoot.transform, new Vector3(24.8f, 4.65f, 1.35f), 104f, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(tablet, "Col_DimmedTablet", SeamSurfaceKind.Wood, inset: 0.02f);
-
-            GameObject kidMug = InstantiateCustom("PROP_KidCeramicMug_v4", envRoot.transform, new Vector3(21.4f, 4.65f, 10.8f), 28f, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(kidMug, "Col_KidMug", SeamSurfaceKind.Wood, inset: 0.02f);
-
-            // CC0 #6: Retro Articulated Swing-Arm Desk Lamp at North-East desk corner
-            GameObject deskLamp = InstantiateCc0("CC0_Lamp_DeskArm", envRoot.transform, new Vector3(26.9f, 4.65f, 13.4f), -44f, Vector3.one, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(deskLamp, "Col_DeskLampArm", SeamSurfaceKind.Wood, inset: 0.05f);
-
-            // CC0 #10: Stationery Supplies Cluster beside cutting mat
-            GameObject stationery = InstantiateCc0("CC0_Desk_Stationery", envRoot.transform, new Vector3(26.2f, 4.65f, 5.4f), 166f, Vector3.one, mats, markGiStatic: false);
-            stationery.name = "CC0_Desk_Stationery_Cluster";
-            AddTightBoxColliderFromMesh(stationery, "Col_DeskStationery", SeamSurfaceKind.Wood, inset: 0.03f);
-
-            // CC0 #5: Small Potted Succulent at North-West desk corner
-            GameObject succulent = InstantiateCc0("CC0_Plant_Succulent", envRoot.transform, new Vector3(21.4f, 4.65f, 13.6f), 18f, Vector3.one, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(succulent, "Col_Succulent", SeamSurfaceKind.Wood, inset: 0.04f);
-
-            // CC0 #1: Pulled-Out Skewed Wooden Study Chair + Slumped Hoodie Draped Over Backrest!
-            GameObject chairAsm = new GameObject("StudyChair_Assembly");
-            chairAsm.transform.SetParent(envRoot.transform, false);
-            chairAsm.transform.position = new Vector3(16.4f, 0.0f, 6.2f);
-            chairAsm.transform.rotation = Quaternion.Euler(0f, 114f, 0f);
-
-            GameObject chair = InstantiateCc0("CC0_Chair_Study", chairAsm.transform, Vector3.zero, 0f, Vector3.one, mats, markGiStatic: false);
-            chair.transform.localPosition = Vector3.zero;
-            chair.transform.localRotation = Quaternion.identity;
-            // Seat top ~3.15 UU + legs & back colliders
-            AddBoxColliderChild(chair.transform, "Col_Chair_Seat", new Vector3(0f, 2.98f, 0f), new Vector3(2.90f, 0.34f, 3.00f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(chair.transform, "Col_Chair_Back", new Vector3(0f, 4.82f, -1.55f), new Vector3(2.90f, 3.35f, 0.45f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(chair.transform, "Col_Chair_Base", new Vector3(0f, 1.45f, 0f), new Vector3(2.65f, 2.90f, 2.85f), SeamSurfaceKind.Wood);
-
-            // Slumped pullover hoodie draped naturally over the chair backrest (child of StudyChair_Assembly, 0.00 UU gap!)
-            GameObject hoodie = InstantiateCustom("PROP_Hoodie_Slumped_v4", chairAsm.transform, Vector3.zero, 0f, mats, markGiStatic: false);
-            hoodie.transform.localPosition = new Vector3(0.0f, 6.25f, -1.55f);
-            hoodie.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            AddTightBoxColliderFromMesh(hoodie, "Col_HoodieSlumped", SeamSurfaceKind.Cloth, inset: 0.06f);
-
-            // CC0 #2: Wooden Step Stool bridging Floor -> Study Chair -> Desk!
-            GameObject stool = InstantiateCc0("CC0_Stool_Wooden", envRoot.transform, new Vector3(12.2f, 0.0f, 5.4f), 26f, Vector3.one, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(stool, "Col_WoodenStool", SeamSurfaceKind.Wood, inset: 0.04f);
-
-            // --- 7. Zone 4 — North: Twin-Bay Window Alcove (QuietMoment_WindowSill), Window Bench & Sunlit Houseplant ---
-            GameObject winBench = InstantiateCustom("ENV_WindowBench_v4", envRoot.transform, new Vector3(-3.0f, 0.0f, 23.2f), 0f, mats, markGiStatic: true);
-            AddBoxColliderChild(winBench.transform, "Col_WinBench_Seat", new Vector3(0f, 1.55f, 0f), new Vector3(11.0f, 3.10f, 4.0f), SeamSurfaceKind.Cloth);
-            AddBoxColliderChild(winBench.transform, "Col_WinBench_Books", new Vector3(-3.55f, 3.88f, 0f), new Vector3(2.95f, 1.55f, 2.45f), SeamSurfaceKind.Paper);
-
-            // QuietMoment_WindowSill Cushion + Adventure Toy Binoculars centered cleanly on deep sill (Z in [24.93, 27.97], Y = 6.20 UU!)
-            GameObject winCushion = InstantiateCustom("PROP_WindowCushion_v4", envRoot.transform, new Vector3(-3.6f, 6.20f, 26.25f), 2f, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(winCushion, "Col_WindowCushion", SeamSurfaceKind.Cloth, inset: 0.03f);
-
-            GameObject bino = InstantiateCustom("PROP_ToyBinoculars_v4", envRoot.transform, new Vector3(+1.4f, 6.20f, 26.15f), -24f, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(bino, "Col_ToyBinoculars", SeamSurfaceKind.Wood, inset: 0.02f);
-
-            // CC0 #4: Terracotta Potted Houseplant basking in bright North-West window corner!
-            GameObject plantBig = InstantiateCc0("CC0_Plant_Terracotta", envRoot.transform, new Vector3(-22.8f, 0.0f, 21.8f), 34f, Vector3.one, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(plantBig, "Col_PlantTerracotta", SeamSurfaceKind.Wood, inset: 0.08f);
-
-            // --- 8. Zone 5 — East & South-West: Bookshelf, Wardrobe, SidequestPocket_BrokenToy & Cozy Corner ---
-            // Tall Bookshelf with slightly pulled-out lower drawer & horizontal book stack!
-            GameObject bookshelf = InstantiateCustom("ENV_Bookshelf_v4", envRoot.transform, new Vector3(13.2f, 0.0f, 23.8f), 0f, mats, markGiStatic: true);
-            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_Back", new Vector3(0f, 8.10f, +1.46f), new Vector3(9.4f, 16.2f, 0.28f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_SideL", new Vector3(-4.51f, 8.10f, 0f), new Vector3(0.38f, 16.2f, 3.2f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_SideR", new Vector3(+4.51f, 8.10f, 0f), new Vector3(0.38f, 16.2f, 3.2f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_Top", new Vector3(0f, 15.97f, 0f), new Vector3(9.7f, 0.46f, 3.4f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_PulledDrawer", new Vector3(0f, 0.825f, -1.05f), new Vector3(8.5f, 1.65f, 4.4f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_Shelf0", new Vector3(0f, 2.49f, 0f), new Vector3(8.64f, 0.32f, 2.94f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_Shelf1", new Vector3(0f, 5.49f, 0f), new Vector3(8.64f, 0.32f, 2.94f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_Shelf2", new Vector3(0f, 8.49f, 0f), new Vector3(8.64f, 0.32f, 2.94f), SeamSurfaceKind.Wood);
-            AddBoxColliderChild(bookshelf.transform, "Col_Bookshelf_Shelf3", new Vector3(0f, 11.49f, 0f), new Vector3(8.64f, 0.32f, 2.94f), SeamSurfaceKind.Wood);
-
-            // CC0 #8: Encyclopedia Book Sets filling Bookshelf shelves 0, 1, 2 (grounded strictly on shelf tops 2.65 / 5.65 / 8.65!)
-            GameObject enc0 = InstantiateCc0("CC0_Books_Encyclopedia", envRoot.transform, new Vector3(14.6f, 2.65f, 23.75f), 0f, Vector3.one, mats, markGiStatic: false);
-            enc0.name = "CC0_Books_Encyclopedia_S0_Cluster";
-            AddTightBoxColliderFromMesh(enc0, "Col_Enc0", SeamSurfaceKind.Paper, inset: 0.03f);
-
-            GameObject enc1 = InstantiateCc0("CC0_Books_Encyclopedia", envRoot.transform, new Vector3(11.8f, 5.65f, 23.75f), 0f, Vector3.one, mats, markGiStatic: false);
-            enc1.name = "CC0_Books_Encyclopedia_S1_Cluster";
-            AddTightBoxColliderFromMesh(enc1, "Col_Enc1", SeamSurfaceKind.Paper, inset: 0.03f);
-
-            GameObject enc2 = InstantiateCc0("CC0_Books_Encyclopedia", envRoot.transform, new Vector3(14.6f, 8.65f, 23.75f), 0f, Vector3.one, mats, markGiStatic: false);
-            enc2.name = "CC0_Books_Encyclopedia_S2_Cluster";
-            AddTightBoxColliderFromMesh(enc2, "Col_Enc2", SeamSurfaceKind.Paper, inset: 0.03f);
-
-            // CC0 #17: Cute Rubber Duck perched humorously on Bookshelf Shelf 2 (Y = 8.65 UU) beside space/mecha theme!
-            GameObject duck = InstantiateCc0("CC0_Toy_RubberDuck", envRoot.transform, new Vector3(10.35f, 8.65f, 23.45f), -148f, Vector3.one, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(duck, "Col_RubberDuck", SeamSurfaceKind.Wood, inset: 0.02f);
-
-            // Double-Door Wardrobe (1 door slightly ajar showing hanging boy clothes!)
-            GameObject wardrobe = InstantiateCustom("ENV_Wardrobe_v4", envRoot.transform, new Vector3(25.8f, 0.0f, -14.8f), +90f, mats, markGiStatic: true);
-            AddBoxColliderChild(wardrobe.transform, "Col_Wardrobe_Body", new Vector3(0f, 9.20f, 0f), new Vector3(11.3f, 18.4f, 6.2f), SeamSurfaceKind.Wood);
-
-            // Heavy Toy Chest along South wall — leaving intentional open SidequestPocket_BrokenToy between Chest & Wardrobe!
-            GameObject toyChest = InstantiateCustom("ENV_ToyChest_v4", envRoot.transform, new Vector3(9.2f, 0.0f, -23.0f), -174f, mats, markGiStatic: true);
-            AddBoxColliderChild(toyChest.transform, "Col_ToyChest", new Vector3(0f, 1.55f, 0f), new Vector3(6.6f, 3.10f, 3.6f), SeamSurfaceKind.Wood);
-
-            // CC0 #18: Soccer Ball tucked casually near Wardrobe/South-East corner (keeps SidequestPocket_BrokenToy center open!)
-            GameObject football = InstantiateCc0("CC0_Toy_Football", envRoot.transform, new Vector3(20.6f, 0.0f, -22.8f), 18f, Vector3.one, mats, markGiStatic: false);
-            SphereCollider ballCol = football.AddComponent<SphereCollider>();
-            ballCol.center = new Vector3(0f, 1.07f, 0f);
-            ballCol.radius = 1.07f;
-            football.AddComponent<SeamSurfaceTag>().SurfaceKind = SeamSurfaceKind.Cloth;
-
-            // CC0 #11: Corrugated Cardboard Boxes as organic climb connectors (near Wardrobe/Desk & near Window Bench)
-            GameObject cardBox1 = InstantiateCc0("CC0_Box_Cardboard", envRoot.transform, new Vector3(25.4f, 0.0f, -6.2f), -9f, Vector3.one, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(cardBox1, "Col_CardBox1", SeamSurfaceKind.Cardboard, inset: 0.04f);
-
-            GameObject cardBox2 = InstantiateCc0("CC0_Box_Cardboard", envRoot.transform, new Vector3(-13.8f, 0.0f, 22.4f), 11f, Vector3.one, mats, markGiStatic: false);
-            cardBox2.name = "CC0_Box_Cardboard_NW";
-            AddTightBoxColliderFromMesh(cardBox2, "Col_CardBox2", SeamSurfaceKind.Cardboard, inset: 0.04f);
-
-            // CC0 #12: Wooden Storage Crate in South-West corner + Leaning Wooden Ruler Ramp kissing its East lip cleanly!
-            GameObject crate = InstantiateCc0("CC0_Crate_Wooden", envRoot.transform, new Vector3(-23.2f, 0.0f, -9.8f), 84f, Vector3.one, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(crate, "Col_WoodenCrate", SeamSurfaceKind.Wood, inset: 0.04f);
-
-            GameObject rulerRamp = InstantiateCustom("PROP_WoodenRulerRamp_v4", envRoot.transform, new Vector3(-13.25f, 0.0f, -8.8f), 84f, mats, markGiStatic: false);
-            AddAngledBoxCollider(rulerRamp.transform, "Col_RulerRamp", new Vector3(0f, 1.32f, -3.25f), new Vector3(1.45f, 0.14f, 6.95f), new Vector3(-21.6f, 0f, 0f), SeamSurfaceKind.Wood);
-
-            // CC0 #13: Wicker Laundry Hamper + Cozy Corner (Toy Xylophone & Vintage Biscuit Tin!)
-            GameObject hamper = InstantiateCc0("CC0_Basket_Wicker", envRoot.transform, new Vector3(-24.4f, 0.0f, -20.6f), 26f, Vector3.one, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(hamper, "Col_WickerHamper", SeamSurfaceKind.Cardboard, inset: 0.06f);
-
-            GameObject xylophone = InstantiateCustom("PROP_ToyXylophone_v4", envRoot.transform, new Vector3(-18.2f, 0.0f, -21.2f), 16f, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(xylophone, "Col_ToyXylophone", SeamSurfaceKind.Wood, inset: 0.03f);
-
-            GameObject biscuitTin = InstantiateCustom("PROP_BiscuitTin_v4", envRoot.transform, new Vector3(-13.6f, 0.0f, -22.8f), -18f, mats, markGiStatic: false);
-            AddTightBoxColliderFromMesh(biscuitTin, "Col_BiscuitTin", SeamSurfaceKind.Wood, inset: 0.02f);
+            // Open Face-Down Comic resting near NW rug edge (X=-4.2, Z=+2.5, tight collider strictly <= 0.08 UU tall!)
+            GameObject comic = InstantiateCustom("PROP_ComicOpen_v4", envRoot.transform, new Vector3(-4.2f, 0.025f, +2.5f), -16f, mats, markGiStatic: false);
+            AddTightBoxColliderFromMesh(comic, "Col_ComicOpen", SeamSurfaceKind.Paper, inset: 0.08f, maxHeightCap: 0.075f);
 
             // --- 9. Semantic Future Roadmap Anchors & Pockets (Phase 4B-3, Phase 6, Phase 7, Phase 8) ---
             GameObject anchors = new GameObject("BedroomV4_FutureAnchors");
             anchors.transform.SetParent(envRoot.transform, false);
-            CreateAnchorMarker(anchors.transform, "LivingBase_UnderBed", new Vector3(-18.5f, 0.05f, 7.0f));
-            CreateAnchorMarker(anchors.transform, "QuietMoment_FortCorner", new Vector3(-23.2f, 0.44f, 4.6f));
-            CreateAnchorMarker(anchors.transform, "QuietMoment_WindowSill", new Vector3(-3.0f, 6.20f, 25.45f));
-            CreateAnchorMarker(anchors.transform, "SidequestPocket_BrokenToy", new Vector3(16.2f, 0.05f, -18.5f));
-            CreateAnchorMarker(anchors.transform, "ExitHook_SouthDoor_Hallway", new Vector3(-9.0f, 0.30f, -26.2f));
-            CreateAnchorMarker(anchors.transform, "ExitHook_AirVent_HighRoad", new Vector3(+18.0f, 20.2f, 25.6f));
-            CreateAnchorMarker(anchors.transform, "ThreadAnchor_CurtainL", new Vector3(-15.3f, 21.8f, 25.05f));
-            CreateAnchorMarker(anchors.transform, "ThreadAnchor_CurtainC", new Vector3(-3.0f, 21.8f, 25.05f));
-            CreateAnchorMarker(anchors.transform, "ThreadAnchor_CurtainR", new Vector3(+9.3f, 21.8f, 25.05f));
-            CreateAnchorMarker(anchors.transform, "ThreadAnchor_Bunting_01", new Vector3(+15.5f, 18.8f, 15.2f));
-            CreateAnchorMarker(anchors.transform, "ThreadAnchor_Bunting_02", new Vector3(+21.8f, 18.2f, 5.2f));
-            CreateAnchorMarker(anchors.transform, "ThreadAnchor_Bunting_03", new Vector3(-21.8f, 19.6f, 18.0f));
-            CreateAnchorMarker(anchors.transform, "StitchPoint_CurtainHem", new Vector3(-13.85f, 4.40f, 25.10f));
-            CreateAnchorMarker(anchors.transform, "StitchPoint_FortFlap", new Vector3(-10.35f, 0.74f, 4.08f));
+            CreateAnchorMarker(anchors.transform, "LivingBase_UnderBed", new Vector3(-13.5f, 0.05f, -2.25f));
+            CreateAnchorMarker(anchors.transform, "QuietMoment_FortCorner", new Vector3(-16.5f, 0.42f, +1.35f));
+            CreateAnchorMarker(anchors.transform, "QuietMoment_WindowSill", new Vector3(-7.0f, 5.80f, +20.2f));
+            CreateAnchorMarker(anchors.transform, "SidequestPocket_BrokenToy", new Vector3(+12.6f, 0.05f, -0.75f));
+            CreateAnchorMarker(anchors.transform, "ExitHook_SouthDoor_Hallway", new Vector3(+10.0f, 0.30f, -21.0f));
+            CreateAnchorMarker(anchors.transform, "ExitHook_AirVent_HighRoad", new Vector3(+18.8f, 17.5f, +6.5f));
+            CreateAnchorMarker(anchors.transform, "ThreadAnchor_CurtainL", new Vector3(-13.5f, 20.4f, +19.55f));
+            CreateAnchorMarker(anchors.transform, "ThreadAnchor_CurtainC", new Vector3(-3.0f, 20.4f, +19.55f));
+            CreateAnchorMarker(anchors.transform, "ThreadAnchor_CurtainR", new Vector3(+7.5f, 20.4f, +19.55f));
+            CreateAnchorMarker(anchors.transform, "ThreadAnchor_Bunting_01", new Vector3(+10.5f, 12.2f, +11.5f));
+            CreateAnchorMarker(anchors.transform, "ThreadAnchor_Bunting_02", new Vector3(+14.8f, 12.0f, +3.0f));
+            CreateAnchorMarker(anchors.transform, "ThreadAnchor_Bunting_03", new Vector3(-15.5f, 12.4f, +12.5f));
+            CreateAnchorMarker(anchors.transform, "StitchPoint_CurtainHem", new Vector3(-12.0f, 4.80f, +19.5f));
+            CreateAnchorMarker(anchors.transform, "StitchPoint_FortFlap", new Vector3(-8.75f, 0.74f, -6.40f));
 
             return h;
         }
@@ -1429,80 +1471,94 @@ namespace Seamkeep.Editor
             // 1. Directional Window Light (1 of 1 Directional Shadow Casters, Mixed GI)
             GameObject sunGo = new GameObject("Sun_BedroomWindowLight");
             sunGo.transform.SetParent(root.transform, false);
-            sunGo.transform.rotation = Quaternion.Euler(20f, 154f, 0f);
+            sunGo.transform.rotation = Quaternion.Euler(32f, 152f, 0f);
             Light sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.lightmapBakeType = LightmapBakeType.Mixed;
-            sun.color = new Color(1.00f, 0.78f, 0.54f);
-            sun.intensity = 2.45f;
+            sun.color = new Color(1.00f, 0.949f, 0.863f); // #FFF2DC
+            sun.intensity = 2.20f;
             sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.60f;
+            sun.shadowStrength = 0.45f;
             sun.shadowBias = 0.04f;
-            sun.shadowNormalBias = 0.26f;
+            sun.shadowNormalBias = 0.24f;
             RenderSettings.sun = sun;
 
-            // 2. Window Sky Bounce Fill (Non-shadow, Mixed GI so soft daylight bounces up onto the cream ceiling too!)
-            Light winBounce = CreatePointLight(root.transform, "PointLight_WindowSkyBounce", new Vector3(-3.0f, 13.5f, 21.5f),
-                new Color(1.00f, 0.82f, 0.58f), 46f, 48f);
-            winBounce.lightmapBakeType = LightmapBakeType.Mixed;
+            // 1B. Baked Window Portal Area Light (Mixed/Baked sky-cream #EBF4FF pouring real daylight deep inside without washing out Night!)
+            GameObject portalGo = new GameObject("AreaLight_WindowPortalBaked");
+            portalGo.transform.SetParent(root.transform, false);
+            portalGo.transform.position = new Vector3(-3.0f, 12.6f, +20.6f);
+            portalGo.transform.rotation = Quaternion.Euler(14f, 180f, 0f); // Faces South (-Z) deep into the 38x42 room!
+            Light portal = portalGo.AddComponent<Light>();
+            portal.type = LightType.Rectangle;
+            portal.lightmapBakeType = LightmapBakeType.Baked;
+            portal.color = new Color(0.922f, 0.957f, 1.00f); // #EBF4FF
+            portal.intensity = 2.2f;
+            portal.range = 42f;
+            portal.areaSize = new Vector2(17.4f, 12.6f);
+            portal.shadows = LightShadows.None;
+
+            // 2. Window Sky Bounce Fill (Non-shadow, Realtime/Mixed so F5-F8 moods shift cleanly!)
+            Light winBounce = CreatePointLight(root.transform, "PointLight_WindowSkyBounce", new Vector3(-3.0f, 12.0f, +16.5f),
+                new Color(0.922f, 0.957f, 1.00f), 62f, 44f);
+            winBounce.lightmapBakeType = LightmapBakeType.Realtime;
 
             // 3. Desk Lamp SpotLight (Local Shadow Caster #1, Mixed GI) + Warm Bounce Fill
             GameObject deskSpotGo = new GameObject("SpotLight_DeskLamp");
             deskSpotGo.transform.SetParent(root.transform, false);
-            deskSpotGo.transform.position = new Vector3(26.1f, 8.20f, 12.6f);
-            deskSpotGo.transform.LookAt(new Vector3(23.2f, 4.65f, 7.2f), Vector3.up);
+            deskSpotGo.transform.position = new Vector3(+12.2f, 8.20f, +18.2f);
+            deskSpotGo.transform.LookAt(new Vector3(+7.8f, 4.65f, +16.8f), Vector3.up);
             Light deskSpot = deskSpotGo.AddComponent<Light>();
             deskSpot.type = LightType.Spot;
             deskSpot.lightmapBakeType = LightmapBakeType.Mixed;
-            deskSpot.color = new Color(1.00f, 0.79f, 0.48f);
-            deskSpot.intensity = 42f;
-            deskSpot.range = 28f;
+            deskSpot.color = new Color(1.00f, 0.82f, 0.54f);
+            deskSpot.intensity = 12f;
+            deskSpot.range = 24f;
             deskSpot.spotAngle = 114f;
             deskSpot.innerSpotAngle = 48f;
             deskSpot.shadows = LightShadows.Soft;
-            deskSpot.shadowStrength = 0.58f;
+            deskSpot.shadowStrength = 0.52f;
             deskSpot.shadowBias = 0.03f;
             deskSpot.shadowNormalBias = 0.22f;
 
-            Light deskBounce = CreatePointLight(root.transform, "PointLight_DeskWarmBounce", new Vector3(22.0f, 8.2f, 7.4f),
-                new Color(1.00f, 0.82f, 0.56f), 22f, 28f);
+            Light deskBounce = CreatePointLight(root.transform, "PointLight_DeskWarmBounce", new Vector3(+7.8f, 8.2f, +15.8f),
+                new Color(1.00f, 0.86f, 0.64f), 12f, 24f);
 
             // 4. Bedside Warm Pool SpotLight (Local Shadow Caster #2, Mixed GI) + Warm Bounce Fill
             GameObject nsSpotGo = new GameObject("SpotLight_NightstandLamp");
             nsSpotGo.transform.SetParent(root.transform, false);
-            nsSpotGo.transform.position = new Vector3(-13.8f, 9.20f, -1.6f);
-            nsSpotGo.transform.LookAt(new Vector3(-11.2f, 2.85f, -2.1f), Vector3.up);
+            nsSpotGo.transform.position = new Vector3(-16.2f, 7.60f, -13.6f);
+            nsSpotGo.transform.LookAt(new Vector3(-16.8f, 2.85f, -13.9f), Vector3.up);
             Light nsSpot = nsSpotGo.AddComponent<Light>();
             nsSpot.type = LightType.Spot;
             nsSpot.lightmapBakeType = LightmapBakeType.Mixed;
-            nsSpot.color = new Color(1.00f, 0.78f, 0.48f);
-            nsSpot.intensity = 32f;
-            nsSpot.range = 24f;
+            nsSpot.color = new Color(1.00f, 0.82f, 0.54f);
+            nsSpot.intensity = 10f;
+            nsSpot.range = 20f;
             nsSpot.spotAngle = 118f;
             nsSpot.innerSpotAngle = 52f;
             nsSpot.shadows = LightShadows.Soft;
-            nsSpot.shadowStrength = 0.56f;
+            nsSpot.shadowStrength = 0.50f;
             nsSpot.shadowBias = 0.03f;
             nsSpot.shadowNormalBias = 0.22f;
 
-            Light nsBounce = CreatePointLight(root.transform, "PointLight_NightstandWarmBounce", new Vector3(-12.2f, 5.8f, -1.2f),
-                new Color(1.00f, 0.80f, 0.52f), 18f, 26f);
+            Light nsBounce = CreatePointLight(root.transform, "PointLight_NightstandWarmBounce", new Vector3(-15.2f, 5.2f, -13.2f),
+                new Color(1.00f, 0.84f, 0.58f), 10f, 22f);
 
-            // 5. Ceiling Pendant Warm Fill (Non-shadow)
-            Light ceilFill = CreatePointLight(root.transform, "PointLight_CeilingPendantFill", new Vector3(0.0f, 22.8f, -1.0f),
-                new Color(1.00f, 0.88f, 0.72f), 26f, 56f);
+            // 5. Ceiling Pendant Warm Fill (Non-shadow — bright even interior bounce illuminating South side & doll back!)
+            Light ceilFill = CreatePointLight(root.transform, "PointLight_CeilingPendantFill", new Vector3(0.0f, 18.5f, -3.5f),
+                new Color(1.00f, 0.98f, 0.93f), 58f, 48f);
 
             // 6. Under-Bed Fort Fairy Glow Fill (Non-shadow — keeps MARKAS RAHASIA warm & readable!)
-            Light underBedFill = CreatePointLight(root.transform, "PointLight_UnderBedBaseFairyGlow", new Vector3(-18.5f, 1.48f, 7.0f),
-                new Color(1.00f, 0.80f, 0.50f), 20f, 22f);
+            Light underBedFill = CreatePointLight(root.transform, "PointLight_UnderBedBaseFairyGlow", new Vector3(-13.5f, 1.52f, -2.25f),
+                new Color(1.00f, 0.90f, 0.72f), 26f, 18f);
 
             // 7. Rain Condensation Glass Sheen Quad inside recessed North window
             GameObject rainGlass = GameObject.CreatePrimitive(PrimitiveType.Quad);
             rainGlass.name = "VFX_RainGlassSheen";
             rainGlass.transform.SetParent(root.transform, false);
-            rainGlass.transform.position = new Vector3(-3.0f, 13.3f, 27.32f);
+            rainGlass.transform.position = new Vector3(-3.0f, 12.5f, +21.95f);
             rainGlass.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
-            rainGlass.transform.localScale = new Vector3(19.6f, 13.9f, 1f);
+            rainGlass.transform.localScale = new Vector3(17.6f, 13.0f, 1f);
             UnityEngine.Object.DestroyImmediate(rainGlass.GetComponent<Collider>());
             Renderer rainGlassRend = rainGlass.GetComponent<Renderer>();
             if (rainGlassRend != null && mats.TryGetValue("MAT_V4_RainGlass", out Material rgMat))
@@ -1530,11 +1586,11 @@ namespace Seamkeep.Editor
             roomToneSrc.loop = true;
             roomToneSrc.playOnAwake = true;
             roomToneSrc.spatialBlend = 0f;
-            roomToneSrc.volume = 0.24f;
+            roomToneSrc.volume = 0.22f;
 
             GameObject rainAudioGo = new GameObject("Audio_WindowRainMurmur");
             rainAudioGo.transform.SetParent(root.transform, false);
-            rainAudioGo.transform.position = new Vector3(-3.0f, 12.0f, 26.0f);
+            rainAudioGo.transform.position = new Vector3(-3.0f, 12.0f, +20.5f);
             AudioSource rainSrc = rainAudioGo.AddComponent<AudioSource>();
             rainSrc.clip = rainMurmurClip;
             rainSrc.loop = true;
@@ -1542,14 +1598,14 @@ namespace Seamkeep.Editor
             rainSrc.spatialBlend = 0.25f;
             rainSrc.volume = 0f;
 
-            // Wire SeamkeepAtmosphereController (F5-F8)
+            // Wire SeamkeepAtmosphereController (F5-F8 — DEFAULT Bright Sunny Morning!)
             SeamkeepAtmosphereController atmo = root.AddComponent<SeamkeepAtmosphereController>();
             SerializedObject so = new SerializedObject(atmo);
             so.FindProperty("morningPreset").objectReferenceValue = mMorning;
             so.FindProperty("eveningPreset").objectReferenceValue = mEvening;
             so.FindProperty("nightPreset").objectReferenceValue = mNight;
             so.FindProperty("rainPreset").objectReferenceValue = mRain;
-            so.FindProperty("initialMood").enumValueIndex = (int)SeamkeepMoodKind.Evening;
+            so.FindProperty("initialMood").enumValueIndex = (int)SeamkeepMoodKind.Morning;
             so.FindProperty("sunDirectionalLight").objectReferenceValue = sun;
             so.FindProperty("windowBounceLight").objectReferenceValue = winBounce;
             so.FindProperty("deskSpotLight").objectReferenceValue = deskSpot;
@@ -1597,8 +1653,8 @@ namespace Seamkeep.Editor
             // Two delicate feathered-alpha angled window light shafts streaming through North twin-bay window!
             (string name, Vector3 pos, Vector3 scale)[] specs =
             {
-                ("VFX_WindowLightShaft_West", new Vector3(-5.2f, 9.4f, 15.6f), new Vector3(8.2f, 19.5f, 1f)),
-                ("VFX_WindowLightShaft_East", new Vector3(+3.6f, 9.4f, 15.6f), new Vector3(8.2f, 19.5f, 1f)),
+                ("VFX_WindowLightShaft_West", new Vector3(-5.0f, 8.8f, +11.8f), new Vector3(7.2f, 17.5f, 1f)),
+                ("VFX_WindowLightShaft_East", new Vector3(+2.2f, 8.8f, +11.8f), new Vector3(7.2f, 17.5f, 1f)),
             };
 
             for (int i = 0; i < specs.Length; i++)
@@ -1625,16 +1681,15 @@ namespace Seamkeep.Editor
 
         private static void BuildLightProbesAndReflectionProbe(Transform parent)
         {
-            // 1. 3D Light Probe Group covering Floor, Rug, Under-Bed Fort, Bed, Desk, Window Sill & Skyway!
+            // 1. Dense 3D Light Probe Group at exact Y = 0.7, 2.2, 4.8, 8.0 covering EVERY walkable spot!
             GameObject lpgGo = new GameObject("BedroomV4_LightProbeGroup");
             lpgGo.transform.SetParent(parent, false);
             LightProbeGroup lpg = lpgGo.AddComponent<LightProbeGroup>();
 
-            List<Vector3> probes = new List<Vector3>(140);
-            // Main 3D room lattice (3 vertical tiers)
-            float[] xs = { -24f, -15f, -6f, +4f, +14f, +23f };
-            float[] zs = { -20f, -11f, -2f, +8f, +18f };
-            float[] ys = { 1.2f, 5.8f, 14.5f };
+            List<Vector3> probes = new List<Vector3>(180);
+            float[] xs = { -16.0f, -9.5f, -3.0f, +3.5f, +10.0f, +15.5f };
+            float[] zs = { -18.0f, -11.0f, -4.0f, +3.0f, +10.5f, +17.5f };
+            float[] ys = { 0.7f, 2.2f, 4.8f, 8.0f };
             for (int iy = 0; iy < ys.Length; iy++)
             {
                 for (int ix = 0; ix < xs.Length; ix++)
@@ -1646,45 +1701,34 @@ namespace Seamkeep.Editor
                 }
             }
 
-            // Dense Under-Bed Fort ("MARKAS RAHASIA") cluster for rich warm fairy-glow GI on SK_SeamDoll!
-            float[] ubXs = { -24f, -19.5f, -15f, -11f };
-            float[] ubZs = { 2.5f, 7.0f, 11.5f };
-            for (int ix = 0; ix < ubXs.Length; ix++)
-            {
-                for (int iz = 0; iz < ubZs.Length; iz++)
-                {
-                    probes.Add(new Vector3(ubXs[ix], 0.65f, ubZs[iz]));
-                    probes.Add(new Vector3(ubXs[ix], 1.55f, ubZs[iz]));
-                }
-            }
-
-            // Desk Surface, Bed Top & Window Sill Hero Perches
-            probes.Add(new Vector3(23.0f, 5.4f, 6.5f));
-            probes.Add(new Vector3(24.5f, 5.4f, 10.5f));
-            probes.Add(new Vector3(23.5f, 5.4f, 2.5f));
-            probes.Add(new Vector3(-18.5f, 5.2f, 7.0f));
-            probes.Add(new Vector3(-11.0f, 3.6f, -2.0f));
-            probes.Add(new Vector3(-6.0f, 7.0f, 25.0f));
-            probes.Add(new Vector3(-2.5f, 7.0f, 25.0f));
-            probes.Add(new Vector3(+2.0f, 7.0f, 25.0f));
+            // Extra dense Under-Bed Fort, Stool, Nightstand, Bed, Desk & Window Sill hero probes!
+            probes.Add(new Vector3(-13.5f, 0.7f, -2.2f));
+            probes.Add(new Vector3(-15.5f, 0.7f, +1.5f));
+            probes.Add(new Vector3(-11.5f, 2.4f, -14.0f));
+            probes.Add(new Vector3(-17.0f, 3.4f, -13.9f));
+            probes.Add(new Vector3(-13.5f, 5.0f, -2.2f));
+            probes.Add(new Vector3(+7.5f, 3.8f, +11.5f));
+            probes.Add(new Vector3(+7.5f, 5.4f, +17.0f));
+            probes.Add(new Vector3(-7.0f, 6.6f, +20.2f));
+            probes.Add(new Vector3(-2.5f, 6.6f, +20.2f));
 
             lpg.probePositions = probes.ToArray();
 
-            // 2. Single Interior Box-Projected Reflection Probe (256px baked, covers whole 58x28x52 UU room!)
+            // 2. Single Interior Box-Projected Reflection Probe (256px baked, covers whole 38x26x42 UU room!)
             GameObject rpGo = new GameObject("BedroomV4_ReflectionProbe");
             rpGo.transform.SetParent(parent, false);
-            rpGo.transform.position = new Vector3(0.0f, 11.5f, 0.0f);
+            rpGo.transform.position = new Vector3(0.0f, 10.5f, 0.0f);
             ReflectionProbe rp = rpGo.AddComponent<ReflectionProbe>();
             rp.mode = ReflectionProbeMode.Baked;
             rp.resolution = 256;
             rp.boxProjection = true;
-            rp.size = new Vector3(58f, 28f, 52f);
+            rp.size = new Vector3(38f, 26f, 42f);
             rp.center = new Vector3(0f, 2.5f, 0f);
-            rp.intensity = 0.85f;
+            rp.intensity = 0.88f;
             rp.nearClipPlane = 0.3f;
-            rp.farClipPlane = 90f;
+            rp.farClipPlane = 80f;
             rp.clearFlags = ReflectionProbeClearFlags.SolidColor;
-            rp.backgroundColor = new Color(0.54f, 0.44f, 0.38f, 1f);
+            rp.backgroundColor = new Color(0.86f, 0.82f, 0.76f, 1f);
         }
 
         private static Light CreatePointLight(Transform parent, string name, Vector3 pos, Color color, float intensity, float range)
@@ -1760,7 +1804,7 @@ namespace Seamkeep.Editor
         {
             GameObject go = new GameObject("VFX_WindowRainStreaks");
             go.transform.SetParent(parent, false);
-            go.transform.position = new Vector3(-3.0f, 21.5f, 28.4f);
+            go.transform.position = new Vector3(-3.0f, 20.0f, +23.0f);
             go.transform.rotation = Quaternion.Euler(0f, 0f, -10f);
 
             ParticleSystem ps = go.AddComponent<ParticleSystem>();
@@ -1948,7 +1992,7 @@ namespace Seamkeep.Editor
             }
         }
 
-        private static void AddTightBoxColliderFromMesh(GameObject target, string colName, SeamSurfaceKind surface, float inset = 0.02f)
+        private static void AddTightBoxColliderFromMesh(GameObject target, string colName, SeamSurfaceKind surface, float inset = 0.02f, float maxHeightCap = -1f)
         {
             MeshFilter[] mfs = target.GetComponentsInChildren<MeshFilter>(includeInactive: false);
             if (mfs == null || mfs.Length == 0)
@@ -1983,13 +2027,17 @@ namespace Seamkeep.Editor
 
             if (!hasBounds) return;
 
-            // Keep exact bottom min.y >= 0 flush with support while gently inset horizontally so neighbor props never false-overlap!
             Vector3 sz = localB.size;
             Vector3 c = localB.center;
-            float sx = Mathf.Max(0.12f, sz.x - inset * 2f);
-            float szD = Mathf.Max(0.12f, sz.z - inset * 2f);
+            float sx = Mathf.Max(0.08f, sz.x - inset * 2f);
+            float szD = Mathf.Max(0.08f, sz.z - inset * 2f);
             float minY = localB.min.y < 0f && localB.min.y > -0.20f ? 0f : localB.min.y;
-            float sy = Mathf.Max(0.06f, localB.max.y - minY);
+            float sy = Mathf.Max(0.03f, localB.max.y - minY);
+            if (maxHeightCap > 0f)
+            {
+                float scaleY = Mathf.Max(0.01f, Mathf.Abs(target.transform.lossyScale.y));
+                sy = Mathf.Min(sy, maxHeightCap / scaleY);
+            }
 
             AddBoxColliderChild(target.transform, colName, new Vector3(c.x, minY + sy * 0.5f, c.z), new Vector3(sx, sy, szD), surface);
         }

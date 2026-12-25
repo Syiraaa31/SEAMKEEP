@@ -312,6 +312,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: MAT_V4_Floor_HoneyOak
+    second: {fileID: 2100000, guid: 8153e09e78460b4419b69e6fc0b5d2af, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: MAT_V4_HeightChart
     second: {fileID: 2100000, guid: 32202be3d9f0f014db4aa0341ec36413, type: 2}
   - first:
@@ -319,6 +324,21 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: MAT_V4_KidMug_Ceramic
     second: {fileID: 2100000, guid: 7e9fb70d1bd19bb4ea0425e280a89e81, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_V4_Plaster_Ceiling
+    second: {fileID: 2100000, guid: 3269b70b3f4b4124cbbdaeb2cdedafc1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_V4_Plaster_Wainscot
+    second: {fileID: 2100000, guid: 0e76701d38961a242a4f91e20d27dc19, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_V4_Plaster_Wall
+    second: {fileID: 2100000, guid: ff244e3315f12fb42abe18aee9b0e5d5, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
