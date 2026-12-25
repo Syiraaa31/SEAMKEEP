@@ -1185,6 +1185,21 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 127018251}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!4 &160119164 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -582080350529692416, guid: 4a36da9972c86d645911b0ceba08b5d9, type: 3}
+  m_PrefabInstance: {fileID: 18532092}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &160119165 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -2198848958774681849, guid: 4a36da9972c86d645911b0ceba08b5d9, type: 3}
+  m_PrefabInstance: {fileID: 18532092}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &160119166 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4116149786418818420, guid: 4a36da9972c86d645911b0ceba08b5d9, type: 3}
+  m_PrefabInstance: {fileID: 18532092}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &170231898
 GameObject:
   m_ObjectHideFlags: 0
@@ -3208,6 +3223,7 @@ GameObject:
   - component: {fileID: 453033280}
   - component: {fileID: 453033278}
   - component: {fileID: 453033282}
+  - component: {fileID: 453033283}
   m_Layer: 0
   m_Name: Player_SeamDoll
   m_TagString: Player
@@ -3368,6 +3384,28 @@ MonoBehaviour:
   priorityWeight: 10
   distancePenalty: 2.5
   forwardAlignmentBonus: 3.5
+--- !u!114 &453033283
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 453033274}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5eaad5b2ed702044c90fc442133cece3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  controller: {fileID: 453033275}
+  scarfLeftBone: {fileID: 160119165}
+  scarfRightBone: {fileID: 160119164}
+  beaniePomBone: {fileID: 160119166}
+  scarfStiffness: 58
+  scarfDamping: 7.8
+  scarfMaxTrailAngle: 52
+  pomStiffness: 78
+  pomDamping: 7.2
+  pomMaxBounceAngle: 28
 --- !u!1 &453324334
 GameObject:
   m_ObjectHideFlags: 0

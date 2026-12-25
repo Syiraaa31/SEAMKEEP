@@ -31,6 +31,10 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _DetailNormalMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MetallicGlossMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -55,19 +59,23 @@ Material:
     m_Floats:
     - _AmbientBounceStrength: 0.2
     - _BumpScale: 0
+    - _DetailNormalScale: 0.9
+    - _DetailRoughnessVar: 0.16
+    - _DetailTiling: 22
     - _MacroAlbedoVar: 0.015
-    - _MacroRoughnessVar: 0.04
+    - _MacroRoughnessVar: 0.045
     - _MacroScale: 0.24
     - _Metallic: 1
     - _MicroGrainScale: 30
-    - _MicroNormalStrength: 0.014
+    - _MicroNormalStrength: 0.016
     - _OcclusionStrength: 1
     - _Smoothness: 0.9
+    - _UseDetailNormal: 0
     - _UseMetallicGlossMap: 0
     - _UseNormalMap: 0
     - _UseOcclusionMap: 0
     - _UseWorldSpaceUV: 0
-    - _WarmHighlightBoost: 0.12
+    - _WarmHighlightBoost: 0.14
     - _WorldUVScale: 0.25
     m_Colors:
     - _AmbientBounceTint: {r: 0.84, g: 0.9, b: 1, a: 1}

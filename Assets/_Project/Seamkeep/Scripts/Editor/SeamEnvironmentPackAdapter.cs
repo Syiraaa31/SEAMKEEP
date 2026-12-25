@@ -43,8 +43,10 @@ namespace Seamkeep.Editor
         private const string CaptureBedroomSocketsMenuPath = "Tools/Seamkeep/Environment/Capture Phase 4R-2 Sockets Scene View (EditMode)";
         private const string CapturePhase4R25ShotsMenuPath = "Tools/Seamkeep/Environment/Capture Phase 4R-2.5 Two Quick Shots (PlayMode)";
         private const string CapturePhase4R27CloseupsMenuPath = "Tools/Seamkeep/Environment/Capture Phase 4R-2.7 Three Close-Ups (PlayMode)";
+        private const string CapturePhase4R28CloseupsMenuPath = "Tools/Seamkeep/Environment/Capture Phase 4R-2.8 Three Close-Ups (PlayMode)";
 
         private const string AdaptedPacksBaseFolder = "Assets/_Project/Seamkeep/Art/Materials/AdaptedPacks";
+        private const string DetailMapsFolder = "Assets/_Project/Seamkeep/Art/Environment/DetailMaps";
         private const string PrefabsSocketsFolder = "Assets/_Project/Seamkeep/Prefabs/Sockets";
         private const string TactileEnvShaderName = "Seamkeep/TactileEnvironment";
         private const string SoftCurtainShaderName = "Seamkeep/SoftCurtainWind";
@@ -52,8 +54,10 @@ namespace Seamkeep.Editor
 
         private const string PrefPhase4R25CapturePending = "Seamkeep_4R25_QuickCapturePending";
         private const string PrefPhase4R27CapturePending = "Seamkeep_4R27_CloseupsPending";
+        private const string PrefPhase4R28CapturePending = "Seamkeep_4R28_CloseupsPending";
         private static bool _quick4R25Mode;
         private static bool _closeups4R27Mode;
+        private static bool _closeups4R28Mode;
 
         public const string BedroomScenePath = "Assets/_Project/Seamkeep/Scenes/Seamkeep_Bedroom.unity";
         private const string BedroomPackFolder = "Assets/_Project/Seamkeep/Art/Environment/BedroomPack";
@@ -368,8 +372,9 @@ namespace Seamkeep.Editor
 
             result.wrapperRoot = wrapper;
 
-            // 2. Non-destructive material variants mapped onto Seamkeep/TactileEnvironment (+ URP Lit Transparent for Window Glass)
-            Dictionary<Material, Material> adaptedCache = new Dictionary<Material, Material>();
+            // 2. Non-destructive material variants mapped onto Seamkeep/TactileEnvironment (+ SoftCurtainWind + URP Lit Transparent Glass)
+            EnsureDetailNormalMapImports();
+            Dictionary<(Material, bool, bool), Material> adaptedCache = new Dictionary<(Material, bool, bool), Material>();
             Renderer[] renderers = selectedRoot.GetComponentsInChildren<Renderer>(includeInactive: true);
             for (int r = 0; r < renderers.Length; r++)
             {
@@ -392,7 +397,8 @@ namespace Seamkeep.Editor
                         continue;
                     }
 
-                    if (!adaptedCache.TryGetValue(src, out Material variant))
+                    var cacheKey = (src, isWindowGlassObj, isCurtainObj);
+                    if (!adaptedCache.TryGetValue(cacheKey, out Material variant))
                     {
                         JObject matSpec = manifestMats?[src.name] as JObject;
                         bool isGlass = isWindowGlassObj || (matSpec?["isGlass"]?.ToObject<bool>() ?? false);
@@ -408,7 +414,7 @@ namespace Seamkeep.Editor
                         {
                             variant = CreateOrUpdateAdaptedMaterial(src, tactileShader, matFolder, matSpec, texturesFolder);
                         }
-                        adaptedCache[src] = variant;
+                        adaptedCache[cacheKey] = variant;
                         result.materialsAdapted++;
                     }
 
@@ -423,8 +429,8 @@ namespace Seamkeep.Editor
                 }
 
                 // Mark opaque architectural & rigid furniture static for Baked Mixed GI + Reflection Probes;
-                // thin wind-displaced cloth (Curtain_Window) NEVER casts or receives self-shadows (Zero-Blindspot Cloth Shadow Law)
-                // and NEVER uses BatchingStatic; plush uses dense LightProbes while casting soft shadows; glass never casts shadows!
+                // thin wind-displaced cloth (Curtain_Window) MUST have StaticEditorFlags == 0 (no ContributeGI, no BatchingStatic),
+                // lightmapIndex = -1, Cast Shadows = Off, Receive Shadows = Off so jagged stripes are 100% impossible!
                 bool isPlushMesh = rend.name.StartsWith("Plush_", StringComparison.OrdinalIgnoreCase);
 
                 if (isWindowGlassObj)
@@ -437,7 +443,8 @@ namespace Seamkeep.Editor
                 {
                     rend.shadowCastingMode = ShadowCastingMode.Off;
                     rend.receiveShadows = false;
-                    GameObjectUtility.SetStaticEditorFlags(rend.gameObject, StaticEditorFlags.ReflectionProbeStatic);
+                    rend.lightmapIndex = -1;
+                    GameObjectUtility.SetStaticEditorFlags(rend.gameObject, 0);
                 }
                 else if (isPlushMesh)
                 {
@@ -599,14 +606,49 @@ namespace Seamkeep.Editor
             dst.SetTexture("_BaseMap", baseMap);
             dst.SetColor("_BaseColor", baseColor);
             dst.SetFloat("_Smoothness", 0.14f);
-            dst.SetColor("_TranslucencyTint", new Color(1.00f, 0.80f, 0.48f, 1.0f));
-            dst.SetFloat("_TranslucencyStrength", 0.88f);
-            dst.SetFloat("_WindAmplitude", 0.24f);
-            dst.SetFloat("_WindSpeed", 0.85f);
-            dst.SetFloat("_WindDirX", -1.0f);
+            dst.SetColor("_TranslucencyTint", new Color(1.00f, 0.84f, 0.54f, 1.0f));
+            dst.SetFloat("_TranslucencyStrength", 0.92f);
+            dst.SetFloat("_WindAmplitude", 0.45f);
+            dst.SetFloat("_WindSpeed", 1.15f);
+            dst.SetFloat("_WindDirX", 1.0f);
             dst.SetFloat("_WindDirZ", 0.0f);
+
+            Texture2D fabricDetail = LoadDetailNormalMap("T_Detail_WovenFabric_N.png");
+            if (fabricDetail != null)
+            {
+                dst.SetTexture("_DetailNormalMap", fabricDetail);
+                dst.SetFloat("_DetailTiling", 24.0f);
+                dst.SetFloat("_DetailNormalScale", 0.65f);
+                dst.SetFloat("_UseDetailNormal", 1.0f);
+                dst.EnableKeyword("_DETAIL_NORMAL");
+            }
             EditorUtility.SetDirty(dst);
             return dst;
+        }
+
+        private static void EnsureDetailNormalMapImports()
+        {
+            if (!AssetDatabase.IsValidFolder(DetailMapsFolder)) return;
+            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { DetailMapsFolder });
+            for (int i = 0; i < guids.Length; i++)
+            {
+                string texPath = AssetDatabase.GUIDToAssetPath(guids[i]);
+                TextureImporter ti = AssetImporter.GetAtPath(texPath) as TextureImporter;
+                if (ti == null) continue;
+                bool dirty = false;
+                if (ti.textureType != TextureImporterType.NormalMap) { ti.textureType = TextureImporterType.NormalMap; dirty = true; }
+                if (ti.sRGBTexture) { ti.sRGBTexture = false; dirty = true; }
+                if (ti.maxTextureSize != 512) { ti.maxTextureSize = 512; dirty = true; }
+                if (!ti.mipmapEnabled) { ti.mipmapEnabled = true; dirty = true; }
+                if (ti.wrapMode != TextureWrapMode.Repeat) { ti.wrapMode = TextureWrapMode.Repeat; dirty = true; }
+                if (ti.anisoLevel < 8) { ti.anisoLevel = 8; dirty = true; }
+                if (dirty) ti.SaveAndReimport();
+            }
+        }
+
+        private static Texture2D LoadDetailNormalMap(string fileName)
+        {
+            return AssetDatabase.LoadAssetAtPath<Texture2D>($"{DetailMapsFolder}/{fileName}");
         }
 
         private static Material CreateOrUpdateAdaptedMaterial(
@@ -656,11 +698,11 @@ namespace Seamkeep.Editor
             dst.SetTextureOffset("_BaseMap", offset);
             dst.SetColor("_BaseColor", baseColor);
 
-            // Normal Map
+            // Normal Map (balanced for crisp 14cm relief without dark decimated cloth creases!)
             Texture bumpMap = TryLoadManifestTex(matSpec, "normalMap", texturesFolder) ?? TryGetTex(src, "_BumpMap");
             float bumpScale = matSpec?["bumpScale"] != null
-                ? Mathf.Clamp(matSpec["bumpScale"].ToObject<float>(), 0f, 1.5f)
-                : (src.HasProperty("_BumpScale") ? Mathf.Clamp(src.GetFloat("_BumpScale"), 0f, 1.5f) : 0.35f);
+                ? Mathf.Clamp(matSpec["bumpScale"].ToObject<float>() * 1.35f, 0.35f, 0.72f)
+                : (src.HasProperty("_BumpScale") ? Mathf.Clamp(src.GetFloat("_BumpScale") * 1.25f, 0.35f, 0.72f) : 0.48f);
             if (bumpMap != null)
             {
                 dst.SetTexture("_BumpMap", bumpMap);
@@ -744,19 +786,72 @@ namespace Seamkeep.Editor
             }
             dst.SetColor("_EmissionColor", emission);
 
+            // 14cm Miniature High-Frequency Micro-Detail Normal + Roughness Tiling (Fabric Weave / Wood Grain / Wall Plaster)
+            string nLower = safeMatName.ToLowerInvariant();
+            bool isFabric = (matSpec?["isPlushCloth"]?.ToObject<bool>() ?? false)
+                || nLower.Contains("rug") || nLower.Contains("duvet") || nLower.Contains("pillow")
+                || nLower.Contains("plush") || nLower.Contains("fabric") || nLower.Contains("mattress")
+                || nLower.Contains("bunny") || nLower.Contains("curtain");
+            bool isWallPlaster = nLower.Contains("wall") || nLower.Contains("ceiling") || nLower.Contains("plaster");
+            bool isWood = !isWallPlaster && (string.Equals(matSpec?["surfaceKind"]?.ToString(), "Wood", StringComparison.OrdinalIgnoreCase)
+                || nLower.Contains("wood") || nLower.Contains("oak") || nLower.Contains("beech")
+                || nLower.Contains("floor") || nLower.Contains("furniture") || nLower.Contains("bed_frame")
+                || nLower.Contains("bench") || nLower.Contains("cabinet") || nLower.Contains("wardrobe"));
+
+            Texture2D detailNormal = null;
+            float detailTiling = 20.0f;
+            float detailScale = 0.65f;
+            float detailRoughVar = 0.14f;
+            bool isPaintedFurniture = nLower.Contains("cabinet") || nLower.Contains("wardrobe") || nLower.Contains("blue") && !isFabric;
+            if (isFabric)
+            {
+                detailNormal = LoadDetailNormalMap("T_Detail_WovenFabric_N.png");
+                detailTiling = nLower.Contains("rug") ? 26.0f : (nLower.Contains("plush") || nLower.Contains("bunny") ? 30.0f : 24.0f);
+                detailScale = nLower.Contains("rug") ? 0.90f : 0.78f;
+                detailRoughVar = 0.14f;
+            }
+            else if (isWood)
+            {
+                detailNormal = LoadDetailNormalMap("T_Detail_WoodGrain_N.png");
+                detailTiling = nLower.Contains("floor") ? 18.0f : 22.0f;
+                detailScale = isPaintedFurniture ? 0.32f : 0.62f;
+                detailRoughVar = isPaintedFurniture ? 0.10f : 0.16f;
+            }
+            else if (isWallPlaster)
+            {
+                detailNormal = LoadDetailNormalMap("T_Detail_PlasterMatte_N.png");
+                detailTiling = 18.0f;
+                detailScale = 0.38f;
+                detailRoughVar = 0.08f;
+            }
+
+            if (detailNormal != null)
+            {
+                dst.SetTexture("_DetailNormalMap", detailNormal);
+                dst.SetFloat("_DetailTiling", detailTiling);
+                dst.SetFloat("_DetailNormalScale", detailScale);
+                dst.SetFloat("_DetailRoughnessVar", detailRoughVar);
+                dst.SetFloat("_UseDetailNormal", 1.0f);
+                dst.EnableKeyword("_DETAIL_NORMAL");
+            }
+            else
+            {
+                dst.SetTexture("_DetailNormalMap", null);
+                dst.SetFloat("_UseDetailNormal", 0.0f);
+                dst.DisableKeyword("_DETAIL_NORMAL");
+            }
+
             // Subtle 14 cm doll-scale tactile macro/micro breakup (preserves artist UVs; silky satin on painted drawers/walls!)
-            bool isFabric = matSpec?["isPlushCloth"]?.ToObject<bool>() ?? false;
-            bool isWood = string.Equals(matSpec?["surfaceKind"]?.ToString(), "Wood", StringComparison.OrdinalIgnoreCase);
             dst.SetFloat("_UseWorldSpaceUV", 0f);
             dst.DisableKeyword("_WORLD_SPACE_UV");
             dst.SetFloat("_MacroScale", isFabric ? 0.45f : 0.24f);
-            dst.SetFloat("_MacroRoughnessVar", isFabric ? 0.045f : (isWood ? 0.075f : 0.040f));
-            dst.SetFloat("_MacroAlbedoVar", isFabric ? 0.022f : (isWood ? 0.025f : 0.015f));
+            dst.SetFloat("_MacroRoughnessVar", isFabric ? 0.055f : (isWood ? 0.085f : 0.045f));
+            dst.SetFloat("_MacroAlbedoVar", isFabric ? 0.025f : (isWood ? 0.030f : 0.015f));
             dst.SetFloat("_MicroGrainScale", isFabric ? 34.0f : (isWood ? 24.0f : 30.0f));
-            dst.SetFloat("_MicroNormalStrength", isFabric ? 0.068f : (isWood ? 0.026f : 0.014f));
+            dst.SetFloat("_MicroNormalStrength", isFabric ? 0.068f : (isWood ? 0.032f : 0.016f));
             dst.SetColor("_AmbientBounceTint", isWood ? new Color(0.95f, 0.90f, 0.84f, 1f) : new Color(0.84f, 0.90f, 1.00f, 1f));
             dst.SetFloat("_AmbientBounceStrength", isFabric ? 0.24f : 0.20f);
-            dst.SetFloat("_WarmHighlightBoost", isWood ? 0.20f : (isFabric ? 0.05f : 0.12f));
+            dst.SetFloat("_WarmHighlightBoost", isWood ? 0.24f : (isFabric ? 0.06f : 0.14f));
 
             EditorUtility.SetDirty(dst);
             return dst;
@@ -835,13 +930,14 @@ namespace Seamkeep.Editor
                 }
                 else if (string.Equals(n, "Rug_StripedCenter", StringComparison.OrdinalIgnoreCase))
                 {
-                    // Strictly <= 0.10 UU tall so SK_SeamDoll walks seamlessly onto the rug and NEVER floats!
+                    // Phase 4R-2.8 Root Fix: Rug_StripedCenter is rotated -90 X (Blender Z-up -> Unity Y-up),
+                    // so local Z (NOT local Y!) is world height (~0.0129 * 10 = 0.1292 UU <= 0.20 UU).
+                    // Use exact full local mesh bounds so the collider covers 100% of the rug footprint AND sits
+                    // strictly flush with MeshRenderer.bounds.max.y (ZERO sinking boots!).
                     BoxCollider box = mf.gameObject.AddComponent<BoxCollider>();
                     Bounds lb = mf.sharedMesh.bounds;
-                    float localMaxHeight = 0.008f; // 0.008 * 10x = 0.08 UU strictly <= 0.20 UU!
-                    float clampedH = Mathf.Min(lb.size.y, localMaxHeight);
-                    box.size = new Vector3(lb.size.x, clampedH, lb.size.z);
-                    box.center = new Vector3(lb.center.x, lb.min.y + clampedH * 0.5f, lb.center.z);
+                    box.center = lb.center;
+                    box.size = lb.size;
                     AttachSurfaceTag(mf.gameObject, SeamSurfaceKind.Rug);
                     res.collidersFitted++;
                     res.surfaceTagsAttached++;
@@ -850,6 +946,8 @@ namespace Seamkeep.Editor
                     || string.Equals(n, "Wall_EnclosureSouthWest", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(n, "Window_Frame", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(n, "Curtain_Window", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(n, "Bed_FrameMain", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(n, "Bed_Drawer_Ajar", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(n, "Bed_Drawer_AjarTray", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(n, "Bed_Hideout_CeilingSoffit", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(n, "Bed_Duvet", StringComparison.OrdinalIgnoreCase)
@@ -975,14 +1073,29 @@ namespace Seamkeep.Editor
         {
             Renderer curtainRend = FindRendererByName(packRoot, "Curtain_Window");
             if (curtainRend == null || curtainRend.sharedMaterial == null) return;
-            if (!curtainRend.sharedMaterial.HasProperty("_WindDirX")) return;
+            Material mat = curtainRend.sharedMaterial;
 
-            Vector3 winCenter = meshBounds.TryGetValue("Window_Frame", out Bounds wb) ? wb.center : curtainRend.bounds.center;
-            Vector3 rugCenter = meshBounds.TryGetValue("Rug_StripedCenter", out Bounds rb) ? rb.center : Vector3.zero;
-            Vector3 inward = HorizontalDir(winCenter, rugCenter);
-            curtainRend.sharedMaterial.SetFloat("_WindDirX", inward.x);
-            curtainRend.sharedMaterial.SetFloat("_WindDirZ", inward.z);
-            EditorUtility.SetDirty(curtainRend.sharedMaterial);
+            // Enforce ZERO static flags, lightmapIndex = -1, Cast/Receive Shadows Off
+            curtainRend.shadowCastingMode = ShadowCastingMode.Off;
+            curtainRend.receiveShadows = false;
+            curtainRend.lightmapIndex = -1;
+            GameObjectUtility.SetStaticEditorFlags(curtainRend.gameObject, 0);
+
+            Bounds cb = curtainRend.bounds;
+            if (mat.HasProperty("_PinTopY")) mat.SetFloat("_PinTopY", cb.max.y);
+            if (mat.HasProperty("_PinBottomY")) mat.SetFloat("_PinBottomY", cb.min.y);
+            if (mat.HasProperty("_WindAmplitude")) mat.SetFloat("_WindAmplitude", 0.45f);
+            if (mat.HasProperty("_WindSpeed")) mat.SetFloat("_WindSpeed", 1.15f);
+
+            if (mat.HasProperty("_WindDirX"))
+            {
+                Vector3 winCenter = meshBounds.TryGetValue("Window_Frame", out Bounds wb) ? wb.center : cb.center;
+                Vector3 rugCenter = meshBounds.TryGetValue("Rug_StripedCenter", out Bounds rb) ? rb.center : Vector3.zero;
+                Vector3 inward = HorizontalDir(winCenter, rugCenter);
+                mat.SetFloat("_WindDirX", inward.x);
+                mat.SetFloat("_WindDirZ", inward.z);
+            }
+            EditorUtility.SetDirty(mat);
         }
 
         private static void AttachSurfaceTag(GameObject go, SeamSurfaceKind kind)
@@ -1034,47 +1147,42 @@ namespace Seamkeep.Editor
             Lightmapping.lightingSettings = lightingSettings;
             RenderSettings.skybox = skyboxMat;
             RenderSettings.ambientMode = AmbientMode.Skybox;
-            // Warm Honey-Gold Late Afternoon contrast: restrained sky ambient (0.46-0.54) so sunlit key pops over cool shadows!
-            RenderSettings.ambientIntensity = 0.50f;
+            // Phase 4R-2.8 Dramatic Warm Sunlit Pool vs Cool-Slate Shadow Depth (0.34-0.40 range)
+            RenderSettings.ambientIntensity = 0.36f;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
-            RenderSettings.reflectionIntensity = 0.90f;
+            RenderSettings.reflectionIntensity = 0.85f;
             RenderSettings.reflectionBounces = 2;
             RenderSettings.fog = false;
 
             GameObject lightRoot = new GameObject("Bedroom_MasterLighting");
 
-            // Compute exact direction shining DIRECTLY THROUGH the real Window_Frame onto bed, rug & oak floor!
-            Vector3 winCenter = meshBounds.TryGetValue("Window_Frame", out Bounds wb) ? wb.center : new Vector3(14f, 18f, 0f);
+            // Compute exact window & rug centers for subtle bounce & hideout accent
+            Vector3 winCenter = meshBounds.TryGetValue("Window_Frame", out Bounds wb) ? wb.center : new Vector3(-15.5f, 19f, -3.5f);
             Vector3 rugCenter = meshBounds.TryGetValue("Rug_StripedCenter", out Bounds rb)
                 ? rb.center
                 : Vector3.zero;
             Vector3 bedCenter = meshBounds.TryGetValue("Bed_Duvet", out Bounds bb)
                 ? bb.center
-                : new Vector3(0f, 5f, 10f);
-            Vector3 sunTarget = Vector3.Lerp(rugCenter, bedCenter, 0.35f);
-            sunTarget.y = 1.2f;
-
-            // Warm honey-gold raking late-afternoon sun pouring diagonally down through the giant window!
-            Vector3 horiz = new Vector3(sunTarget.x - winCenter.x, 0f, sunTarget.z - winCenter.z);
-            float horizDist = Mathf.Max(8f, horiz.magnitude);
-            Vector3 sunDir = (horiz.normalized * horizDist + Vector3.down * (horizDist * 0.48f)).normalized;
+                : new Vector3(0f, 5f, -15f);
 
             // 1 Directional Shadow Light ONLY (Strictly 1 dir + 0 local shadow casters!)
+            // Angled directly through Window_Frame (Y=10..28 on -X wall) at pitch=45.5, yaw=94 so a bright,
+            // crisp golden sunlit pool + window sill/mullion shadows cut dramatically across the oak planks, rug, doll & bed!
             GameObject sunGo = new GameObject("Sun_GoldenAfternoon_Key");
             sunGo.transform.SetParent(lightRoot.transform, false);
-            sunGo.transform.rotation = Quaternion.LookRotation(sunDir, Vector3.up);
+            sunGo.transform.rotation = Quaternion.Euler(45.5f, 94.0f, 0.0f);
             Light sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.lightmapBakeType = LightmapBakeType.Mixed;
-            sun.color = new Color(1.000f, 0.792f, 0.478f); // Warm Honey-Gold Late Afternoon (#FFCA7A)
-            sun.intensity = 4.15f;
+            sun.color = new Color(1.000f, 0.906f, 0.737f); // Bright Warm Golden Afternoon Sunlight (#FFE7BC)
+            sun.intensity = 4.45f;
             sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.72f;
-            sun.shadowBias = 0.025f;
-            sun.shadowNormalBias = 0.22f;
+            sun.shadowStrength = 0.82f;
+            sun.shadowBias = 0.022f;
+            sun.shadowNormalBias = 0.18f;
             RenderSettings.sun = sun;
 
-            // Gentle Cool Indigo Sky Bounce (slashed from 4.20 -> 0.55 so shadows stay rich cool indigo, zero washout!)
+            // Ultra-subtle Cool Indigo Sky Bounce near window (0.18 — never flattens shadows!)
             GameObject bounceGo = new GameObject("Fill_WindowSkyBounce_NoShadow");
             bounceGo.transform.SetParent(lightRoot.transform, false);
             Vector3 inwardFromWin = HorizontalDir(winCenter, rugCenter);
@@ -1083,15 +1191,15 @@ namespace Seamkeep.Editor
             bounce.type = LightType.Point;
             bounce.lightmapBakeType = LightmapBakeType.Mixed;
             bounce.color = new Color(0.471f, 0.537f, 0.651f); // Cool Indigo Sky Shadow (#7889A6)
-            bounce.intensity = 0.55f;
-            bounce.range = 28.0f;
+            bounce.intensity = 0.18f;
+            bounce.range = 24.0f;
             bounce.shadows = LightShadows.None;
 
             // Warm Amber Sanctuary Glow inside the Ajar-Drawer "MARKAS RAHASIA" Hideout (0 extra shadow casters!)
             Vector3 drawerGlowPos;
             if (meshBounds.TryGetValue("Bed_Drawer_AjarTray", out Bounds trayB))
             {
-                drawerGlowPos = new Vector3(trayB.center.x, trayB.min.y + Mathf.Min(1.6f, trayB.size.y * 0.65f), trayB.center.z);
+                drawerGlowPos = new Vector3(trayB.center.x, trayB.min.y + 1.15f, trayB.center.z - 0.8f);
             }
             else
             {
@@ -1105,11 +1213,11 @@ namespace Seamkeep.Editor
             drawerGlow.type = LightType.Point;
             drawerGlow.lightmapBakeType = LightmapBakeType.Mixed;
             drawerGlow.color = new Color(1.000f, 0.702f, 0.278f); // Cozy warm amber hideout lantern glow (#FFB347)
-            drawerGlow.intensity = 2.20f;
-            drawerGlow.range = 8.5f;
+            drawerGlow.intensity = 2.45f;
+            drawerGlow.range = 9.0f;
             drawerGlow.shadows = LightShadows.None;
 
-            Debug.Log($"[Seamkeep PackAdapter] Applied Honey-Gold Lighting (ambient=0.50, Sun=#FFCA7A @4.15, SkyFill=0.55, DrawerAmberGlow={drawerGlowPos:F1}).");
+            Debug.Log($"[Seamkeep PackAdapter] Applied Phase 4R-2.8 Dramatic Sunlit Pool Lighting (ambient=0.36, Sun=#FFE7BC @4.45 rot=(45.5,94,0) shadowStr=0.82, SkyFill=0.18, DrawerAmberGlow={drawerGlowPos:F1}).");
         }
 
         private static void BuildBedroomProbesAndDust(Dictionary<string, Bounds> meshBounds)
@@ -1424,6 +1532,24 @@ namespace Seamkeep.Editor
             else EditorApplication.isPlaying = true;
         }
 
+        [MenuItem(CapturePhase4R28CloseupsMenuPath, false, 26)]
+        public static void StartPhase4R28CloseupsCapture()
+        {
+            if (EditorSceneManager.GetActiveScene().path != BedroomScenePath)
+            {
+                if (!File.Exists(Path.Combine(GetProjectRoot(), BedroomScenePath)))
+                {
+                    Debug.LogError($"[Seamkeep PackAdapter] Scene '{BedroomScenePath}' not found.");
+                    return;
+                }
+                EditorSceneManager.OpenScene(BedroomScenePath, OpenSceneMode.Single);
+            }
+
+            EditorPrefs.SetBool(PrefPhase4R28CapturePending, true);
+            if (EditorApplication.isPlaying) BeginPhase4R28CloseupsCapture();
+            else EditorApplication.isPlaying = true;
+        }
+
         [MenuItem(CaptureBedroomSocketsMenuPath, false, 23)]
         public static void CapturePhase4R2SocketsSceneView()
         {
@@ -1570,7 +1696,12 @@ namespace Seamkeep.Editor
         {
             if (state == PlayModeStateChange.EnteredPlayMode)
             {
-                if (EditorPrefs.GetBool(PrefPhase4R27CapturePending, false))
+                if (EditorPrefs.GetBool(PrefPhase4R28CapturePending, false))
+                {
+                    EditorPrefs.DeleteKey(PrefPhase4R28CapturePending);
+                    BeginPhase4R28CloseupsCapture();
+                }
+                else if (EditorPrefs.GetBool(PrefPhase4R27CapturePending, false))
                 {
                     EditorPrefs.DeleteKey(PrefPhase4R27CapturePending);
                     BeginPhase4R27CloseupsCapture();
@@ -1591,8 +1722,24 @@ namespace Seamkeep.Editor
                 _bedCaptureActive = false;
                 _quick4R25Mode = false;
                 _closeups4R27Mode = false;
+                _closeups4R28Mode = false;
                 EditorApplication.update -= TickBedroomCapture;
             }
+        }
+
+        private static void BeginPhase4R28CloseupsCapture()
+        {
+            _closeups4R28Mode = true;
+            _closeups4R27Mode = false;
+            _quick4R25Mode = false;
+            _bedCaptureActive = true;
+            _bedCaptureTimer = 0f;
+            _bedCaptureStep = 0;
+            _bedCaptureWaitFrames = 0;
+            string qaDir = Path.Combine(GetProjectRoot(), "QA_Reports");
+            Directory.CreateDirectory(qaDir);
+            Application.runInBackground = true;
+            EditorApplication.update += TickBedroomCapture;
         }
 
         private static void BeginPhase4R27CloseupsCapture()
@@ -1643,6 +1790,12 @@ namespace Seamkeep.Editor
         {
             if (!_bedCaptureActive || !EditorApplication.isPlaying) return;
             _bedCaptureTimer += Mathf.Min(Time.deltaTime, 0.05f);
+
+            if (_closeups4R28Mode)
+            {
+                TickPhase4R28CloseupsCapture();
+                return;
+            }
 
             if (_closeups4R27Mode)
             {
@@ -1855,6 +2008,170 @@ namespace Seamkeep.Editor
             finally
             {
                 UnityEngine.Object.DestroyImmediate(camGo);
+            }
+        }
+
+        private static void TickPhase4R28CloseupsCapture()
+        {
+            // Step 0: Let doll stand squarely on sunlit Rug_StripedCenter and settle IK, then capture rug boots + clean curtain
+            if (_bedCaptureStep == 0 && _bedCaptureTimer >= 0.45f)
+            {
+                GameObject packRoot = GameObject.Find("ENV_BedroomPack_Unified");
+                SeamDollController doll = UnityEngine.Object.FindFirstObjectByType<SeamDollController>();
+                if (packRoot != null && doll != null)
+                {
+                    Dictionary<string, Bounds> b = CollectMeshWorldBounds(packRoot);
+                    Bounds rugB = GetBoundsOrDefault(b, "Rug_StripedCenter", new Bounds(Vector3.zero, new Vector3(18f, 0.15f, 14f)));
+                    Vector3 rugSpot = new Vector3(-2.0f, rugB.max.y + 0.03f, -2.5f);
+                    doll.TeleportTo(rugSpot, Quaternion.Euler(0f, 145f, 0f));
+                    Physics.SyncTransforms();
+                }
+                _bedCaptureStep = 1;
+                _bedCaptureWaitFrames = 0;
+                return;
+            }
+
+            if (_bedCaptureStep == 1)
+            {
+                _bedCaptureWaitFrames++;
+                if (_bedCaptureWaitFrames >= 12)
+                {
+                    CapturePhase4R28RugAndCurtain();
+
+                    // Now position doll cleanly inside the walk-in drawer entrance for Shot 3
+                    GameObject packRoot = GameObject.Find("ENV_BedroomPack_Unified");
+                    SeamDollController doll = UnityEngine.Object.FindFirstObjectByType<SeamDollController>();
+                    if (packRoot != null && doll != null)
+                    {
+                        Dictionary<string, Bounds> b = CollectMeshWorldBounds(packRoot);
+                        if (b.TryGetValue("Bed_Drawer_AjarTray", out Bounds trayB))
+                        {
+                            float floorY = trayB.min.y + 0.18f;
+                            if (Physics.Raycast(new Vector3(trayB.center.x, trayB.max.y + 0.5f, trayB.center.z + 2.0f), Vector3.down, out RaycastHit hit, 3.0f, ~0, QueryTriggerInteraction.Ignore))
+                            {
+                                floorY = hit.point.y;
+                            }
+                            doll.TeleportTo(new Vector3(trayB.center.x, floorY + 0.03f, trayB.center.z + 2.2f), Quaternion.Euler(0f, 25f, 0f));
+                            Physics.SyncTransforms();
+                        }
+                    }
+                    _bedCaptureStep = 2;
+                    _bedCaptureWaitFrames = 0;
+                }
+                return;
+            }
+
+            if (_bedCaptureStep == 2)
+            {
+                _bedCaptureWaitFrames++;
+                if (_bedCaptureWaitFrames >= 12)
+                {
+                    CapturePhase4R28DrawerAndLighting();
+                    _bedCaptureActive = false;
+                    _closeups4R28Mode = false;
+                    EditorApplication.update -= TickBedroomCapture;
+                    EditorApplication.isPlaying = false;
+                }
+            }
+        }
+
+        private static void CapturePhase4R28RugAndCurtain()
+        {
+            GameObject packRoot = GameObject.Find("ENV_BedroomPack_Unified");
+            if (packRoot == null) return;
+
+            Dictionary<string, Bounds> b = CollectMeshWorldBounds(packRoot);
+            Bounds rugB = GetBoundsOrDefault(b, "Rug_StripedCenter", new Bounds(Vector3.zero, new Vector3(18f, 0.15f, 14f)));
+            Bounds curtainB = GetBoundsOrDefault(b, "Curtain_Window", new Bounds(new Vector3(-14f, 19f, -11f), new Vector3(2.5f, 17f, 9.7f)));
+            Bounds sillB = GetBoundsOrDefault(b, "Window_Sill", new Bounds(new Vector3(-14.6f, 9.75f, -3.5f), new Vector3(3f, 0.5f, 24f)));
+
+            Vector3 fromWin = HorizontalDir(sillB.center, rugB.center);
+            SeamDynamicDofFocus dynamicDof = UnityEngine.Object.FindFirstObjectByType<SeamDynamicDofFocus>();
+            SeamDollController doll = UnityEngine.Object.FindFirstObjectByType<SeamDollController>();
+
+            GameObject camGo = new GameObject("__Seamkeep_4R28_Cam1");
+            camGo.hideFlags = HideFlags.DontSave;
+            UnityEngine.Camera capCam = camGo.AddComponent<UnityEngine.Camera>();
+            ConfigureCaptureCamera(capCam);
+
+            try
+            {
+                string qaDir = Path.Combine(GetProjectRoot(), "QA_Reports");
+                Directory.CreateDirectory(qaDir);
+
+                // Shot 1: Ultra-close-up of SK_SeamDoll boots standing 100% flush on woven striped rug + sunlit weave detail + SSAO shadow
+                Vector3 dp = doll != null ? doll.transform.position : new Vector3(-2.0f, rugB.max.y, -2.5f);
+                Vector3 look1 = new Vector3(dp.x, dp.y + 0.42f, dp.z);
+                Vector3 pos1 = look1 + new Vector3(1.55f, 0.48f, -1.75f);
+                RenderCameraToPng(capCam, pos1, look1, 38f, 1600, 900, Path.Combine(qaDir, "phase4r28_rug_boots.png"), dynamicDof);
+
+                // Shot 2: Close-up of Curtain_Window showing silky smooth sunlit blue-ombre linen (ZERO stripes!) + gentle wind wave + sill clearance
+                Vector3 look2 = new Vector3(curtainB.center.x, sillB.max.y + 3.2f, curtainB.center.z);
+                Vector3 pos2 = look2 + fromWin * 9.0f + Vector3.up * 0.6f + Vector3.Cross(Vector3.up, fromWin) * 2.5f;
+                RenderCameraToPng(capCam, pos2, look2, 46f, 1600, 900, Path.Combine(qaDir, "phase4r28_curtain_clean.png"), dynamicDof);
+
+                Debug.Log("[Seamkeep PackAdapter] Captured phase4r28_rug_boots.png & phase4r28_curtain_clean.png.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(camGo);
+            }
+        }
+
+        private static void CapturePhase4R28DrawerAndLighting()
+        {
+            GameObject packRoot = GameObject.Find("ENV_BedroomPack_Unified");
+            if (packRoot == null) return;
+
+            Dictionary<string, Bounds> b = CollectMeshWorldBounds(packRoot);
+            Bounds trayB = GetBoundsOrDefault(b, "Bed_Drawer_AjarTray", new Bounds(new Vector3(-8f, 1f, -12f), new Vector3(9.5f, 1.5f, 9f)));
+            Bounds rugB = GetBoundsOrDefault(b, "Rug_StripedCenter", new Bounds(Vector3.zero, new Vector3(21f, 0.15f, 16f)));
+            SeamDynamicDofFocus dynamicDof = UnityEngine.Object.FindFirstObjectByType<SeamDynamicDofFocus>();
+            SeamDollController doll = UnityEngine.Object.FindFirstObjectByType<SeamDollController>();
+
+            GameObject camGo = new GameObject("__Seamkeep_4R28_Cam2");
+            camGo.hideFlags = HideFlags.DontSave;
+            UnityEngine.Camera capCam = camGo.AddComponent<UnityEngine.Camera>();
+            ConfigureCaptureCamera(capCam);
+
+            try
+            {
+                string qaDir = Path.Combine(GetProjectRoot(), "QA_Reports");
+                Directory.CreateDirectory(qaDir);
+
+                // Shot 3: Dramatic sunlit pool across oak planks/rug, SSAO contact shadows, open walk-in "MARKAS RAHASIA" drawer doorway & doll standing inside!
+                Vector3 dollPos = doll != null ? doll.transform.position : trayB.center;
+                Vector3 look3 = Vector3.Lerp(dollPos + Vector3.up * 0.9f, new Vector3(rugB.center.x - 1.5f, 0.8f, rugB.center.z - 2.0f), 0.35f);
+                Vector3 pos3 = new Vector3(2.8f, 4.4f, 4.2f);
+                RenderCameraToPng(capCam, pos3, look3, 48f, 1600, 900, Path.Combine(qaDir, "phase4r28_drawer_lighting.png"), dynamicDof);
+
+                Debug.Log("[Seamkeep PackAdapter] Captured phase4r28_drawer_lighting.png.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(camGo);
+            }
+        }
+
+        private static void ConfigureCaptureCamera(UnityEngine.Camera capCam)
+        {
+            capCam.enabled = false;
+            capCam.cameraType = CameraType.Game;
+            capCam.clearFlags = CameraClearFlags.Skybox;
+            capCam.cullingMask = ~0;
+            capCam.nearClipPlane = 0.05f;
+            capCam.farClipPlane = 200f;
+            capCam.allowHDR = true;
+            capCam.allowMSAA = false;
+
+            UniversalAdditionalCameraData camData = capCam.GetUniversalAdditionalCameraData();
+            if (camData != null)
+            {
+                camData.renderShadows = true;
+                camData.renderPostProcessing = true;
+                camData.volumeLayerMask = ~0;
+                camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                camData.antialiasingQuality = AntialiasingQuality.High;
             }
         }
 
@@ -2117,12 +2434,12 @@ namespace Seamkeep.Editor
 
         private static Vector3 ComputeSafeCenterFloorSpawn(Dictionary<string, Bounds> b)
         {
-            Bounds rugB = GetBoundsOrDefault(b, "Rug_StripedCenter", new Bounds(Vector3.zero, new Vector3(18f, 0.1f, 14f)));
-            // Slight offset away from floor pillows while staying squarely on the sunlit open striped rug!
-            Vector3 candidate = new Vector3(rugB.center.x - 1.5f, rugB.max.y + 0.02f, rugB.center.z - 1.2f);
+            Bounds rugB = GetBoundsOrDefault(b, "Rug_StripedCenter", new Bounds(Vector3.zero, new Vector3(18f, 0.15f, 14f)));
+            // Open sunlit center-left of striped rug (flush with visual rug top + CharacterController skinWidth 0.03 UU!)
+            Vector3 candidate = new Vector3(rugB.center.x - 1.8f, rugB.max.y + 0.03f, rugB.center.z - 2.0f);
             if (Physics.Raycast(new Vector3(candidate.x, 4.0f, candidate.z), Vector3.down, out RaycastHit hit, 5.0f, ~0, QueryTriggerInteraction.Ignore))
             {
-                candidate.y = hit.point.y;
+                candidate.y = Mathf.Max(hit.point.y, rugB.max.y) + 0.03f;
             }
             return candidate;
         }

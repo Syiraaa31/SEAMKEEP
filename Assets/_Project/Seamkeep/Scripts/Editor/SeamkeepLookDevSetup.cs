@@ -1005,12 +1005,12 @@ namespace Seamkeep.Editor
                     if (settings != null)
                     {
                         SetPropBool(settings, "Downsample", true);
-                        SetPropBool(settings, "AfterOpaque", true);
-                        SetPropInt(settings, "Source", 0);          // Depth = 0 -> SPOTLESS sunlit walls, zero bump smudges!
-                        SetPropInt(settings, "NormalSamples", 1);   // Medium 3-tap depth normal (spotless + faster GPU fill!)
-                        SetPropFloat(settings, "Intensity", 0.36f);
-                        SetPropFloat(settings, "DirectLightingStrength", 0.40f);
-                        SetPropFloat(settings, "Radius", 0.22f);    // Tight 14 cm doll-scale contact creases!
+                        SetPropBool(settings, "AfterOpaque", false);
+                        SetPropInt(settings, "Source", 0);          // Depth = 0 -> crisp contact shadows injected directly into PBR GI + Direct lighting!
+                        SetPropInt(settings, "NormalSamples", 1);   // Medium 3-tap depth normal (spotless + fast RTX 2050 fill!)
+                        SetPropFloat(settings, "Intensity", 0.65f);
+                        SetPropFloat(settings, "DirectLightingStrength", 0.25f);
+                        SetPropFloat(settings, "Radius", 0.35f);    // Deep, realistic 14 cm contact shadows under stool legs, pillows, rug & boots!
                         SetPropInt(settings, "Samples", 1);         // Medium (8 samples)
                         SetPropInt(settings, "BlurQuality", 0);     // High bilateral
                         SetPropFloat(settings, "Falloff", 75f);
@@ -1702,9 +1702,9 @@ namespace Seamkeep.Editor
             SeamDollSecondaryMotion secondaryMotion = playerRoot.AddComponent<SeamDollSecondaryMotion>();
             SerializedObject secSo = new SerializedObject(secondaryMotion);
             secSo.FindProperty("controller").objectReferenceValue = controller;
-            secSo.FindProperty("scarfBone1").objectReferenceValue = FindChildRecursive(dollInstance.transform, "Scarf_01");
-            secSo.FindProperty("scarfBone2").objectReferenceValue = FindChildRecursive(dollInstance.transform, "Scarf_02");
-            secSo.FindProperty("pomPomBone").objectReferenceValue = FindChildRecursive(dollInstance.transform, "PomPom");
+            secSo.FindProperty("scarfLeftBone").objectReferenceValue = FindChildRecursive(dollInstance.transform, "ScarfTail_L");
+            secSo.FindProperty("scarfRightBone").objectReferenceValue = FindChildRecursive(dollInstance.transform, "ScarfTail_R");
+            secSo.FindProperty("beaniePomBone").objectReferenceValue = FindChildRecursive(dollInstance.transform, "Beanie_Pom");
             secSo.ApplyModifiedPropertiesWithoutUndo();
 
             WireFoleyAudio(playerRoot, controller, animator);

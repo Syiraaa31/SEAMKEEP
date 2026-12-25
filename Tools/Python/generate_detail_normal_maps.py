@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image
 
 
-OUT_DIR = Path(__file__).resolve().parents[2] / "Assets/_Project/Seamkeep/Art/Textures/DetailMaps"
+OUT_DIR = Path(__file__).resolve().parents[2] / "Assets/_Project/Seamkeep/Art/Environment/DetailMaps"
 SIZE = 512
 
 

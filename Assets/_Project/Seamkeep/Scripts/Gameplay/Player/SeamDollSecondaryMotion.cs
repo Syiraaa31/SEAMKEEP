@@ -3,54 +3,63 @@ using UnityEngine;
 namespace Seamkeep.Player
 {
     /// <summary>
-    /// SEAMKEEP Phase 4R-2.5 — Zero-GC Secondary Cloth & Pom-Pom Motion Controller.
+    /// SEAMKEEP Phase 4R-2.8 — Zero-GC Secondary Cloth & Pom-Pom Motion Controller.
     /// Drives velocity-, turn-, jump-, and gentle-breeze-reactive 2nd-order damped springs on
-    /// SK_SeamDoll's Scarf_01 -> Scarf_02 chain and beanie PomPom in LateUpdate.
+    /// SK_SeamDoll's REAL skinned mesh bones: ScarfTail_L (206 verts), ScarfTail_R (150 verts),
+    /// and Beanie_Pom (1206 verts) in LateUpdate (after Animator evaluation).
     /// Strictly 0 B/frame GC.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class SeamDollSecondaryMotion : MonoBehaviour
     {
-        [Header("References")]
+        [Header("References (Skinned Mesh Bones)")]
         [SerializeField] private SeamDollController controller;
-        [SerializeField] private Transform scarfBone1;
-        [SerializeField] private Transform scarfBone2;
-        [SerializeField] private Transform pomPomBone;
+        [SerializeField] private Transform scarfLeftBone;
+        [SerializeField] private Transform scarfRightBone;
+        [SerializeField] private Transform beaniePomBone;
 
         [Header("Scarf Spring Tuning")]
-        [SerializeField] private float scarfStiffness = 56.0f;
-        [SerializeField] private float scarfDamping = 9.2f;
-        [SerializeField] private float scarfMaxTrailAngle = 48.0f;
+        [SerializeField] private float scarfStiffness = 58.0f;
+        [SerializeField] private float scarfDamping = 7.8f;
+        [SerializeField] private float scarfMaxTrailAngle = 52.0f;
 
-        [Header("Pom-Pom Spring Tuning")]
-        [SerializeField] private float pomStiffness = 76.0f;
-        [SerializeField] private float pomDamping = 8.0f;
-        [SerializeField] private float pomMaxBounceAngle = 26.0f;
+        [Header("Beanie Pom-Pom Spring Tuning")]
+        [SerializeField] private float pomStiffness = 78.0f;
+        [SerializeField] private float pomDamping = 7.2f;
+        [SerializeField] private float pomMaxBounceAngle = 28.0f;
 
-        private Quaternion _scarf1BaseLocalRot = Quaternion.identity;
-        private Quaternion _scarf2BaseLocalRot = Quaternion.identity;
-        private Quaternion _pomBaseLocalRot = Quaternion.identity;
+        private Quaternion _scarfLeftRestLocalRot = Quaternion.identity;
+        private Quaternion _scarfRightRestLocalRot = Quaternion.identity;
+        private Quaternion _pomRestLocalRot = Quaternion.identity;
         private bool _cachedRestPose;
 
         private Vector3 _prevRootPos;
+        private float _prevYawDeg;
         private float _prevVerticalVel;
 
-        private float _scarf1Pitch;
-        private float _scarf1PitchVel;
-        private float _scarf1Roll;
-        private float _scarf1RollVel;
+        private float _scarfLPitch;
+        private float _scarfLPitchVel;
+        private float _scarfLRoll;
+        private float _scarfLRollVel;
 
-        private float _scarf2Pitch;
-        private float _scarf2PitchVel;
-        private float _scarf2Roll;
-        private float _scarf2RollVel;
+        private float _scarfRPitch;
+        private float _scarfRPitchVel;
+        private float _scarfRRoll;
+        private float _scarfRRollVel;
 
         private float _pomPitch;
         private float _pomPitchVel;
         private float _pomRoll;
         private float _pomRollVel;
 
-        public float CurrentScarfTrailAngle => _scarf1Pitch;
+        public Transform ScarfLeftBone => scarfLeftBone;
+        public Transform ScarfRightBone => scarfRightBone;
+        public Transform BeaniePomBone => beaniePomBone;
+
+        public float CurrentScarfLeftAngleDeg => Mathf.Sqrt(_scarfLPitch * _scarfLPitch + _scarfLRoll * _scarfLRoll);
+        public float CurrentScarfRightAngleDeg => Mathf.Sqrt(_scarfRPitch * _scarfRPitch + _scarfRRoll * _scarfRRoll);
+        public float CurrentScarfMaxAngleDeg => Mathf.Max(CurrentScarfLeftAngleDeg, CurrentScarfRightAngleDeg);
+        public float CurrentScarfTrailAngle => _scarfLPitch;
         public float CurrentPomBounceAngle => _pomPitch;
 
         private void Awake()
@@ -59,10 +68,12 @@ namespace Seamkeep.Player
             ResolveBones();
             CacheRestPose();
             _prevRootPos = transform.position;
+            _prevYawDeg = transform.eulerAngles.y;
         }
 
         private void OnEnable()
         {
+            ResolveBones();
             if (controller != null)
             {
                 controller.OnLandImpact += HandleLandImpact;
@@ -70,6 +81,7 @@ namespace Seamkeep.Player
             }
 
             _prevRootPos = transform.position;
+            _prevYawDeg = transform.eulerAngles.y;
             ResetSprings();
         }
 
@@ -86,14 +98,14 @@ namespace Seamkeep.Player
 
         public void ResetSprings()
         {
-            _scarf1Pitch = 0f;
-            _scarf1PitchVel = 0f;
-            _scarf1Roll = 0f;
-            _scarf1RollVel = 0f;
-            _scarf2Pitch = 0f;
-            _scarf2PitchVel = 0f;
-            _scarf2Roll = 0f;
-            _scarf2RollVel = 0f;
+            _scarfLPitch = 0f;
+            _scarfLPitchVel = 0f;
+            _scarfLRoll = 0f;
+            _scarfLRollVel = 0f;
+            _scarfRPitch = 0f;
+            _scarfRPitchVel = 0f;
+            _scarfRRoll = 0f;
+            _scarfRRollVel = 0f;
             _pomPitch = 0f;
             _pomPitchVel = 0f;
             _pomRoll = 0f;
@@ -101,10 +113,25 @@ namespace Seamkeep.Player
             _prevVerticalVel = 0f;
         }
 
+        public void ForceResolveBones()
+        {
+            scarfLeftBone = null;
+            scarfRightBone = null;
+            beaniePomBone = null;
+            _cachedRestPose = false;
+            ResolveBones();
+            CacheRestPose();
+        }
+
         private void LateUpdate()
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (dt <= 0f) return;
+
+            if (scarfLeftBone == null || scarfRightBone == null || beaniePomBone == null)
+            {
+                ResolveBones();
+            }
 
             if (!_cachedRestPose)
             {
@@ -114,6 +141,10 @@ namespace Seamkeep.Player
             Vector3 currPos = transform.position;
             Vector3 deltaPos = currPos - _prevRootPos;
             _prevRootPos = currPos;
+
+            float currYaw = transform.eulerAngles.y;
+            float yawRateDegPerSec = Mathf.DeltaAngle(_prevYawDeg, currYaw) / dt;
+            _prevYawDeg = currYaw;
 
             if (deltaPos.sqrMagnitude > 2.25f)
             {
@@ -129,57 +160,65 @@ namespace Seamkeep.Player
             bool isGrounded = controller == null || controller.IsGrounded;
             float runSpeed = controller != null && controller.Config != null ? Mathf.Max(1f, controller.Config.RunSpeed) : 4.65f;
             float speedNorm = Mathf.Clamp01(Mathf.Abs(fwdSpeed) / runSpeed);
-            float turnRate = controller != null ? controller.NormalizedTurnRate : 0f;
+            float turnNorm = controller != null
+                ? controller.NormalizedTurnRate
+                : Mathf.Clamp(yawRateDegPerSec / 180f, -1.5f, 1.5f);
+            float turnForce = Mathf.Clamp(yawRateDegPerSec * 0.12f + turnNorm * 16.0f, -28f, 28f);
 
             float vertAccel = Mathf.Clamp((vertVel - _prevVerticalVel) / dt, -40f, 40f);
             _prevVerticalVel = vertVel;
 
-            // Subtle ambient bedroom breeze even while standing still, scaling up into lively trail while running
-            float ambientBreeze = Mathf.Sin(Time.time * 2.1f) * 1.4f;
-            float flutter = ambientBreeze + Mathf.Sin(Time.time * (7.5f + 8.5f * speedNorm)) * (0.9f + 5.2f * speedNorm);
-            float fallLift = !isGrounded ? Mathf.Clamp(-vertVel * 3.2f, -12f, 32f) : 0f;
+            // Gentle bedroom breeze even while standing still (~3.5-5 deg), scaling into expressive trail (>= 20-38 deg) when running/turning!
+            float t = Time.time;
+            float breezeL = Mathf.Sin(t * 1.85f) * 3.8f + Mathf.Sin(t * 3.4f) * 1.4f;
+            float breezeR = Mathf.Sin(t * 1.85f + 0.95f) * 3.8f + Mathf.Sin(t * 3.1f + 0.6f) * 1.4f;
+            float runFlutterL = Mathf.Sin(t * (7.2f + 6.5f * speedNorm)) * (1.2f + 6.8f * speedNorm);
+            float runFlutterR = Mathf.Sin(t * (7.2f + 6.5f * speedNorm) + 1.15f) * (1.2f + 6.8f * speedNorm);
+            float fallLift = !isGrounded ? Mathf.Clamp(-vertVel * 3.8f, -12f, 36f) : 0f;
 
-            float targetScarf1Pitch = Mathf.Clamp(fwdSpeed * 7.8f + fallLift + flutter, -10f, scarfMaxTrailAngle);
-            float targetScarf1Roll = Mathf.Clamp(-rightSpeed * 5.0f - turnRate * 14.0f + flutter * 0.45f, -24f, 24f);
+            float targetLPitch = Mathf.Clamp(fwdSpeed * 8.2f + fallLift + breezeL + runFlutterL, -14f, scarfMaxTrailAngle);
+            float targetLRoll = Mathf.Clamp(-rightSpeed * 5.8f - turnForce + breezeL * 0.65f, -30f, 30f);
 
-            StepSpring(ref _scarf1Pitch, ref _scarf1PitchVel, targetScarf1Pitch, scarfStiffness, scarfDamping, dt);
-            StepSpring(ref _scarf1Roll, ref _scarf1RollVel, targetScarf1Roll, scarfStiffness, scarfDamping, dt);
+            float targetRPitch = Mathf.Clamp(fwdSpeed * 7.6f + fallLift + breezeR + runFlutterR, -14f, scarfMaxTrailAngle);
+            float targetRRoll = Mathf.Clamp(-rightSpeed * 5.2f - turnForce * 0.92f - breezeR * 0.65f, -30f, 30f);
 
-            float targetScarf2Pitch = Mathf.Clamp(_scarf1Pitch * 0.58f + flutter * 1.15f, -14f, 38f);
-            float targetScarf2Roll = Mathf.Clamp(_scarf1Roll * 0.68f - turnRate * 8.0f, -24f, 24f);
-            StepSpring(ref _scarf2Pitch, ref _scarf2PitchVel, targetScarf2Pitch, scarfStiffness * 0.72f, scarfDamping * 0.85f, dt);
-            StepSpring(ref _scarf2Roll, ref _scarf2RollVel, targetScarf2Roll, scarfStiffness * 0.72f, scarfDamping * 0.85f, dt);
+            StepSpring(ref _scarfLPitch, ref _scarfLPitchVel, targetLPitch, scarfStiffness, scarfDamping, dt);
+            StepSpring(ref _scarfLRoll, ref _scarfLRollVel, targetLRoll, scarfStiffness, scarfDamping, dt);
+            StepSpring(ref _scarfRPitch, ref _scarfRPitchVel, targetRPitch, scarfStiffness * 0.92f, scarfDamping * 0.95f, dt);
+            StepSpring(ref _scarfRRoll, ref _scarfRRollVel, targetRRoll, scarfStiffness * 0.92f, scarfDamping * 0.95f, dt);
 
+            float pomBreeze = Mathf.Sin(t * 2.2f + 0.4f) * 2.2f;
             float targetPomPitch = Mathf.Clamp(
-                -fwdSpeed * 3.4f - vertAccel * 0.42f + (!isGrounded ? -vertVel * 1.4f : 0f),
+                -fwdSpeed * 3.8f - vertAccel * 0.46f + (!isGrounded ? -vertVel * 1.6f : 0f) + pomBreeze,
                 -pomMaxBounceAngle,
                 pomMaxBounceAngle);
-            float targetPomRoll = Mathf.Clamp(rightSpeed * 3.2f + turnRate * 10.5f, -18f, 18f);
+            float targetPomRoll = Mathf.Clamp(rightSpeed * 3.6f + turnForce * 0.65f, -22f, 22f);
             StepSpring(ref _pomPitch, ref _pomPitchVel, targetPomPitch, pomStiffness, pomDamping, dt);
             StepSpring(ref _pomRoll, ref _pomRollVel, targetPomRoll, pomStiffness, pomDamping, dt);
 
             Vector3 axisRight = transform.right;
             Vector3 axisFwd = transform.forward;
 
-            if (scarfBone1 != null)
+            // Apply strictly AFTER Animator evaluates (LateUpdate) using cached rest pose so Animator never overwrites motion!
+            if (scarfLeftBone != null)
             {
-                scarfBone1.localRotation = _scarf1BaseLocalRot;
-                Quaternion delta1 = Quaternion.AngleAxis(_scarf1Pitch, axisRight) * Quaternion.AngleAxis(_scarf1Roll, axisFwd);
-                scarfBone1.rotation = delta1 * scarfBone1.rotation;
+                scarfLeftBone.localRotation = _scarfLeftRestLocalRot;
+                Quaternion deltaL = Quaternion.AngleAxis(_scarfLPitch, axisRight) * Quaternion.AngleAxis(_scarfLRoll, axisFwd);
+                scarfLeftBone.rotation = deltaL * scarfLeftBone.rotation;
             }
 
-            if (scarfBone2 != null)
+            if (scarfRightBone != null)
             {
-                scarfBone2.localRotation = _scarf2BaseLocalRot;
-                Quaternion delta2 = Quaternion.AngleAxis(_scarf2Pitch, axisRight) * Quaternion.AngleAxis(_scarf2Roll, axisFwd);
-                scarfBone2.rotation = delta2 * scarfBone2.rotation;
+                scarfRightBone.localRotation = _scarfRightRestLocalRot;
+                Quaternion deltaR = Quaternion.AngleAxis(_scarfRPitch, axisRight) * Quaternion.AngleAxis(_scarfRRoll, axisFwd);
+                scarfRightBone.rotation = deltaR * scarfRightBone.rotation;
             }
 
-            if (pomPomBone != null)
+            if (beaniePomBone != null)
             {
-                pomPomBone.localRotation = _pomBaseLocalRot;
+                beaniePomBone.localRotation = _pomRestLocalRot;
                 Quaternion deltaPom = Quaternion.AngleAxis(_pomPitch, axisRight) * Quaternion.AngleAxis(_pomRoll, axisFwd);
-                pomPomBone.rotation = deltaPom * pomPomBone.rotation;
+                beaniePomBone.rotation = deltaPom * beaniePomBone.rotation;
             }
         }
 
@@ -192,42 +231,44 @@ namespace Seamkeep.Player
 
         private void HandleLandImpact()
         {
-            _pomPitchVel += 160f;
-            _scarf1PitchVel += 95f;
+            _pomPitchVel += 180f;
+            _scarfLPitchVel += 115f;
+            _scarfRPitchVel += 105f;
         }
 
         private void HandleBrakeStarted()
         {
-            _pomPitchVel += 120f;
-            _scarf1PitchVel += 110f;
+            _pomPitchVel += 135f;
+            _scarfLPitchVel += 125f;
+            _scarfRPitchVel += 115f;
         }
 
         private void RestoreRestPose()
         {
             if (!_cachedRestPose) return;
-            if (scarfBone1 != null) scarfBone1.localRotation = _scarf1BaseLocalRot;
-            if (scarfBone2 != null) scarfBone2.localRotation = _scarf2BaseLocalRot;
-            if (pomPomBone != null) pomPomBone.localRotation = _pomBaseLocalRot;
+            if (scarfLeftBone != null) scarfLeftBone.localRotation = _scarfLeftRestLocalRot;
+            if (scarfRightBone != null) scarfRightBone.localRotation = _scarfRightRestLocalRot;
+            if (beaniePomBone != null) beaniePomBone.localRotation = _pomRestLocalRot;
         }
 
         private void CacheRestPose()
         {
-            if (scarfBone1 != null) _scarf1BaseLocalRot = scarfBone1.localRotation;
-            if (scarfBone2 != null) _scarf2BaseLocalRot = scarfBone2.localRotation;
-            if (pomPomBone != null) _pomBaseLocalRot = pomPomBone.localRotation;
-            _cachedRestPose = true;
+            if (scarfLeftBone != null) _scarfLeftRestLocalRot = scarfLeftBone.localRotation;
+            if (scarfRightBone != null) _scarfRightRestLocalRot = scarfRightBone.localRotation;
+            if (beaniePomBone != null) _pomRestLocalRot = beaniePomBone.localRotation;
+            _cachedRestPose = (scarfLeftBone != null || scarfRightBone != null || beaniePomBone != null);
         }
 
         private void ResolveBones()
         {
-            if (scarfBone1 != null && scarfBone2 != null && pomPomBone != null) return;
+            if (scarfLeftBone != null && scarfRightBone != null && beaniePomBone != null) return;
             Transform[] all = GetComponentsInChildren<Transform>(includeInactive: true);
             for (int i = 0; i < all.Length; i++)
             {
                 Transform t = all[i];
-                if (scarfBone1 == null && t.name == "Scarf_01") scarfBone1 = t;
-                else if (scarfBone2 == null && t.name == "Scarf_02") scarfBone2 = t;
-                else if (pomPomBone == null && t.name == "PomPom") pomPomBone = t;
+                if (scarfLeftBone == null && t.name == "ScarfTail_L") scarfLeftBone = t;
+                else if (scarfRightBone == null && t.name == "ScarfTail_R") scarfRightBone = t;
+                else if (beaniePomBone == null && t.name == "Beanie_Pom") beaniePomBone = t;
             }
         }
     }

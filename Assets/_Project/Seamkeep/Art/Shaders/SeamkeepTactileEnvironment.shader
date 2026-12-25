@@ -20,6 +20,13 @@ Shader "Seamkeep/TactileEnvironment"
         [Toggle(_WORLD_SPACE_UV)] _UseWorldSpaceUV ("Use World-Space Triplanar UV", Float) = 0.0
         _WorldUVScale ("World UV Scale (Tiles / UU)", Range(0.05, 4.0)) = 0.25
 
+        [Header(Micro Detail Normal and Roughness Tiling)]
+        [Toggle(_DETAIL_NORMAL)] _UseDetailNormal ("Use 14cm Micro-Detail Normal", Float) = 0.0
+        _DetailNormalMap ("Detail Normal Map", 2D) = "bump" {}
+        _DetailTiling ("Detail Tiling", Range(1.0, 64.0)) = 22.0
+        _DetailNormalScale ("Detail Normal Scale", Range(0.0, 2.5)) = 0.90
+        _DetailRoughnessVar ("Detail Roughness Variation", Range(0.0, 0.35)) = 0.16
+
         [Header(World Space Macro and Micro Breakup)]
         _MacroScale ("Macro Breakup Scale", Range(0.05, 2.0)) = 0.35
         _MacroRoughnessVar ("Macro Smoothness Variation", Range(0.0, 0.25)) = 0.08
@@ -71,10 +78,14 @@ Shader "Seamkeep/TactileEnvironment"
             half _MicroNormalStrength;
             half _AmbientBounceStrength;
             half _WarmHighlightBoost;
+            float _DetailTiling;
+            half _DetailNormalScale;
+            half _DetailRoughnessVar;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);          SAMPLER(sampler_BaseMap);
         TEXTURE2D(_BumpMap);          SAMPLER(sampler_BumpMap);
+        TEXTURE2D(_DetailNormalMap);  SAMPLER(sampler_DetailNormalMap);
         TEXTURE2D(_MetallicGlossMap); SAMPLER(sampler_MetallicGlossMap);
         TEXTURE2D(_OcclusionMap);     SAMPLER(sampler_OcclusionMap);
         ENDHLSL
@@ -98,6 +109,7 @@ Shader "Seamkeep/TactileEnvironment"
 
             // Material keywords
             #pragma shader_feature_local _NORMALMAP
+            #pragma shader_feature_local_fragment _DETAIL_NORMAL
             #pragma shader_feature_local_fragment _METALLICSPECGLOSSMAP
             #pragma shader_feature_local_fragment _OCCLUSIONMAP
             #pragma shader_feature_local_fragment _WORLD_SPACE_UV
@@ -421,7 +433,30 @@ Shader "Seamkeep/TactileEnvironment"
 
                 half3 albedo = baseSample.rgb * _BaseColor.rgb;
 
-                // 2. World-Space Macro Roughness & Albedo Warmth Breakup (eliminates dead uniform plastic surfaces!)
+                // 2. High-Frequency 14cm Micro-Detail Normal + Coupled Micro-Roughness & Micro-Cavity Breakup
+                //    World-space triplanar projection ensures uniform crisp weave/wood-pore density across
+                //    10x toy-scale rooms (40 UU floors, 21 UU rugs, 9 UU drawers, plush & walls) with zero UV stretch!
+                #if defined(_DETAIL_NORMAL)
+                {
+                    float detailWorldScale = _DetailTiling * 0.08;
+                    half3 detailN = SampleTriplanarNormalWS(
+                        TEXTURE2D_ARGS(_DetailNormalMap, sampler_DetailNormalMap),
+                        input.positionWS,
+                        geomNormalWS,
+                        triW,
+                        detailWorldScale,
+                        _DetailNormalScale);
+                    // Reoriented/UDN blend of micro-detail normal perturbation onto base normalWS
+                    half3 detailPerturb = detailN - geomNormalWS;
+                    normalWS = NormalizeNormalPerPixel(normalWS + detailPerturb);
+
+                    // Physically coupled micro-roughness breakup from detail normal slope (zero artificial blackening!)
+                    half detailSlope = saturate(length(detailPerturb) * 1.25h);
+                    smoothness = saturate(smoothness - detailSlope * _DetailRoughnessVar);
+                }
+                #endif
+
+                // 3. World-Space Macro Roughness & Albedo Warmth Breakup (eliminates dead uniform plastic surfaces!)
                 if (_MacroRoughnessVar > 0.0005h || _MacroAlbedoVar > 0.0005h)
                 {
                     half macroNoise = half(EnvMacroFbm(input.positionWS));

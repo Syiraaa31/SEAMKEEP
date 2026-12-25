@@ -138,7 +138,9 @@ namespace Seamkeep.Editor
         private const float MinTargetFps = 60.0f;
         private const float DrawerNeighborMinClearanceUu = 0.35f;
         private const float CurtainSillMinClearanceUu = 0.15f;
-        private const float FootContactMaxGapUu = 0.08f;
+        private const float FootContactMaxGapUu = 0.03f;
+        private const float DrawerMinHeadroomUu = 1.85f;
+        private const float MinScarfSwingDeg = 12.0f;
         private const float DollFootSoleOffsetUu = 0.055f;
 
         // =====================================================================
@@ -195,9 +197,16 @@ namespace Seamkeep.Editor
             public int propOverlapViolations;
             public float drawerMinNeighborClearanceUu = 99f;
             public bool curtainAuditChecked;
+            public int curtainStaticFlags;
+            public int curtainLightmapIndex = -1;
+            public string curtainShaderName;
+            public float curtainWindAmplitude;
             public bool curtainBatchingStatic;
             public bool curtainSelfShadowing;
             public float curtainSillClearanceUu = 99f;
+            public bool scarfBonesChecked;
+            public bool scarfBonesWeightedValid;
+            public string scarfBonesDetail;
             public EntitySnapshot editMode;
             public EntitySnapshot playMode;
             public List<string> materialIssues = new List<string>();
@@ -269,9 +278,16 @@ namespace Seamkeep.Editor
             public int cameraOccludedAngles;
             public int cameraNearPlaneClips;
             public bool footContactTested;
+            public float rugVisualMaxY;
+            public float rugBootBottomY;
             public float rugFootMaxGapUu;
-            public bool drawerFootTested;
+            public bool drawerWalkInTested;
+            public bool drawerWalkInReached;
+            public string drawerBlockerColliderName;
+            public float drawerHeadroomUu;
             public float drawerFootMaxGapUu;
+            public bool scarfSwingTested;
+            public float maxScarfAngleDeg;
             public List<CameraAngleSample> cameraSamples = new List<CameraAngleSample>();
             public List<DiagAssertion> assertions = new List<DiagAssertion>();
             public List<string> failures = new List<string>();
@@ -644,6 +660,7 @@ namespace Seamkeep.Editor
             Loco_Run,
             Loco_CrouchWalk,
             Loco_FootContact,
+            Loco_DrawerWalkIn,
             Loco_Push,
             Loco_CrouchCeiling,
             Loco_Ledge140,
@@ -742,8 +759,14 @@ namespace Seamkeep.Editor
         private static int _fpsFrames;
         private static int _gen0StartCount;
         private static bool _fpsSamplingStarted;
-        private static int _footContactSubstep;
         private static GameObject _drawerTrayObj;
+        private static GameObject _rugObj;
+        private static SeamDollSecondaryMotion _secondaryMotion;
+        private static float _drawerWalkTargetZ;
+        private static float _drawerWalkLastZ;
+        private static float _drawerWalkStallTimer;
+        private static bool _drawerWalkSettling;
+        private static float _drawerWalkSettleTimer;
 
         private static readonly float[] OrbitAngles = { 0f, 90f, 180f, 270f };
         private static readonly RaycastHit[] DiagRayBuffer = new RaycastHit[8];
@@ -783,6 +806,7 @@ namespace Seamkeep.Editor
             _input = UnityEngine.Object.FindFirstObjectByType<SeamInputReader>();
             _animBridge = UnityEngine.Object.FindFirstObjectByType<SeamDollAnimatorBridge>();
             _camRig = UnityEngine.Object.FindFirstObjectByType<SeamCameraRigController>();
+            _secondaryMotion = _doll != null ? _doll.GetComponent<SeamDollSecondaryMotion>() : null;
             _animator = _doll != null ? _doll.GetComponentInChildren<Animator>() : null;
 
             if (_animator != null && _animator.isHuman)
@@ -834,6 +858,10 @@ namespace Seamkeep.Editor
                 _stageQueue.Enqueue(Stage.Loco_Run);
                 _stageQueue.Enqueue(Stage.Loco_CrouchWalk);
                 _stageQueue.Enqueue(Stage.Loco_FootContact);
+                if (GameObject.Find("Bed_Drawer_AjarTray") != null)
+                {
+                    _stageQueue.Enqueue(Stage.Loco_DrawerWalkIn);
+                }
 
                 if (_pushBox != null)
                 {
@@ -932,6 +960,9 @@ namespace Seamkeep.Editor
                 case Stage.Loco_FootContact:
                     TickFootContact();
                     break;
+                case Stage.Loco_DrawerWalkIn:
+                    TickDrawerWalkIn();
+                    break;
                 case Stage.Loco_Push:
                     TickPush();
                     break;
@@ -982,10 +1013,14 @@ namespace Seamkeep.Editor
                     _slipTracker.Reset();
                     break;
                 case Stage.Loco_FootContact:
-                    SetupOpenRunway(facingYaw: 90f);
+                    _rugObj = GameObject.Find("Rug_StripedCenter");
+                    SetupRugFootContactSpot();
                     if (_input != null) _input.SetVirtualInput(default);
-                    _footContactSubstep = 0;
+                    break;
+                case Stage.Loco_DrawerWalkIn:
                     _drawerTrayObj = GameObject.Find("Bed_Drawer_AjarTray");
+                    _rugObj = GameObject.Find("Rug_StripedCenter");
+                    SetupDrawerWalkInOutsideSpot();
                     break;
                 case Stage.Loco_Push:
                     SetupPushScenario();
@@ -1112,9 +1147,10 @@ namespace Seamkeep.Editor
             // 3. Automated in-memory + disk SeamSaveService JSON round-trip & .bak recovery test
             RunSaveServiceRoundTripSelfTest(rep);
 
-            // 3b. Phase 4R-2.7 Zero-Blindspot Audits: Prop Overlap & Curtain Wind/Sill Clearance
+            // 3b. Phase 4R-2.7 / 4R-2.8 Zero-Blindspot Audits: Prop Overlap, Curtain Cleanliness & Weighted Scarf Bones
             RunPropOverlapAudit(rep);
             RunCurtainClearanceAudit(rep);
+            RunScarfWeightedBoneAudit(rep);
 
             // 4. EditMode entity snapshot
             rep.editMode = CaptureEntitySnapshot(isPlayMode: false);
@@ -1179,10 +1215,31 @@ namespace Seamkeep.Editor
 
             rep.curtainAuditChecked = true;
             StaticEditorFlags flags = GameObjectUtility.GetStaticEditorFlags(curtainGo);
+            rep.curtainStaticFlags = (int)flags;
             rep.curtainBatchingStatic = (flags & StaticEditorFlags.BatchingStatic) != 0;
-            if (rep.curtainBatchingStatic)
+            rep.curtainLightmapIndex = curtainRend.lightmapIndex;
+            rep.curtainShaderName = curtainRend.sharedMaterial != null && curtainRend.sharedMaterial.shader != null
+                ? curtainRend.sharedMaterial.shader.name
+                : "<null>";
+            rep.curtainWindAmplitude = curtainRend.sharedMaterial != null && curtainRend.sharedMaterial.HasProperty("_WindAmplitude")
+                ? curtainRend.sharedMaterial.GetFloat("_WindAmplitude")
+                : 0f;
+
+            if (rep.curtainStaticFlags != 0)
             {
-                rep.curtainIssues.Add("Curtain_Window is marked BatchingStatic (breaks wind shader vertex displacement).");
+                rep.curtainIssues.Add($"Curtain_Window StaticEditorFlags={flags} ({rep.curtainStaticFlags}) — must be 0 (no ContributeGI, no BatchingStatic).");
+            }
+            if (rep.curtainLightmapIndex != -1)
+            {
+                rep.curtainIssues.Add($"Curtain_Window lightmapIndex={rep.curtainLightmapIndex} (must be -1).");
+            }
+            if (!string.Equals(rep.curtainShaderName, "Seamkeep/SoftCurtainWind", StringComparison.Ordinal))
+            {
+                rep.curtainIssues.Add($"Curtain_Window uses shader '{rep.curtainShaderName}' instead of 'Seamkeep/SoftCurtainWind'.");
+            }
+            if (rep.curtainWindAmplitude < 0.30f)
+            {
+                rep.curtainIssues.Add($"Curtain_Window _WindAmplitude={rep.curtainWindAmplitude:F2} < 0.30 UU.");
             }
 
             rep.curtainSelfShadowing = curtainRend.shadowCastingMode != ShadowCastingMode.Off || curtainRend.receiveShadows;
@@ -1202,6 +1259,57 @@ namespace Seamkeep.Editor
                     rep.curtainIssues.Add($"Curtain_Window bottom ({curtainRend.bounds.min.y:F3}) clips/crowds Window_Sill top ({sillRend.bounds.max.y:F3}): clearance={clearance:F3} UU < {CurtainSillMinClearanceUu:F2} UU.");
                 }
             }
+        }
+
+        private static void RunScarfWeightedBoneAudit(CoreIntegrityReport rep)
+        {
+            GameObject player = GameObject.Find("Player_SeamDoll");
+            if (player == null) return;
+            SeamDollSecondaryMotion sec = player.GetComponent<SeamDollSecondaryMotion>();
+            SkinnedMeshRenderer smr = player.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if (smr == null || smr.sharedMesh == null) return;
+
+            rep.scarfBonesChecked = true;
+            if (sec == null)
+            {
+                rep.scarfBonesWeightedValid = false;
+                rep.scarfBonesDetail = "Missing SeamDollSecondaryMotion component";
+                return;
+            }
+
+            SerializedObject so = new SerializedObject(sec);
+            Transform tL = so.FindProperty("scarfLeftBone")?.objectReferenceValue as Transform;
+            Transform tR = so.FindProperty("scarfRightBone")?.objectReferenceValue as Transform;
+            Transform tP = so.FindProperty("beaniePomBone")?.objectReferenceValue as Transform;
+
+            int wL = CountWeightedVertsForBone(smr, tL != null ? tL.name : null);
+            int wR = CountWeightedVertsForBone(smr, tR != null ? tR.name : null);
+            int wP = CountWeightedVertsForBone(smr, tP != null ? tP.name : null);
+
+            rep.scarfBonesWeightedValid = tL != null && tR != null && tP != null && wL > 0 && wR > 0 && wP > 0;
+            rep.scarfBonesDetail = $"L={(tL != null ? tL.name : "NULL")}({wL}v), R={(tR != null ? tR.name : "NULL")}({wR}v), Pom={(tP != null ? tP.name : "NULL")}({wP}v)";
+        }
+
+        private static int CountWeightedVertsForBone(SkinnedMeshRenderer smr, string boneName)
+        {
+            if (smr == null || smr.sharedMesh == null || string.IsNullOrEmpty(boneName)) return 0;
+            Transform[] bones = smr.bones;
+            int idx = Array.FindIndex(bones, b => b != null && string.Equals(b.name, boneName, StringComparison.Ordinal));
+            if (idx < 0) return 0;
+            BoneWeight[] weights = smr.sharedMesh.boneWeights;
+            int count = 0;
+            for (int i = 0; i < weights.Length; i++)
+            {
+                BoneWeight bw = weights[i];
+                if ((bw.boneIndex0 == idx && bw.weight0 > 0f)
+                    || (bw.boneIndex1 == idx && bw.weight1 > 0f)
+                    || (bw.boneIndex2 == idx && bw.weight2 > 0f)
+                    || (bw.boneIndex3 == idx && bw.weight3 > 0f))
+                {
+                    count++;
+                }
+            }
+            return count;
         }
 
         private static float ComputeBoundsDistance(Bounds a, Bounds b)
@@ -1574,8 +1682,58 @@ namespace Seamkeep.Editor
         {
             if (_doll == null) return;
             if (_camRig != null) _camRig.SetOrbitalYaw(facingYaw);
-            Vector3 pos = IsGymScene ? new Vector3(-14.0f, 0.03f, -18.0f) : new Vector3(-2.5f, 0.03f, -1.5f);
+            float spawnY = 0.03f;
+            if (!IsGymScene)
+            {
+                GameObject rug = GameObject.Find("Rug_StripedCenter");
+                Renderer rugR = rug != null ? rug.GetComponent<Renderer>() : null;
+                if (rugR != null) spawnY = rugR.bounds.max.y + 0.03f;
+            }
+            Vector3 pos = IsGymScene ? new Vector3(-14.0f, 0.03f, -18.0f) : new Vector3(-2.5f, spawnY, -1.5f);
             _doll.TeleportTo(pos, Quaternion.Euler(0f, facingYaw, 0f));
+        }
+
+        private static void SetupRugFootContactSpot()
+        {
+            if (_doll == null) return;
+            if (_camRig != null) _camRig.SetOrbitalYaw(90f);
+            if (!IsGymScene && _rugObj != null)
+            {
+                Renderer rugR = _rugObj.GetComponent<Renderer>();
+                if (rugR != null)
+                {
+                    Vector3 pos = new Vector3(-2.0f, rugR.bounds.max.y + 0.03f, -2.5f);
+                    _doll.TeleportTo(pos, Quaternion.Euler(0f, 90f, 0f));
+                    return;
+                }
+            }
+            SetupOpenRunway(90f);
+        }
+
+        private static void SetupDrawerWalkInOutsideSpot()
+        {
+            if (_doll == null || _drawerTrayObj == null) return;
+            Renderer trayR = _drawerTrayObj.GetComponent<Renderer>();
+            if (trayR == null) return;
+            Bounds tb = trayR.bounds;
+
+            // Spawn OUTSIDE on the open rug in front of the "MARKAS RAHASIA" doorway (ZERO teleporting inside!)
+            float startY = 0.18f;
+            if (_rugObj != null && _rugObj.GetComponent<Renderer>() != null)
+            {
+                startY = _rugObj.GetComponent<Renderer>().bounds.max.y + 0.03f;
+            }
+            float startZ = tb.max.z + 3.2f; // Well outside on the rug (~2.6 UU in front of Bed_Drawer_Ajar)
+            _drawerWalkTargetZ = tb.center.z - 0.6f; // Deep inside the tray underneath Bed_Hideout_CeilingSoffit!
+            _drawerWalkLastZ = startZ;
+            _drawerWalkStallTimer = 0f;
+            _drawerWalkSettling = false;
+            _drawerWalkSettleTimer = 0f;
+
+            // Face straight toward -Z (yaw = 180 deg) into the drawer doorway
+            if (_camRig != null) _camRig.SetOrbitalYaw(180f);
+            _doll.TeleportTo(new Vector3(tb.center.x, startY, startZ), Quaternion.Euler(0f, 180f, 0f));
+            Physics.SyncTransforms();
         }
 
         private static void SetupPushScenario()
@@ -1664,6 +1822,13 @@ namespace Seamkeep.Editor
                 _slipTracker.Sample(_leftFoot.position, _rightFoot.position, _doll.CurrentFeetY);
             }
 
+            if (_secondaryMotion != null && _stageTime >= 0.30f)
+            {
+                _locoReport.scarfSwingTested = true;
+                float scarfDeg = _secondaryMotion.CurrentScarfMaxAngleDeg;
+                if (scarfDeg > _locoReport.maxScarfAngleDeg) _locoReport.maxScarfAngleDeg = scarfDeg;
+            }
+
             if (_stageTime >= 1.25f)
             {
                 _locoReport.runMaxSlipUu = _slipTracker.MaxSlipUu;
@@ -1693,54 +1858,131 @@ namespace Seamkeep.Editor
             _input.SetVirtualInput(default);
             _locoReport.footContactTested = true;
 
-            if (_footContactSubstep == 0)
+            if (_stageTime >= 0.30f)
             {
-                if (_stageTime >= 0.25f)
+                // Phase 4R-2.8 Honest Visual-Top Rug Contact Check:
+                // Compare actual boot sole Y directly against Rug_StripedCenter MeshRenderer.bounds.max.y
+                // (NEVER trust a raw raycast hit alone when Floor_OakPlanks sits underneath!).
+                Renderer rugRend = _rugObj != null ? _rugObj.GetComponent<Renderer>() : null;
+                if (rugRend != null && _leftFoot != null && _rightFoot != null)
+                {
+                    float visualTopY = rugRend.bounds.max.y;
+                    float bootBottomY = Mathf.Min(_leftFoot.position.y, _rightFoot.position.y) - DollFootSoleOffsetUu;
+                    float gap = Mathf.Abs(bootBottomY - visualTopY);
+                    _locoReport.rugVisualMaxY = visualTopY;
+                    _locoReport.rugBootBottomY = bootBottomY;
+                    if (gap > _locoReport.rugFootMaxGapUu) _locoReport.rugFootMaxGapUu = gap;
+                }
+                else
                 {
                     float gap = MeasureMaxFootGroundGapUu();
                     if (gap > _locoReport.rugFootMaxGapUu) _locoReport.rugFootMaxGapUu = gap;
                 }
+            }
 
-                if (_stageTime >= 0.45f)
+            if (_stageTime >= 0.50f)
+            {
+                AdvanceStage();
+            }
+        }
+
+        private static void TickDrawerWalkIn()
+        {
+            if (_doll == null || _input == null || _drawerTrayObj == null) { AdvanceStage(); return; }
+            _locoReport.drawerWalkInTested = true;
+
+            if (!_drawerWalkSettling)
+            {
+                // Physically walk straight forward (-Z, camera yaw=180) from outside rug straight INTO Bed_Drawer_AjarTray!
+                _input.SetVirtualInput(new SeamInputReader.VirtualInputState { Move = Vector2.up, SprintHeld = false });
+
+                float currZ = _doll.transform.position.z;
+                if (currZ <= _drawerWalkTargetZ)
                 {
-                    if (_drawerTrayObj != null)
-                    {
-                        Renderer trayRend = _drawerTrayObj.GetComponent<Renderer>();
-                        if (trayRend != null)
-                        {
-                            Bounds tb = trayRend.bounds;
-                            // Probe center of walkable drawer tray interior floor via raycast
-                            Vector3 probeTop = new Vector3(tb.center.x, tb.max.y + 0.5f, tb.center.z);
-                            float floorY = tb.min.y + 0.22f;
-                            if (TryRaycastSupportY(probeTop, 3.0f, out float hitY))
-                            {
-                                floorY = hitY;
-                            }
-                            _doll.TeleportTo(new Vector3(tb.center.x, floorY + 0.03f, tb.center.z), Quaternion.identity);
-                            Physics.SyncTransforms();
-                            _locoReport.drawerFootTested = true;
-                            _footContactSubstep = 1;
-                            _stageTime = 0f;
-                            return;
-                        }
-                    }
+                    _locoReport.drawerWalkInReached = true;
+                    _drawerWalkSettling = true;
+                    _drawerWalkSettleTimer = 0f;
+                    _input.SetVirtualInput(default);
+                    return;
+                }
 
+                // Detect physical barrier stall
+                if (_drawerWalkLastZ - currZ > 0.04f)
+                {
+                    _drawerWalkLastZ = currZ;
+                    _drawerWalkStallTimer = 0f;
+                }
+                else
+                {
+                    _drawerWalkStallTimer += Mathf.Min(Time.deltaTime, 0.05f);
+                }
+
+                if (_drawerWalkStallTimer >= 0.55f || _stageTime >= 6.5f)
+                {
+                    _locoReport.drawerWalkInReached = false;
+                    _locoReport.drawerBlockerColliderName = DetectForwardDrawerBlocker();
+                    _input.SetVirtualInput(default);
                     AdvanceStage();
                 }
+                return;
             }
-            else
+
+            // Inside Bed_Drawer_AjarTray: settle IK & verify headroom + flush drawer floor contact
+            _input.SetVirtualInput(default);
+            _drawerWalkSettleTimer += Mathf.Min(Time.deltaTime, 0.05f);
+            if (_drawerWalkSettleTimer >= 0.25f)
             {
-                if (_stageTime >= 0.30f)
+                Vector3 dp = _doll.transform.position;
+                float floorY = _doll.CurrentFeetY;
+                if (TryRaycastSupportY(new Vector3(dp.x, dp.y + 0.5f, dp.z), 2.0f, out float hitFloorY))
                 {
-                    float gap = MeasureMaxFootGroundGapUu();
+                    floorY = hitFloorY;
+                }
+
+                // Measure vertical headroom directly above doll inside the hideout
+                float ceilingY = floorY + 5.0f;
+                int upCount = Physics.RaycastNonAlloc(new Vector3(dp.x, floorY + 0.25f, dp.z), Vector3.up, DiagRayBuffer, 5.0f, ~0, QueryTriggerInteraction.Ignore);
+                float bestUp = float.MaxValue;
+                for (int i = 0; i < upCount; i++)
+                {
+                    Collider c = DiagRayBuffer[i].collider;
+                    if (c == null || c.transform.IsChildOf(_doll.transform)) continue;
+                    if (DiagRayBuffer[i].distance < bestUp)
+                    {
+                        bestUp = DiagRayBuffer[i].distance;
+                        ceilingY = DiagRayBuffer[i].point.y;
+                    }
+                }
+                _locoReport.drawerHeadroomUu = ceilingY - floorY;
+
+                if (_leftFoot != null && _rightFoot != null)
+                {
+                    float bootBottomY = Mathf.Min(_leftFoot.position.y, _rightFoot.position.y) - DollFootSoleOffsetUu;
+                    float gap = Mathf.Abs(bootBottomY - floorY);
                     if (gap > _locoReport.drawerFootMaxGapUu) _locoReport.drawerFootMaxGapUu = gap;
                 }
+            }
 
-                if (_stageTime >= 0.55f)
+            if (_drawerWalkSettleTimer >= 0.45f)
+            {
+                AdvanceStage();
+            }
+        }
+
+        private static string DetectForwardDrawerBlocker()
+        {
+            if (_doll == null) return "<no doll>";
+            Vector3 p = _doll.transform.position;
+            Vector3 p1 = p + Vector3.up * 0.30f;
+            Vector3 p2 = p + Vector3.up * 1.15f;
+            if (Physics.CapsuleCast(p1, p2, 0.24f, Vector3.back, out RaycastHit hit, 1.5f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider != null && !hit.collider.transform.IsChildOf(_doll.transform))
                 {
-                    AdvanceStage();
+                    return $"{hit.collider.name} @ {hit.point:F2}";
                 }
             }
+            return $"stalled at Z={p.z:F2} (target Z={_drawerWalkTargetZ:F2})";
         }
 
         private static float MeasureMaxFootGroundGapUu()
@@ -2349,10 +2591,24 @@ namespace Seamkeep.Editor
 
             if (r.curtainAuditChecked)
             {
+                bool curtainClean = r.curtainStaticFlags == 0
+                    && r.curtainLightmapIndex == -1
+                    && !r.curtainSelfShadowing
+                    && string.Equals(r.curtainShaderName, "Seamkeep/SoftCurtainWind", StringComparison.Ordinal)
+                    && r.curtainWindAmplitude >= 0.30f
+                    && r.curtainSillClearanceUu >= CurtainSillMinClearanceUu;
                 AddAssert(r.assertions, r.failures, "curtain_wind_shadow_sill_clearance",
-                    !r.curtainBatchingStatic && !r.curtainSelfShadowing && r.curtainSillClearanceUu >= CurtainSillMinClearanceUu,
-                    $"Curtain non-BatchingStatic, Cast/Receive Shadows Off, sill clearance >= {CurtainSillMinClearanceUu:F2} UU",
-                    $"batchStatic={r.curtainBatchingStatic}, selfShadow={r.curtainSelfShadowing}, sillClearance={r.curtainSillClearanceUu:F3} UU");
+                    curtainClean,
+                    $"Curtain StaticFlags=0, lightmapIndex=-1, SoftCurtainWind (amp>=0.30), Shadows Off, sill >= {CurtainSillMinClearanceUu:F2} UU",
+                    $"flags={r.curtainStaticFlags}, lm={r.curtainLightmapIndex}, shader={r.curtainShaderName}, amp={r.curtainWindAmplitude:F2}, selfShadow={r.curtainSelfShadowing}, sill={r.curtainSillClearanceUu:F3} UU");
+            }
+
+            if (r.scarfBonesChecked)
+            {
+                AddAssert(r.assertions, r.failures, "scarf_weighted_bones_bound",
+                    r.scarfBonesWeightedValid,
+                    "ScarfTail_L, ScarfTail_R & Beanie_Pom bound with >0 skinned vertices",
+                    r.scarfBonesDetail ?? "n/a");
             }
 
             EvaluateSnapshot(r, r.editMode, "edit");
@@ -2404,13 +2660,25 @@ namespace Seamkeep.Editor
 
             if (r.footContactTested)
             {
-                AddAssert(r.assertions, r.failures, "walkable_rug_foot_contact", r.rugFootMaxGapUu <= FootContactMaxGapUu,
-                    $"Flat rug foot sole gap <= {FootContactMaxGapUu:F2} UU", $"{r.rugFootMaxGapUu:F4} UU");
-                if (r.drawerFootTested)
-                {
-                    AddAssert(r.assertions, r.failures, "walkable_drawer_foot_contact", r.drawerFootMaxGapUu <= FootContactMaxGapUu,
-                        $"Ajar drawer tray foot sole gap <= {FootContactMaxGapUu:F2} UU", $"{r.drawerFootMaxGapUu:F4} UU");
-                }
+                AddAssert(r.assertions, r.failures, "walkable_rug_visual_top_foot_contact", r.rugFootMaxGapUu <= FootContactMaxGapUu,
+                    $"Boot sole Y vs Rug_StripedCenter visual top gap <= {FootContactMaxGapUu:F2} UU",
+                    $"gap={r.rugFootMaxGapUu:F4} UU (bootY={r.rugBootBottomY:F4}, rugMaxY={r.rugVisualMaxY:F4})");
+            }
+
+            if (r.drawerWalkInTested)
+            {
+                AddAssert(r.assertions, r.failures, "drawer_real_walk_in_no_barrier",
+                    r.drawerWalkInReached && r.drawerHeadroomUu >= DrawerMinHeadroomUu && r.drawerFootMaxGapUu <= FootContactMaxGapUu,
+                    $"Walk from rug into Bed_Drawer_AjarTray unobstructed, headroom >= {DrawerMinHeadroomUu:F2} UU, foot gap <= {FootContactMaxGapUu:F2} UU",
+                    $"reached={r.drawerWalkInReached}, blocker='{r.drawerBlockerColliderName ?? "none"}', headroom={r.drawerHeadroomUu:F2} UU, footGap={r.drawerFootMaxGapUu:F4} UU");
+            }
+
+            if (r.scarfSwingTested)
+            {
+                AddAssert(r.assertions, r.failures, "scarf_live_swing_motion",
+                    r.maxScarfAngleDeg >= MinScarfSwingDeg,
+                    $"Live ScarfTail_L/R deflection during run >= {MinScarfSwingDeg:F1} deg",
+                    $"{r.maxScarfAngleDeg:F2} deg");
             }
 
             if (r.pushTested)

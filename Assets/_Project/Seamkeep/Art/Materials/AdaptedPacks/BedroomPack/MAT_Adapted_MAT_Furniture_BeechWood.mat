@@ -12,6 +12,7 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
+  - _DETAIL_NORMAL
   - _NORMALMAP
   m_InvalidKeywords: []
   m_LightmapFlags: 4
@@ -30,6 +31,10 @@ Material:
         m_Offset: {x: 0, y: 0}
     - _BumpMap:
         m_Texture: {fileID: 2800000, guid: b20e897743770f14087b6d3e7f71c309, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _DetailNormalMap:
+        m_Texture: {fileID: 2800000, guid: 3c45700613b4ea247838197d61ee545b, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MetallicGlossMap:
@@ -55,20 +60,24 @@ Material:
     m_Ints: []
     m_Floats:
     - _AmbientBounceStrength: 0.2
-    - _BumpScale: 0.25
-    - _MacroAlbedoVar: 0.025
-    - _MacroRoughnessVar: 0.075
+    - _BumpScale: 0.364
+    - _DetailNormalScale: 0.62
+    - _DetailRoughnessVar: 0.16
+    - _DetailTiling: 20
+    - _MacroAlbedoVar: 0.03
+    - _MacroRoughnessVar: 0.085
     - _MacroScale: 0.24
     - _Metallic: 0
     - _MicroGrainScale: 24
-    - _MicroNormalStrength: 0.026
+    - _MicroNormalStrength: 0.032
     - _OcclusionStrength: 1
     - _Smoothness: 0.6
+    - _UseDetailNormal: 1
     - _UseMetallicGlossMap: 0
     - _UseNormalMap: 1
     - _UseOcclusionMap: 0
     - _UseWorldSpaceUV: 0
-    - _WarmHighlightBoost: 0.2
+    - _WarmHighlightBoost: 0.24
     - _WorldUVScale: 0.25
     m_Colors:
     - _AmbientBounceTint: {r: 0.95, g: 0.9, b: 0.84, a: 1}

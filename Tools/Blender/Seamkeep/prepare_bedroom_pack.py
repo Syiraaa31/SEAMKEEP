@@ -370,7 +370,8 @@ def build_ajar_drawer_hideout() -> None:
         coll.objects.link(ajar)
     ajar.matrix_world = mw
 
-    # 2. Bake to world space, lower the front panel to the climbable rim, thicken it and slide it ajar
+    # 2. Bake to world space, lower the front panel to the climbable rim, thicken it, slide it ajar,
+    #    and carve a clean 3.4 UU (0.34 m) miniature "MARKAS RAHASIA" walk-in doorway centered in the front panel!
     bm = bmesh.new()
     bm.from_mesh(ajar_mesh)
     bmesh.ops.transform(bm, matrix=mw, verts=bm.verts)
@@ -380,29 +381,41 @@ def build_ajar_drawer_hideout() -> None:
     ymin, ymax = min(ys), max(ys)
     xs = [v.co.x for v in bm.verts]
     x0, x1 = min(xs), max(xs)
-    k = (RIM_Z - zmin) / max(1e-4, (zmax - zmin))
-    ymid = (ymin + ymax) * 0.5
-    for v in bm.verts:
-        v.co.z = zmin + (v.co.z - zmin) * k
-        v.co.y = (ymin + 0.06) if v.co.y > ymid else ymin
-        v.co.y -= SLIDE
-    bm.to_mesh(ajar_mesh)
     bm.free()
+
+    # Rebuild Bed_Drawer_Ajar cleanly as left & right wooden front wings framing a wide 0.34 m (3.4 UU)
+    # walk-in entrance into the secret under-bed hideout (zero invisible or solid front-panel barrier!).
+    panel_front = ymin - SLIDE
+    panel_back = ymin + 0.06 - SLIDE
+    slab_top = 0.016
+    floor_top = 0.034  # 0.34 UU above oak floor (0.19 UU above rug) -> effortlessly <= stepOffset (0.46) & <= 0.38 UU!
+    x_mid = (x0 + x1) * 0.5
+    door_half_w = 0.17  # 0.34 m = 3.4 UU wide doorway (6.8x doll diameter!)
+    door_x0 = x_mid - door_half_w
+    door_x1 = x_mid + door_half_w
+
+    abm = bmesh.new()
+    # Left front wing (doubles as climbable 1.80 UU rim on the side!)
+    _add_box(abm, x0, door_x0, panel_front, panel_back, slab_top, RIM_Z, uv_scale=1.0)
+    # Right front wing
+    _add_box(abm, door_x1, x1, panel_front, panel_back, slab_top, RIM_Z, uv_scale=1.0)
+    # Low beveled walk-in threshold sill flush with tray floor (0.34 UU)
+    _add_box(abm, door_x0, door_x1, panel_front, panel_back, slab_top, floor_top, uv_scale=1.0)
+    abm.to_mesh(ajar_mesh)
+    abm.free()
     ajar.matrix_world = Matrix.Identity(4)
     ajar_mesh.update()
 
-    # 3. Wooden tray (bottom board + side/back rails) supported on the frame's bottom slab
+    # 3. Wooden tray (flat continuous bottom board at Y = 0.34 UU + side/back rails)
     wood_mat = frame.data.materials[0] if len(frame.data.materials) else None
     tray_mesh = bpy.data.meshes.new("Bed_Drawer_AjarTray_Mesh")
     tbm = bmesh.new()
-    panel_back = ymin + 0.06 - SLIDE
     tray_len = 0.92
     y0, y1 = panel_back, panel_back + tray_len
-    slab_top = 0.0264
-    _add_box(tbm, x0 + 0.01, x1 - 0.01, y0, y1, slab_top, slab_top + 0.02)                    # flat continuous bottom board (zero inner steps!)
-    _add_box(tbm, x0 + 0.01, x0 + 0.06, y0, y1, slab_top, RIM_Z)                              # side rail L
-    _add_box(tbm, x1 - 0.06, x1 - 0.01, y0, y1, slab_top, RIM_Z)                              # side rail R
-    _add_box(tbm, x0 + 0.01, x1 - 0.01, y1 - 0.04, y1, slab_top, RIM_Z)                       # back rail
+    _add_box(tbm, x0 + 0.01, x1 - 0.01, y0, y1, slab_top, floor_top)                         # flat continuous bottom board (0.34 UU top!)
+    _add_box(tbm, x0 + 0.01, x0 + 0.06, y0, y1, slab_top, RIM_Z)                             # side rail L
+    _add_box(tbm, x1 - 0.06, x1 - 0.01, y0, y1, slab_top, RIM_Z)                             # side rail R
+    _add_box(tbm, x0 + 0.01, x1 - 0.01, y1 - 0.04, y1, slab_top, RIM_Z)                      # back rail
     tbm.to_mesh(tray_mesh)
     tbm.free()
     if wood_mat is not None:
@@ -412,7 +425,7 @@ def build_ajar_drawer_hideout() -> None:
         coll.objects.link(tray)
 
     # 4. Solid honey-oak underside bed-frame ceiling/soffit + front valance beam + left cubby divider
-    #    sealing the gap beneath Bed_Mattress / Bed_Duvet right above the open drawer cavity!
+    #    Clear headroom = 3.02 - 0.34 = 2.68 UU (cleanly >= 1.85 UU for 1.40 UU doll capsule!)
     soffit_mesh = bpy.data.meshes.new("Bed_Hideout_CeilingSoffit_Mesh")
     sbm = bmesh.new()
     _add_box(sbm, -0.18, 1.79, 0.60, 1.79, 0.312, 0.348)      # full solid underside ceiling slab under mattress
@@ -425,18 +438,22 @@ def build_ajar_drawer_hideout() -> None:
     soffit = bpy.data.objects.new("Bed_Hideout_CeilingSoffit", soffit_mesh)
     for coll in fronts.users_collection:
         coll.objects.link(soffit)
-    print(f"[Hideout] Bed_Drawer_Ajar slid {SLIDE:.2f} m (38%) ; flat tray y=[{y0:.2f},{y1:.2f}] x=[{x0:.2f},{x1:.2f}] + solid honey-oak Bed_Hideout_CeilingSoffit")
+    print(f"[Hideout] Bed_Drawer_Ajar slid {SLIDE:.2f} m (38%) with 3.4 UU doorway x=[{door_x0:.2f},{door_x1:.2f}], flat tray floor Z={floor_top:.3f} m (0.34 UU), ceiling headroom=2.68 UU")
 
 
 def fix_drawer_neighbor_clearances() -> None:
-    """Phase 4R-2.7 Neighbor Clearance Law:
-    - Move Pillow_Floor_01 & Pillow_Floor_02 cleanly clear (>= 0.08 m = 0.80 UU) of Bed_Drawer_Ajar*
+    """Phase 4R-2.7 / 4R-2.8 Neighbor Clearance Law:
+    - Move Pillow_Floor_01 & Pillow_Floor_02 cleanly clear (>= 0.80 UU) of Bed_Drawer_Ajar* AND
+      keep a wide-open straight walk-in lane from the center striped rug directly into the drawer doorway!
     - Smoothly tuck Bed_Duvet overhang corner right above the open ajar drawer so zero cloth pinches."""
     p1 = bpy.data.objects.get("Pillow_Floor_01")
     if p1 is not None:
-        p1.location.y -= 0.50
+        # Move Pillow_Floor_01 onto the sunlit open right-front corner of the rug so the walk-in lane
+        # directly in front of Bed_Drawer_Ajar ("MARKAS RAHASIA") is 100% open and clear of Bench_KidsDesk/Pillow_FloorStar!
+        p1.location.x -= 1.28
+        p1.location.y -= 1.13
         bpy.context.view_layer.update()
-        print(f"[Clearance] Moved Pillow_Floor_01 clear of ajar drawer -> {world_bounds(p1)}")
+        print(f"[Clearance] Moved Pillow_Floor_01 clear of ajar drawer walk-in lane -> {world_bounds(p1)}")
 
     p2 = bpy.data.objects.get("Pillow_Floor_02")
     if p2 is not None:
