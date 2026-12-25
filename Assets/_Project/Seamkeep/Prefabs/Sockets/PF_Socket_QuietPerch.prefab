@@ -72,6 +72,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2050622517382455329}
   - component: {fileID: 3824487690035282454}
+  - component: {fileID: 6265286115754071820}
   m_Layer: 0
   m_Name: PF_Socket_QuietPerch
   m_TagString: Untagged
@@ -116,3 +117,27 @@ MonoBehaviour:
   seatTransform: {fileID: 8953437408477477518}
   cameraFramingTransform: {fileID: 6501131849834398522}
   ambientCueId: audio.quiet.afternoon_breeze
+  sitPromptLabel: Sit & Rest
+  standPromptLabel: Stand Up
+  interactionPriority: 15
+--- !u!135 &6265286115754071820
+SphereCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6327506132940306751}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Radius: 1.35
+  m_Center: {x: 0, y: 0.55, z: 0}

@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 6998767645716976890}
   - component: {fileID: 5068410794086141118}
+  - component: {fileID: 2587765443446270040}
   m_Layer: 0
   m_Name: PF_Socket_StitchPoint
   m_TagString: Untagged
@@ -52,3 +53,27 @@ MonoBehaviour:
   tearLength: 1.6
   stitchCount: 6
   linkedPersistentVisual: {fileID: 0}
+  promptLabel: Stitch Seam
+  holdDuration: 1.1
+  interactionPriority: 20
+--- !u!135 &2587765443446270040
+SphereCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 913895311612786560}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Radius: 1.25
+  m_Center: {x: 0, y: 0.55, z: 0}

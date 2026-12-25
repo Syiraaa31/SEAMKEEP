@@ -52,3 +52,4 @@ MonoBehaviour:
   sidequestId: quest.bedroom.broken_toy
   requiredCoopCapability: HeavyLift
   triggerBoundsSize: {x: 3, y: 2, z: 3}
+  completedStateVisual: {fileID: 0}

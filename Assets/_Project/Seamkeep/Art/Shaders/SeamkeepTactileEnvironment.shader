@@ -207,6 +207,44 @@ Shader "Seamkeep/TactileEnvironment"
                 return lerp(nxy0, nxy1, u.z);
             }
 
+            // Single-pass 3D value noise + exact analytic gradient (4x fewer hashes than 4-tap finite diff!)
+            float4 EnvValueNoise3DGrad(float3 p)
+            {
+                float3 i = floor(p);
+                float3 f = frac(p);
+                float3 u = f * f * (3.0 - 2.0 * f);
+                float3 du = 6.0 * f * (1.0 - f);
+
+                float a = EnvHash31(i + float3(0, 0, 0));
+                float b = EnvHash31(i + float3(1, 0, 0));
+                float c = EnvHash31(i + float3(0, 1, 0));
+                float d = EnvHash31(i + float3(1, 1, 0));
+                float e = EnvHash31(i + float3(0, 0, 1));
+                float f1 = EnvHash31(i + float3(1, 0, 1));
+                float g = EnvHash31(i + float3(0, 1, 1));
+                float h = EnvHash31(i + float3(1, 1, 1));
+
+                float k0 = a;
+                float k1 = b - a;
+                float k2 = c - a;
+                float k3 = e - a;
+                float k4 = a - b - c + d;
+                float k5 = a - c - e + g;
+                float k6 = a - b - e + f1;
+                float k7 = -a + b + c - d + e - f1 - g + h;
+
+                float val = k0 + k1 * u.x + k2 * u.y + k3 * u.z
+                          + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x
+                          + k7 * u.x * u.y * u.z;
+
+                float3 grad = du * float3(
+                    k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z,
+                    k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x,
+                    k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y);
+
+                return float4(val, grad);
+            }
+
             float EnvMacroFbm(float3 posWS)
             {
                 float3 p = posWS * _MacroScale;
@@ -215,34 +253,44 @@ Shader "Seamkeep/TactileEnvironment"
                 return a * 0.65 + b * 0.35;
             }
 
-            // World-space triplanar sampling (eliminates stretched floor planks & sphere UV poles!)
+            // World-space triplanar sampling (skips negligible axes with explicit grads -> 3x fewer taps on flat floors/walls!)
             half4 SampleTriplanarRGBA(TEXTURE2D_PARAM(tex, samp), float3 posWS, float3 triW, float scale)
             {
-                float2 uvX = posWS.zy * scale;
-                float2 uvY = posWS.xz * scale;
-                float2 uvZ = posWS.xy * scale;
-                half4 cx = SAMPLE_TEXTURE2D(tex, samp, uvX);
-                half4 cy = SAMPLE_TEXTURE2D(tex, samp, uvY);
-                half4 cz = SAMPLE_TEXTURE2D(tex, samp, uvZ);
-                return cx * half(triW.x) + cy * half(triW.y) + cz * half(triW.z);
+                float2 uvX = posWS.zy * scale; float2 dXdx = ddx(uvX); float2 dXdy = ddy(uvX);
+                float2 uvY = posWS.xz * scale; float2 dYdx = ddx(uvY); float2 dYdy = ddy(uvY);
+                float2 uvZ = posWS.xy * scale; float2 dZdx = ddx(uvZ); float2 dZdy = ddy(uvZ);
+
+                half4 accum = half4(0, 0, 0, 0);
+                half accumW = 0.0h;
+                if (triW.x > 0.01) { accum += SAMPLE_TEXTURE2D_GRAD(tex, samp, uvX, dXdx, dXdy) * half(triW.x); accumW += half(triW.x); }
+                if (triW.y > 0.01) { accum += SAMPLE_TEXTURE2D_GRAD(tex, samp, uvY, dYdx, dYdy) * half(triW.y); accumW += half(triW.y); }
+                if (triW.z > 0.01) { accum += SAMPLE_TEXTURE2D_GRAD(tex, samp, uvZ, dZdx, dZdy) * half(triW.z); accumW += half(triW.z); }
+                return accum / max(accumW, 1e-4h);
             }
 
             half3 SampleTriplanarNormalWS(TEXTURE2D_PARAM(tex, samp), float3 posWS, half3 geomNormalWS, float3 triW, float scale, half bumpScale)
             {
-                float2 uvX = posWS.zy * scale;
-                float2 uvY = posWS.xz * scale;
-                float2 uvZ = posWS.xy * scale;
+                float2 uvX = posWS.zy * scale; float2 dXdx = ddx(uvX); float2 dXdy = ddy(uvX);
+                float2 uvY = posWS.xz * scale; float2 dYdx = ddx(uvY); float2 dYdy = ddy(uvY);
+                float2 uvZ = posWS.xy * scale; float2 dZdx = ddx(uvZ); float2 dZdy = ddy(uvZ);
 
-                half3 tnx = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, uvX), bumpScale);
-                half3 tny = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, uvY), bumpScale);
-                half3 tnz = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, uvZ), bumpScale);
-
-                // UDN-style world-space triplanar normal blend
-                half3 nx = half3(geomNormalWS.x, tnx.y + geomNormalWS.y, tnx.x + geomNormalWS.z);
-                half3 ny = half3(tny.x + geomNormalWS.x, geomNormalWS.y, tny.y + geomNormalWS.z);
-                half3 nz = half3(tnz.x + geomNormalWS.x, tnz.y + geomNormalWS.y, geomNormalWS.z);
-
-                return NormalizeNormalPerPixel(nx * half(triW.x) + ny * half(triW.y) + nz * half(triW.z));
+                half3 accum = half3(0, 0, 0);
+                if (triW.x > 0.01)
+                {
+                    half3 tnx = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(tex, samp, uvX, dXdx, dXdy), bumpScale);
+                    accum += half3(geomNormalWS.x, tnx.y + geomNormalWS.y, tnx.x + geomNormalWS.z) * half(triW.x);
+                }
+                if (triW.y > 0.01)
+                {
+                    half3 tny = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(tex, samp, uvY, dYdx, dYdy), bumpScale);
+                    accum += half3(tny.x + geomNormalWS.x, geomNormalWS.y, tny.y + geomNormalWS.z) * half(triW.y);
+                }
+                if (triW.z > 0.01)
+                {
+                    half3 tnz = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(tex, samp, uvZ, dZdx, dZdy), bumpScale);
+                    accum += half3(tnz.x + geomNormalWS.x, tnz.y + geomNormalWS.y, geomNormalWS.z) * half(triW.z);
+                }
+                return NormalizeNormalPerPixel(accum);
             }
 
             half3 LightingTactileDirect(BRDFData brdfData, Light light, half3 normalWS, half3 viewDirWS)
@@ -374,25 +422,26 @@ Shader "Seamkeep/TactileEnvironment"
                 half3 albedo = baseSample.rgb * _BaseColor.rgb;
 
                 // 2. World-Space Macro Roughness & Albedo Warmth Breakup (eliminates dead uniform plastic surfaces!)
-                half macroNoise = half(EnvMacroFbm(input.positionWS));
-                half macroSigned = (macroNoise - 0.5h) * 2.0h;
-                smoothness = saturate(smoothness + macroSigned * _MacroRoughnessVar);
-                albedo *= (1.0h + macroSigned * _MacroAlbedoVar);
+                if (_MacroRoughnessVar > 0.0005h || _MacroAlbedoVar > 0.0005h)
+                {
+                    half macroNoise = half(EnvMacroFbm(input.positionWS));
+                    half macroSigned = (macroNoise - 0.5h) * 2.0h;
+                    smoothness = saturate(smoothness + macroSigned * _MacroRoughnessVar);
+                    albedo *= (1.0h + macroSigned * _MacroAlbedoVar);
+                }
 
-                // 3. Ultra-Subtle Anti-Aliased World-Space Micro-Grain Normal (<= 0.12 — spotless walls, tactile wood!)
+                // 3. Ultra-Subtle Anti-Aliased World-Space Micro-Grain Normal (analytic gradient, 4x fewer 3D hashes!)
                 if (_MicroNormalStrength > 0.0005h)
                 {
                     float3 mp = input.positionWS * _MicroGrainScale;
                     float fw = length(fwidth(mp));
                     float aa = saturate(1.0 - smoothstep(0.35, 1.40, fw));
-                    const float e = 0.08;
-                    float g0 = EnvValueNoise3D(mp);
-                    float gx = (EnvValueNoise3D(mp + float3(e, 0, 0)) - g0) / e;
-                    float gy = (EnvValueNoise3D(mp + float3(0, e, 0)) - g0) / e;
-                    float gz = (EnvValueNoise3D(mp + float3(0, 0, e)) - g0) / e;
-                    float3 grad = float3(gx, gy, gz);
-                    grad -= float3(normalWS) * dot(grad, float3(normalWS));
-                    normalWS = NormalizeNormalPerPixel(normalWS - half3(grad) * (_MicroNormalStrength * half(aa)));
+                    if (aa > 0.01)
+                    {
+                        float3 grad = EnvValueNoise3DGrad(mp).yzw;
+                        grad -= float3(normalWS) * dot(grad, float3(normalWS));
+                        normalWS = NormalizeNormalPerPixel(normalWS - half3(grad) * (_MicroNormalStrength * half(aa)));
+                    }
                 }
 
                 // 4. Populate URP 17 InputData & SurfaceData

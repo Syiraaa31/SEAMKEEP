@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using Seamkeep.CameraFX;
 using Seamkeep.Core;
+using Seamkeep.Gameplay;
 using Seamkeep.Player;
+using Seamkeep.UI;
 using Seamkeep.World;
 using Unity.Cinemachine;
 using Unity.Cinemachine.TargetTracking;
@@ -58,9 +60,13 @@ namespace Seamkeep.Editor
         private const string InputActionsPath = "Assets/InputSystem_Actions.inputactions";
 
         private const string PrefCapturePending = "Seamkeep_4R15A_CapturePending";
+        private const string PrefCaptureUiPending = "Seamkeep_4R15B_CaptureUiPending";
         private static bool _captureActive;
+        private static bool _captureUiMode;
         private static float _captureTimer;
         private static int _captureStep;
+        private static int _captureWaitFrames;
+        private static string _captureUiOutPath;
 
         static SeamkeepLookDevSetup()
         {
@@ -102,7 +108,14 @@ namespace Seamkeep.Editor
                 "bedroom.stitch.fort_flap",
                 "zone.bedroom",
                 SeamRoadmapPillar.CoreTraversal_4B3,
-                "Attach to torn fabric bridges, cardboard flaps, or frayed toys.");
+                "Attach to torn fabric bridges, cardboard flaps, or frayed toys.",
+                (go, sock) =>
+                {
+                    SphereCollider trig = go.AddComponent<SphereCollider>();
+                    trig.isTrigger = true;
+                    trig.radius = 1.25f;
+                    trig.center = new Vector3(0f, 0.55f, 0f);
+                });
 
             CreateSocketPrefab<SeamThreadAnchorSocket>(
                 "PF_Socket_ThreadAnchor",
@@ -119,6 +132,11 @@ namespace Seamkeep.Editor
                 "Calm sit spot ('Duduk & Menikmati Suasana') with camera framing anchor.",
                 (go, sock) =>
                 {
+                    SphereCollider trig = go.AddComponent<SphereCollider>();
+                    trig.isTrigger = true;
+                    trig.radius = 1.35f;
+                    trig.center = new Vector3(0f, 0.55f, 0f);
+
                     GameObject seat = new GameObject("SeatAnchor");
                     seat.transform.SetParent(go.transform, false);
                     seat.transform.localPosition = Vector3.zero;
@@ -444,6 +462,30 @@ namespace Seamkeep.Editor
             }
 
             EditorApplication.update += CaptureTick;
+        }
+
+        [MenuItem("Tools/Seamkeep/LookDev/6. Capture 4R-1.5B Clean Diegetic UI Render (PlayMode)", false, 15)]
+        public static void StartPlayModeCleanUiCapture()
+        {
+            if (EditorSceneManager.GetActiveScene().path != LookDevScenePath)
+            {
+                if (!File.Exists(Path.Combine(GetProjectRoot(), LookDevScenePath)))
+                {
+                    Debug.LogError($"[Seamkeep LookDev] Scene '{LookDevScenePath}' not found.");
+                    return;
+                }
+                EditorSceneManager.OpenScene(LookDevScenePath, OpenSceneMode.Single);
+            }
+
+            EditorPrefs.SetBool(PrefCaptureUiPending, true);
+            if (EditorApplication.isPlaying)
+            {
+                BeginUiCapture();
+            }
+            else
+            {
+                EditorApplication.isPlaying = true;
+            }
         }
 
         // =====================================================================
@@ -972,7 +1014,7 @@ namespace Seamkeep.Editor
                         SetPropBool(settings, "Downsample", true);
                         SetPropBool(settings, "AfterOpaque", true);
                         SetPropInt(settings, "Source", 0);          // Depth = 0 -> SPOTLESS sunlit walls, zero bump smudges!
-                        SetPropInt(settings, "NormalSamples", 2);   // High reconstructed depth normals
+                        SetPropInt(settings, "NormalSamples", 1);   // Medium 3-tap depth normal (spotless + faster GPU fill!)
                         SetPropFloat(settings, "Intensity", 0.36f);
                         SetPropFloat(settings, "DirectLightingStrength", 0.40f);
                         SetPropFloat(settings, "Radius", 0.22f);    // Tight 14 cm doll-scale contact creases!
@@ -997,12 +1039,18 @@ namespace Seamkeep.Editor
                 AssetDatabase.CreateAsset(profile, LookDevProfilePath);
             }
 
-            if (!profile.TryGet(out Tonemapping tonemap)) tonemap = profile.Add<Tonemapping>(overrides: true);
+            // Prune any broken null component entries before persisting sub-assets!
+            for (int i = profile.components.Count - 1; i >= 0; i--)
+            {
+                if (profile.components[i] == null) profile.components.RemoveAt(i);
+            }
+
+            Tonemapping tonemap = GetOrAddPersistentOverride<Tonemapping>(profile);
             tonemap.active = true;
             tonemap.mode.overrideState = true;
             tonemap.mode.value = TonemappingMode.ACES;
 
-            if (!profile.TryGet(out SplitToning split)) split = profile.Add<SplitToning>(overrides: true);
+            SplitToning split = GetOrAddPersistentOverride<SplitToning>(profile);
             split.active = true;
             split.highlights.overrideState = true;
             split.highlights.value = new Color(1.00f, 0.95f, 0.87f, 1.0f); // Warm sunlit golden highlights
@@ -1011,7 +1059,7 @@ namespace Seamkeep.Editor
             split.balance.overrideState = true;
             split.balance.value = 6.0f;
 
-            if (!profile.TryGet(out Bloom bloom)) bloom = profile.Add<Bloom>(overrides: true);
+            Bloom bloom = GetOrAddPersistentOverride<Bloom>(profile);
             bloom.active = true;
             bloom.threshold.overrideState = true;
             bloom.threshold.value = 1.10f;
@@ -1020,9 +1068,9 @@ namespace Seamkeep.Editor
             bloom.scatter.overrideState = true;
             bloom.scatter.value = 0.72f;
             bloom.highQualityFiltering.overrideState = true;
-            bloom.highQualityFiltering.value = true;
+            bloom.highQualityFiltering.value = false; // Fast smooth bloom at 144 Hz on RTX 2050!
 
-            if (!profile.TryGet(out ColorAdjustments colorAdj)) colorAdj = profile.Add<ColorAdjustments>(overrides: true);
+            ColorAdjustments colorAdj = GetOrAddPersistentOverride<ColorAdjustments>(profile);
             colorAdj.active = true;
             colorAdj.postExposure.overrideState = true;
             colorAdj.postExposure.value = 0.08f;
@@ -1031,30 +1079,46 @@ namespace Seamkeep.Editor
             colorAdj.saturation.overrideState = true;
             colorAdj.saturation.value = 6.0f;
 
-            if (!profile.TryGet(out Vignette vignette)) vignette = profile.Add<Vignette>(overrides: true);
+            Vignette vignette = GetOrAddPersistentOverride<Vignette>(profile);
             vignette.active = true;
             vignette.intensity.overrideState = true;
             vignette.intensity.value = 0.10f;
             vignette.smoothness.overrideState = true;
             vignette.smoothness.value = 0.50f;
 
-            if (!profile.TryGet(out DepthOfField dof)) dof = profile.Add<DepthOfField>(overrides: true);
+            DepthOfField dof = GetOrAddPersistentOverride<DepthOfField>(profile);
             dof.active = true;
             dof.mode.overrideState = true;
-            dof.mode.value = DepthOfFieldMode.Bokeh;
-            dof.focusDistance.overrideState = true;
-            dof.focusDistance.value = 4.2f;
-            dof.focalLength.overrideState = true;
-            dof.focalLength.value = 42.0f;
-            dof.aperture.overrideState = true;
-            dof.aperture.value = 3.2f;
-            dof.bladeCount.overrideState = true;
-            dof.bladeCount.value = 6;
-            dof.bladeCurvature.overrideState = true;
-            dof.bladeCurvature.value = 1.0f;
+            dof.mode.value = DepthOfFieldMode.Gaussian; // Calibrated smooth Gaussian (default SoftGaussian — 144 Hz, zero pop!)
+            dof.gaussianStart.overrideState = true;
+            dof.gaussianStart.value = 12.2f;
+            dof.gaussianEnd.overrideState = true;
+            dof.gaussianEnd.value = 34.2f;
+            dof.gaussianMaxRadius.overrideState = true;
+            dof.gaussianMaxRadius.value = 0.72f;
+            dof.highQualitySampling.overrideState = true;
+            dof.highQualitySampling.value = false;
 
             EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
             return profile;
+        }
+
+        private static T GetOrAddPersistentOverride<T>(VolumeProfile profile) where T : VolumeComponent
+        {
+            if (!profile.TryGet(out T comp) || comp == null)
+            {
+                comp = profile.Add<T>(overrides: true);
+            }
+
+            comp.hideFlags = HideFlags.HideInHierarchy;
+            if (!AssetDatabase.Contains(comp))
+            {
+                AssetDatabase.AddObjectToAsset(comp, profile);
+            }
+
+            EditorUtility.SetDirty(comp);
+            return comp;
         }
 
         private static LightingSettings EnsureLookDevLightingSettings()
@@ -1527,10 +1591,10 @@ namespace Seamkeep.Editor
             SeamDollAnimatorIKRelay ikRelay = dollInstance.GetComponent<SeamDollAnimatorIKRelay>() ?? dollInstance.AddComponent<SeamDollAnimatorIKRelay>();
             ikRelay.Bind(bridge);
 
-            SeamStudioHud hud = playerRoot.AddComponent<SeamStudioHud>();
-            SerializedObject hudSo = new SerializedObject(hud);
-            hudSo.FindProperty("inputReader").objectReferenceValue = inputReader;
-            hudSo.ApplyModifiedPropertiesWithoutUndo();
+            SeamInteractionSensor interactionSensor = playerRoot.AddComponent<SeamInteractionSensor>();
+            SerializedObject sensorSo = new SerializedObject(interactionSensor);
+            sensorSo.FindProperty("inputReader").objectReferenceValue = inputReader;
+            sensorSo.ApplyModifiedPropertiesWithoutUndo();
 
             SeamDollSoulFX soulFx = playerRoot.AddComponent<SeamDollSoulFX>();
             SerializedObject soulSo = new SerializedObject(soulFx);
@@ -1568,9 +1632,9 @@ namespace Seamkeep.Editor
             AssignAudioArray(so.FindProperty("cardboardSteps"), "SFX_Step_Cardboard_01", "SFX_Step_Cardboard_02", "SFX_Step_Cardboard_03");
             AssignAudioArray(so.FindProperty("clothSteps"), "SFX_Step_Cloth_01", "SFX_Step_Cloth_02", "SFX_Step_Cloth_03");
             AssignAudioArray(so.FindProperty("paperSteps"), "SFX_Step_Paper_01", "SFX_Step_Paper_02", "SFX_Step_Paper_03");
-            so.FindProperty("jumpPuffClip").objectReferenceValue = LoadSfx("SFX_Jump_ClothPuff");
-            so.FindProperty("landThumpClip").objectReferenceValue = LoadSfx("SFX_Land_SoftThump");
-            so.FindProperty("ledgeRustleClip").objectReferenceValue = LoadSfx("SFX_Ledge_ClothRustle");
+            so.FindProperty("jumpPuffClip").objectReferenceValue = LoadSfx("SFX_Doll_JumpPuff");
+            so.FindProperty("landThumpClip").objectReferenceValue = LoadSfx("SFX_Doll_LandThump");
+            so.FindProperty("ledgeRustleClip").objectReferenceValue = LoadSfx("SFX_Doll_LedgeRustle");
             so.FindProperty("pushWoodScrapeLoop").objectReferenceValue = LoadSfx("SFX_Push_WoodScrape_Loop");
             so.ApplyModifiedPropertiesWithoutUndo();
         }
@@ -1715,14 +1779,23 @@ namespace Seamkeep.Editor
         // =====================================================================
         private static void OnPlayModeStateChanged(PlayModeStateChange state)
         {
-            if (state == PlayModeStateChange.EnteredPlayMode && EditorPrefs.GetBool(PrefCapturePending, false))
+            if (state == PlayModeStateChange.EnteredPlayMode)
             {
-                EditorPrefs.DeleteKey(PrefCapturePending);
-                BeginCapture();
+                if (EditorPrefs.GetBool(PrefCaptureUiPending, false))
+                {
+                    EditorPrefs.DeleteKey(PrefCaptureUiPending);
+                    BeginUiCapture();
+                }
+                else if (EditorPrefs.GetBool(PrefCapturePending, false))
+                {
+                    EditorPrefs.DeleteKey(PrefCapturePending);
+                    BeginCapture();
+                }
             }
             else if (state == PlayModeStateChange.ExitingPlayMode)
             {
                 _captureActive = false;
+                _captureUiMode = false;
                 EditorApplication.update -= TickCapture;
             }
         }
@@ -1730,8 +1803,24 @@ namespace Seamkeep.Editor
         private static void BeginCapture()
         {
             _captureActive = true;
+            _captureUiMode = false;
             _captureTimer = 0f;
             _captureStep = 0;
+            EditorApplication.update += TickCapture;
+        }
+
+        private static void BeginUiCapture()
+        {
+            _captureActive = true;
+            _captureUiMode = true;
+            _captureTimer = 0f;
+            _captureStep = 0;
+            _captureWaitFrames = 0;
+            string qaDir = Path.Combine(GetProjectRoot(), "QA_Reports");
+            Directory.CreateDirectory(qaDir);
+            _captureUiOutPath = Path.Combine(qaDir, "phase4r15b_clean_ui_lookdev.png");
+            if (File.Exists(_captureUiOutPath)) File.Delete(_captureUiOutPath);
+            Application.runInBackground = true;
             EditorApplication.update += TickCapture;
         }
 
@@ -1739,6 +1828,12 @@ namespace Seamkeep.Editor
         {
             if (!_captureActive || !EditorApplication.isPlaying) return;
             _captureTimer += Mathf.Min(Time.deltaTime, 0.05f);
+
+            if (_captureUiMode)
+            {
+                TickCleanUiCapture();
+                return;
+            }
 
             // Wait 0.50s so Idle animation & dust motes settle naturally out of bind pose
             if (_captureStep == 0 && _captureTimer >= 0.50f)
@@ -1748,6 +1843,78 @@ namespace Seamkeep.Editor
                 _captureActive = false;
                 EditorApplication.update -= TickCapture;
                 EditorApplication.isPlaying = false;
+            }
+        }
+
+        private static void TickCleanUiCapture()
+        {
+            if (_captureStep == 0 && _captureTimer >= 0.35f)
+            {
+                // Move doll gently beside the real QuietPerch socket (with calibration stage & HDRI sky behind her!)
+                SeamDollController doll = UnityEngine.Object.FindFirstObjectByType<SeamDollController>();
+                SeamQuietPerchSocket perch = UnityEngine.Object.FindFirstObjectByType<SeamQuietPerchSocket>();
+                SeamCameraRigController camRig = UnityEngine.Object.FindFirstObjectByType<SeamCameraRigController>();
+                SeamInteractionSensor sensor = UnityEngine.Object.FindFirstObjectByType<SeamInteractionSensor>();
+                SeamHudController hud = SeamHudController.EnsureCreated();
+
+                if (doll != null && perch != null)
+                {
+                    // Place perch cleanly near foreground stage temporarily (PlayMode-only, never modifies scene on disk!)
+                    perch.transform.position = new Vector3(0.45f, 0.0f, 0.55f);
+                    Physics.SyncTransforms();
+                    doll.TeleportTo(new Vector3(-0.35f, 0.03f, 0.25f), Quaternion.Euler(0f, 45f, 0f));
+                    if (camRig != null) camRig.SetOrbitalYaw(14f);
+                    Physics.SyncTransforms();
+
+                    if (sensor != null) sensor.ForceRefreshFocus();
+                    if (hud != null)
+                    {
+                        hud.SetControlsHintVisible(true);
+                        hud.SnapVisualStateNow();
+                        Canvas.ForceUpdateCanvases();
+                    }
+                }
+
+                _captureStep = 1;
+                _captureWaitFrames = 0;
+                return;
+            }
+
+            if (_captureStep == 1)
+            {
+                _captureWaitFrames++;
+                // Wait 4 rendered frames so Cinemachine + SoftGaussian DoF + Canvas layout settle completely
+                if (_captureWaitFrames >= 4)
+                {
+                    SeamHudController hud = SeamHudController.Instance;
+                    if (hud != null)
+                    {
+                        hud.SnapVisualStateNow();
+                        Canvas.ForceUpdateCanvases();
+                        Vector2 ctrlSize = hud.ControlsPillRect != null ? hud.ControlsPillRect.rect.size : Vector2.zero;
+                        Vector2 promptSize = hud.PromptCardRect != null ? hud.PromptCardRect.rect.size : Vector2.zero;
+                        Debug.Log($"[Seamkeep LookDev] Live UI Layout Check: ControlsPill={ctrlSize.x:F0}x{ctrlSize.y:F0}, InteractionPrompt={promptSize.x:F0}x{promptSize.y:F0}, PromptVisible={hud.IsInteractionPromptVisible}");
+                    }
+
+                    ScreenCapture.CaptureScreenshot(_captureUiOutPath, 2);
+                    _captureStep = 2;
+                    _captureWaitFrames = 0;
+                }
+                return;
+            }
+
+            if (_captureStep == 2)
+            {
+                _captureWaitFrames++;
+                bool fileReady = File.Exists(_captureUiOutPath) && new FileInfo(_captureUiOutPath).Length > 1024;
+                if ((fileReady && _captureWaitFrames >= 3) || _captureWaitFrames >= 45)
+                {
+                    Debug.Log($"[Seamkeep LookDev] Captured live PlayMode Diegetic UI render: '{_captureUiOutPath}' (exists={File.Exists(_captureUiOutPath)}).");
+                    _captureActive = false;
+                    _captureUiMode = false;
+                    EditorApplication.update -= TickCapture;
+                    EditorApplication.isPlaying = false;
+                }
             }
         }
 

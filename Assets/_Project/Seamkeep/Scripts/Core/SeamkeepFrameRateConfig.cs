@@ -52,8 +52,11 @@ namespace Seamkeep.Core
         /// <summary>Current display refresh rate in Hz (0 B GC readout via RefreshRate ratio).</summary>
         public static double MonitorRefreshRateHz => Screen.currentResolution.refreshRateRatio.value;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void InitializeOnPlayModeStartup()
+        /// <summary>
+        /// Loads SeamkeepFrameRateConfig_Default from Resources and applies dynamic Hz-sync.
+        /// Invoked deterministically by SeamGameBootstrap before the first scene loads.
+        /// </summary>
+        public static void InitializeFromResources()
         {
             SeamkeepFrameRateConfig asset = Resources.Load<SeamkeepFrameRateConfig>(ResourcesAssetPath);
             if (asset != null)

@@ -1,3 +1,5 @@
+using System;
+using Seamkeep.Core;
 using UnityEngine;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -20,6 +22,7 @@ namespace Seamkeep.World
     /// Lightweight, 0 B/frame GC (no Update loop), permanently keyed by human-readable
     /// socketId strings so artist environment packs can be swapped or rearranged in Scene View
     /// without ever breaking gameplay systems or Save/Load persistence.
+    /// Automatically registers with SeamWorldStateRegistry and syncs persistent state via SeamSaveService.
     /// </summary>
     public abstract class SeamWorldSocketBase : MonoBehaviour
     {
@@ -40,11 +43,14 @@ namespace Seamkeep.World
         [Header("Scene View Gizmo")]
         [SerializeField] private bool alwaysShowGizmo = true;
 
+        private bool _isWorldFlagCompleted;
+
         public string SocketId => socketId;
         public string HouseZoneId => houseZoneId;
         public SeamRoadmapPillar PillarTag => pillarTag;
         public string DesignerNote => designerNote;
         public bool HasValidSocketId => !string.IsNullOrWhiteSpace(socketId);
+        public bool IsWorldFlagCompleted => _isWorldFlagCompleted;
 
         protected abstract Color GizmoColor { get; }
         protected abstract string GizmoShortLabel { get; }
@@ -56,6 +62,55 @@ namespace Seamkeep.World
             pillarTag = pillar;
             designerNote = note ?? string.Empty;
         }
+
+        protected virtual void OnEnable()
+        {
+            if (!Application.isPlaying) return;
+
+            if (HasValidSocketId)
+            {
+                SeamGameBootstrap.WorldState.RegisterSocket(socketId, this);
+            }
+
+            SeamEventBus.Subscribe<SeamWorldFlagChangedEvent>(HandleWorldFlagChanged);
+            RefreshFromSaveState();
+        }
+
+        protected virtual void OnDisable()
+        {
+            if (!Application.isPlaying) return;
+
+            SeamEventBus.Unsubscribe<SeamWorldFlagChangedEvent>(HandleWorldFlagChanged);
+            if (HasValidSocketId && SeamGameBootstrap.IsInitialized)
+            {
+                SeamGameBootstrap.WorldState.UnregisterSocket(socketId, this);
+            }
+        }
+
+        /// <summary>
+        /// Queries SeamSaveService for this socket's permanent socketId and syncs local state.
+        /// </summary>
+        public void RefreshFromSaveState()
+        {
+            if (!Application.isPlaying || !HasValidSocketId) return;
+            bool completed = SeamGameBootstrap.SaveService.HasFlag(socketId);
+            _isWorldFlagCompleted = completed;
+            OnWorldFlagSynced(completed);
+        }
+
+        private void HandleWorldFlagChanged(SeamWorldFlagChangedEvent evt)
+        {
+            if (!HasValidSocketId) return;
+            if (!string.Equals(evt.flagId, socketId.Trim(), StringComparison.OrdinalIgnoreCase)) return;
+
+            _isWorldFlagCompleted = evt.value;
+            OnWorldFlagSynced(evt.value);
+        }
+
+        /// <summary>
+        /// Override in concrete sockets to update persistent visuals/state when the matching save flag changes.
+        /// </summary>
+        protected virtual void OnWorldFlagSynced(bool completed) { }
 
         protected virtual void DrawSocketGizmoGeometry(bool selected)
         {

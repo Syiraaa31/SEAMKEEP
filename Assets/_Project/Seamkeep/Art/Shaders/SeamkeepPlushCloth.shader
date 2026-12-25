@@ -198,8 +198,8 @@ Shader "Seamkeep/PlushCloth"
                 return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
             }
 
-            // Evaluates soft cotton/felt, knit wool, or fine twill denim height in [0, 1]
-            float EvalClothWeaveHeight(float2 uv, half style)
+            // Evaluates soft cotton/felt, knit wool, or fine twill denim height in [0, 1] + analytic tangent gradient (9x less ALU than 3-tap finite diff!)
+            void EvalClothWeaveAxis(float2 uv, half style, out float h, out float2 grad)
             {
                 // Subtle hand-loomed fiber wander so cloth never reads as digital grid
                 float n1 = PlushValueNoise2D(uv * 0.23 + 3.1);
@@ -214,31 +214,56 @@ Shader "Seamkeep/PlushCloth"
                     float2 cell = floor(p);
                     float2 f = frac(p);
                     float checker = fmod(abs(cell.x + cell.y), 2.0);
+                    float warpGain = lerp(0.72, 1.0, checker);
+                    float weftGain = lerp(1.0, 0.72, checker);
                     float warp = 0.5 - 0.5 * cos(f.x * TWO_PI);
                     float weft = 0.5 - 0.5 * cos(f.y * TWO_PI);
-                    float overWarp = lerp(0.72, 1.0, checker) * warp;
-                    float overWeft = lerp(1.0, 0.72, checker) * weft;
+                    float overWarp = warpGain * warp;
+                    float overWeft = weftGain * weft;
                     float crossWeave = max(overWarp, overWeft);
-                    return lerp(crossWeave, feltFuzz, 0.62);
+                    h = lerp(crossWeave, feltFuzz, 0.62);
+
+                    float dwarp = warpGain * (0.5 * TWO_PI * sin(f.x * TWO_PI));
+                    float dweft = weftGain * (0.5 * TWO_PI * sin(f.y * TWO_PI));
+                    grad = (overWarp >= overWeft) ? float2(dwarp * 0.38, 0.0) : float2(0.0, dweft * 0.38);
                 }
                 else if (style < 1.5h)
                 {
                     // Style 1: Soft cozy knit wool fleece (beanie cuff, scarf, pom-pom)
                     float2 kp = p * float2(0.78, 0.58);
-                    float vShift = abs(frac(kp.x) - 0.5) * 0.65;
+                    float fx = frac(kp.x);
+                    float vShift = abs(fx - 0.5) * 0.65;
+                    float dvShiftDx = (fx >= 0.5 ? 0.65 : -0.65) * 0.78;
                     float rib = 0.5 + 0.5 * sin(kp.x * TWO_PI);
-                    float loop = 0.5 + 0.5 * sin((kp.y + vShift) * TWO_PI);
+                    float loopPhase = (kp.y + vShift) * TWO_PI;
+                    float loop = 0.5 + 0.5 * sin(loopPhase);
                     float knit = rib * 0.52 + loop * 0.48;
-                    return lerp(knit, feltFuzz, 0.56);
+                    h = lerp(knit, feltFuzz, 0.56);
+
+                    float dribDx = (0.5 * TWO_PI * 0.78) * cos(kp.x * TWO_PI);
+                    float dloopBase = (0.5 * TWO_PI) * cos(loopPhase);
+                    grad = float2(
+                        (0.52 * dribDx + 0.48 * dloopBase * dvShiftDx) * 0.44,
+                        (0.48 * dloopBase * 0.58) * 0.44);
                 }
                 else
                 {
                     // Style 2: Fine soft brushed denim twill / fine-gauge knit
-                    float diagA = 0.5 + 0.5 * sin((p.x + p.y * 0.75) * TWO_PI);
-                    float diagB = 0.5 + 0.5 * sin((p.x - p.y * 0.75) * TWO_PI);
+                    float phaseA = (p.x + p.y * 0.75) * TWO_PI;
+                    float phaseB = (p.x - p.y * 0.75) * TWO_PI;
+                    float diagA = 0.5 + 0.5 * sin(phaseA);
+                    float diagB = 0.5 + 0.5 * sin(phaseB);
                     float twill = diagA * 0.62 + diagB * 0.38;
-                    return lerp(twill, feltFuzz, 0.58);
+                    h = lerp(twill, feltFuzz, 0.58);
+
+                    float dA = (0.5 * TWO_PI) * cos(phaseA);
+                    float dB = (0.5 * TWO_PI) * cos(phaseB);
+                    grad = float2(
+                        (0.62 * dA + 0.38 * dB) * 0.42,
+                        (0.62 * 0.75 * dA - 0.38 * 0.75 * dB) * 0.42);
                 }
+
+                grad = clamp(grad, -1.5, 1.5) * 0.45;
             }
 
             void EvalTriplanarWeave(
@@ -247,9 +272,13 @@ Shader "Seamkeep/PlushCloth"
                 out float3 bumpOS,
                 out half weaveValue)
             {
-                float3 absN = abs(normalOS);
-                float3 w = pow(max(absN, 1e-4), 4.0);
-                w /= max(w.x + w.y + w.z, 1e-4);
+                bumpOS = float3(0.0, 0.0, 0.0);
+                weaveValue = 0.5h;
+
+                if (_WeaveNormalStrength <= 0.0005h && _WeaveColorVar <= 0.0005h)
+                {
+                    return;
+                }
 
                 float2 uvX = posOS.yz * _WeaveScale;
                 float2 uvY = posOS.xz * _WeaveScale;
@@ -258,31 +287,48 @@ Shader "Seamkeep/PlushCloth"
                 // Derivative-based AA fade so cloth stays silky-smooth with zero moire at any distance
                 float fw = max(length(fwidth(uvX)), max(length(fwidth(uvY)), length(fwidth(uvZ))));
                 float aaFade = saturate(1.0 - smoothstep(0.28, 1.10, fw));
+                if (aaFade <= 0.01)
+                {
+                    return;
+                }
 
-                const float eps = 0.14;
+                float3 absN = abs(normalOS);
+                float3 w = pow(max(absN, 1e-4), 4.0);
+                w /= max(w.x + w.y + w.z, 1e-4);
+
                 half style = _WeaveStyle;
+                float3 accumGrad = float3(0.0, 0.0, 0.0);
+                float accumH = 0.0;
+                float accumW = 0.0;
 
-                float hX = EvalClothWeaveHeight(uvX, style);
-                float hY = EvalClothWeaveHeight(uvY, style);
-                float hZ = EvalClothWeaveHeight(uvZ, style);
+                if (w.x > 0.04)
+                {
+                    float hX; float2 gX;
+                    EvalClothWeaveAxis(uvX, style, hX, gX);
+                    accumGrad += float3(0.0, -gX.x, -gX.y) * w.x;
+                    accumH += hX * w.x;
+                    accumW += w.x;
+                }
+                if (w.y > 0.04)
+                {
+                    float hY; float2 gY;
+                    EvalClothWeaveAxis(uvY, style, hY, gY);
+                    accumGrad += float3(-gY.x, 0.0, -gY.y) * w.y;
+                    accumH += hY * w.y;
+                    accumW += w.y;
+                }
+                if (w.z > 0.04)
+                {
+                    float hZ; float2 gZ;
+                    EvalClothWeaveAxis(uvZ, style, hZ, gZ);
+                    accumGrad += float3(-gZ.x, -gZ.y, 0.0) * w.z;
+                    accumH += hZ * w.z;
+                    accumW += w.z;
+                }
 
-                // Normalized bounded tangent gradients so _WeaveNormalStrength maps directly to real physical tilt!
-                float dXu = clamp((EvalClothWeaveHeight(uvX + float2(eps, 0.0), style) - hX) / eps, -1.5, 1.5) * 0.45;
-                float dXv = clamp((EvalClothWeaveHeight(uvX + float2(0.0, eps), style) - hX) / eps, -1.5, 1.5) * 0.45;
-
-                float dYu = clamp((EvalClothWeaveHeight(uvY + float2(eps, 0.0), style) - hY) / eps, -1.5, 1.5) * 0.45;
-                float dYv = clamp((EvalClothWeaveHeight(uvY + float2(0.0, eps), style) - hY) / eps, -1.5, 1.5) * 0.45;
-
-                float dZu = clamp((EvalClothWeaveHeight(uvZ + float2(eps, 0.0), style) - hZ) / eps, -1.5, 1.5) * 0.45;
-                float dZv = clamp((EvalClothWeaveHeight(uvZ + float2(0.0, eps), style) - hZ) / eps, -1.5, 1.5) * 0.45;
-
-                float3 gradX = float3(0.0, -dXu, -dXv);
-                float3 gradY = float3(-dYu, 0.0, -dYv);
-                float3 gradZ = float3(-dZu, -dZv, 0.0);
-
-                bumpOS = (gradX * w.x + gradY * w.y + gradZ * w.z) * aaFade;
-                float avgH = hX * w.x + hY * w.y + hZ * w.z;
-                weaveValue = half(lerp(0.5, avgH, aaFade));
+                float invW = 1.0 / max(accumW, 1e-4);
+                bumpOS = (accumGrad * invW) * aaFade;
+                weaveValue = half(lerp(0.5, accumH * invW, aaFade));
             }
 
             // Custom Soft Semi-Realism Plush Cloth Direct BRDF (Wrap Diffuse + Warm SSS + Charlie Fuzz + ClearCoat)

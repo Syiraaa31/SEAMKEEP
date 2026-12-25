@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Seamkeep.Core;
+using Seamkeep.Gameplay;
 using Seamkeep.Player;
 using Unity.Cinemachine;
 using Unity.Cinemachine.TargetTracking;
@@ -255,18 +256,17 @@ namespace Seamkeep.Editor
                 AssetDatabase.CreateAsset(profile, PostProfilePath);
             }
 
-            if (!profile.TryGet(out Tonemapping tonemap))
+            for (int i = profile.components.Count - 1; i >= 0; i--)
             {
-                tonemap = profile.Add<Tonemapping>(overrides: true);
+                if (profile.components[i] == null) profile.components.RemoveAt(i);
             }
+
+            Tonemapping tonemap = GetOrAddGymOverride<Tonemapping>(profile);
             tonemap.active = true;
             tonemap.mode.overrideState = true;
             tonemap.mode.value = TonemappingMode.ACES;
 
-            if (!profile.TryGet(out Bloom bloom))
-            {
-                bloom = profile.Add<Bloom>(overrides: true);
-            }
+            Bloom bloom = GetOrAddGymOverride<Bloom>(profile);
             bloom.active = true;
             bloom.threshold.overrideState = true;
             bloom.threshold.value = 1.08f;
@@ -275,10 +275,7 @@ namespace Seamkeep.Editor
             bloom.scatter.overrideState = true;
             bloom.scatter.value = 0.62f;
 
-            if (!profile.TryGet(out ColorAdjustments colorAdj))
-            {
-                colorAdj = profile.Add<ColorAdjustments>(overrides: true);
-            }
+            ColorAdjustments colorAdj = GetOrAddGymOverride<ColorAdjustments>(profile);
             colorAdj.active = true;
             colorAdj.postExposure.overrideState = true;
             colorAdj.postExposure.value = 0.08f;
@@ -287,10 +284,7 @@ namespace Seamkeep.Editor
             colorAdj.saturation.overrideState = true;
             colorAdj.saturation.value = 6f;
 
-            if (!profile.TryGet(out Vignette vignette))
-            {
-                vignette = profile.Add<Vignette>(overrides: true);
-            }
+            Vignette vignette = GetOrAddGymOverride<Vignette>(profile);
             vignette.active = true;
             vignette.intensity.overrideState = true;
             vignette.intensity.value = 0.14f;
@@ -298,6 +292,23 @@ namespace Seamkeep.Editor
             vignette.smoothness.value = 0.45f;
 
             EditorUtility.SetDirty(profile);
+        }
+
+        private static T GetOrAddGymOverride<T>(VolumeProfile profile) where T : VolumeComponent
+        {
+            if (!profile.TryGet(out T comp) || comp == null)
+            {
+                comp = profile.Add<T>(overrides: true);
+            }
+
+            comp.hideFlags = HideFlags.HideInHierarchy;
+            if (!AssetDatabase.Contains(comp))
+            {
+                AssetDatabase.AddObjectToAsset(comp, profile);
+            }
+
+            EditorUtility.SetDirty(comp);
+            return comp;
         }
 
         private static void EnsureDollMaterials()
@@ -568,10 +579,10 @@ namespace Seamkeep.Editor
             }
             ikRelay.Bind(bridge);
 
-            SeamStudioHud hud = playerRoot.AddComponent<SeamStudioHud>();
-            SerializedObject hudSo = new SerializedObject(hud);
-            hudSo.FindProperty("inputReader").objectReferenceValue = inputReader;
-            hudSo.ApplyModifiedPropertiesWithoutUndo();
+            SeamInteractionSensor interactionSensor = playerRoot.AddComponent<SeamInteractionSensor>();
+            SerializedObject sensorSo = new SerializedObject(interactionSensor);
+            sensorSo.FindProperty("inputReader").objectReferenceValue = inputReader;
+            sensorSo.ApplyModifiedPropertiesWithoutUndo();
 
             // Doll Soul Pack: button-eye blink, velocity/jump cloth & pom-pom springs, and pre-allocated dust puffs
             ParticleSystem dustPs = BuildFeetDustParticleSystem(playerRoot.transform);

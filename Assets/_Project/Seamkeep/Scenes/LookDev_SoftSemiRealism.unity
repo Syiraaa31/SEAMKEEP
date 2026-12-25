@@ -1578,11 +1578,11 @@ GameObject:
   - component: {fileID: 460560364}
   - component: {fileID: 460560362}
   - component: {fileID: 460560370}
-  - component: {fileID: 460560369}
   - component: {fileID: 460560368}
   - component: {fileID: 460560367}
   - component: {fileID: 460560366}
   - component: {fileID: 460560365}
+  - component: {fileID: 460560372}
   m_Layer: 0
   m_Name: Player_SeamDoll
   m_TagString: Player
@@ -1682,9 +1682,9 @@ MonoBehaviour:
   - {fileID: 8300000, guid: dd40f96377057aa4ab6dc7b046c7368b, type: 3}
   - {fileID: 8300000, guid: dc9c58c78bf8dee4983b4371e5adad5a, type: 3}
   - {fileID: 8300000, guid: 0e599fe597ef8dc4f9e4e0de8af73fa1, type: 3}
-  jumpPuffClip: {fileID: 0}
-  landThumpClip: {fileID: 0}
-  ledgeRustleClip: {fileID: 0}
+  jumpPuffClip: {fileID: 8300000, guid: 1fc32e1598d2a9c4bb9b0bc79f93a580, type: 3}
+  landThumpClip: {fileID: 8300000, guid: edc13261230fb334881c5fe153b179b9, type: 3}
+  ledgeRustleClip: {fileID: 8300000, guid: 289ce447d0d397b4ba0dd012353005bc, type: 3}
   pushWoodScrapeLoop: {fileID: 8300000, guid: b85f0b968a60cd749a5d643d3ffd1091, type: 3}
   footstepBaseVolume: 0.42
   actionBaseVolume: 0.56
@@ -1911,19 +1911,6 @@ MonoBehaviour:
   pomStiffness: 78
   pomDamping: 8.2
   pomMaxBounceAngle: 26
---- !u!114 &460560369
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 460560361}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3e5122e46d210f14eb111b41a6cc3fb1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  inputReader: {fileID: 460560364}
 --- !u!114 &460560370
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1974,6 +1961,27 @@ CharacterController:
   m_SkinWidth: 0.03
   m_MinMoveDistance: 0.001
   m_Center: {x: 0, y: 0.7, z: 0}
+--- !u!114 &460560372
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 460560361}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 239d4d8d95ca3394ead665ad3f7e5e63, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  detectionRadius: 2.65
+  verticalOffset: 0.72
+  interactionMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  inputReader: {fileID: 460560364}
+  priorityWeight: 10
+  distancePenalty: 2.5
+  forwardAlignmentBonus: 3.5
 --- !u!1001 &462303712
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -3472,18 +3480,19 @@ MonoBehaviour:
   focusTarget: {fileID: 460560363}
   targetLocalOffset: {x: 0, y: 0.95, z: 0}
   postProcessVolume: {fileID: 1120118161}
+  qualityMode: 1
+  syncWithPlayerSettings: 1
   focusSmoothSpeed: 12
   minFocusDistance: 0.65
   maxFocusDistance: 40
-  preferBokeh: 1
-  bokehMinFpsThreshold: 90
+  gaussianSharpMargin: 8
+  gaussianFarBlurSpan: 22
+  gaussianMaxRadius: 0.72
+  gaussianHighQualitySampling: 0
   bokehFocalLength: 42
   bokehAperture: 3.2
   bokehBladeCount: 6
   bokehBladeCurvature: 1
-  gaussianSharpMargin: 8.5
-  gaussianFarBlurSpan: 22
-  gaussianMaxRadius: 0.85
 --- !u!114 &1300805455
 MonoBehaviour:
   m_ObjectHideFlags: 0

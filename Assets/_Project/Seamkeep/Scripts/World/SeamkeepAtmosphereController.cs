@@ -25,7 +25,6 @@ namespace Seamkeep.World
         [SerializeField] private SeamkeepMoodPreset rainPreset;
         [SerializeField] private SeamkeepMoodKind initialMood = SeamkeepMoodKind.Evening;
         [SerializeField] private float transitionSpeed = 3.2f;
-        [SerializeField] private bool showMoodBadge = true;
 
         [Header("Scene Lights (Strict <= 1 Dir + <= 2 Local Shadow Casters)")]
         [SerializeField] private Light sunDirectionalLight;
@@ -104,19 +103,12 @@ namespace Seamkeep.World
         private MaterialPropertyBlock _rainMpb;
         private Camera _mainCam;
 
-        // Cached minimal corner badge GUI (0 GC)
-        private GUIContent[] _badgeContents;
-        private GUIStyle _badgeStyle;
-        private static readonly Color BadgeBg = new Color(0.11f, 0.10f, 0.09f, 0.72f);
-        private static readonly Color BadgeBorder = new Color(0.92f, 0.84f, 0.70f, 0.26f);
-
         public SeamkeepMoodKind CurrentMood => _currentMood;
 
         private void Awake()
         {
             _skyMpb = new MaterialPropertyBlock();
             _rainMpb = new MaterialPropertyBlock();
-            BuildBadgeContents();
             CacheVolumeOverrides();
         }
 
@@ -158,43 +150,6 @@ namespace Seamkeep.World
             ApplyCurrentStateToScene();
         }
 
-        private void OnGUI()
-        {
-            if (!showMoodBadge || _badgeContents == null)
-            {
-                return;
-            }
-
-            if (_badgeStyle == null)
-            {
-                _badgeStyle = new GUIStyle(GUI.skin.label)
-                {
-                    alignment = TextAnchor.MiddleCenter,
-                    fontSize = 13,
-                    fontStyle = FontStyle.Normal,
-                    wordWrap = false
-                };
-                _badgeStyle.normal.textColor = new Color(0.96f, 0.92f, 0.84f, 0.96f);
-            }
-
-            int idx = Mathf.Clamp((int)_currentMood, 0, _badgeContents.Length - 1);
-            const float w = 236f;
-            const float h = 28f;
-            float x = Screen.width - w - 16f;
-            const float y = 14f;
-            Rect bgRect = new Rect(x, y, w, h);
-            Rect borderRect = new Rect(x - 1f, y - 1f, w + 2f, h + 2f);
-
-            Color prev = GUI.color;
-            GUI.color = BadgeBorder;
-            GUI.DrawTexture(borderRect, Texture2D.whiteTexture);
-            GUI.color = BadgeBg;
-            GUI.DrawTexture(bgRect, Texture2D.whiteTexture);
-            GUI.color = prev;
-
-            GUI.Label(bgRect, _badgeContents[idx], _badgeStyle);
-        }
-
         public void SetMood(SeamkeepMoodKind kind, bool immediate = false)
         {
             SeamkeepMoodPreset preset = ResolvePreset(kind);
@@ -217,6 +172,8 @@ namespace Seamkeep.World
                 _initialized = true;
                 ApplyCurrentStateToScene();
             }
+
+            SeamEventBus.Publish(new SeamMoodChangedEvent((int)kind, preset.displayBadge));
         }
 
         private SeamkeepMoodPreset ResolvePreset(SeamkeepMoodKind kind)
@@ -243,21 +200,6 @@ namespace Seamkeep.World
             else if (kb.f6Key.wasPressedThisFrame) SetMood(SeamkeepMoodKind.Evening, immediate: false);
             else if (kb.f7Key.wasPressedThisFrame) SetMood(SeamkeepMoodKind.Night, immediate: false);
             else if (kb.f8Key.wasPressedThisFrame) SetMood(SeamkeepMoodKind.Rain, immediate: false);
-        }
-
-        private void BuildBadgeContents()
-        {
-            string m0 = morningPreset != null ? morningPreset.displayBadge : "Pagi \u00B7 Morning";
-            string m1 = eveningPreset != null ? eveningPreset.displayBadge : "Sore \u00B7 Evening";
-            string m2 = nightPreset != null ? nightPreset.displayBadge : "Malam \u00B7 Night";
-            string m3 = rainPreset != null ? rainPreset.displayBadge : "Hujan \u00B7 Rain";
-            _badgeContents = new[]
-            {
-                new GUIContent(m0 + "  [F5\u2013F8]"),
-                new GUIContent(m1 + "  [F5\u2013F8]"),
-                new GUIContent(m2 + "  [F5\u2013F8]"),
-                new GUIContent(m3 + "  [F5\u2013F8]"),
-            };
         }
 
         private void CacheVolumeOverrides()

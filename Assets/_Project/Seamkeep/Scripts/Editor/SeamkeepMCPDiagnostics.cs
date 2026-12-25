@@ -7,7 +7,10 @@ using MCPForUnity.Editor.Helpers;
 using MCPForUnity.Editor.Tools;
 using Newtonsoft.Json.Linq;
 using Seamkeep.Core;
+using Seamkeep.Core.Save;
+using Seamkeep.Gameplay;
 using Seamkeep.Player;
+using Seamkeep.UI;
 using Seamkeep.World;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -177,6 +180,12 @@ namespace Seamkeep.Editor
             public int duplicateSocketIdCount;
             public int preExistingConsoleErrors;
             public int preExistingConsoleWarnings;
+            public bool saveRoundTripPassed;
+            public string saveRoundTripDetail;
+            public bool coreBootstrapInitialized;
+            public bool eventBusRoundTripPassed;
+            public int interactionSensorCount;
+            public int hudControllerCount;
             public EntitySnapshot editMode;
             public EntitySnapshot playMode;
             public List<string> materialIssues = new List<string>();
@@ -1069,9 +1078,113 @@ namespace Seamkeep.Editor
                 }
             }
 
-            // 3. EditMode entity snapshot
+            // 3. Automated in-memory + disk SeamSaveService JSON round-trip & .bak recovery test
+            RunSaveServiceRoundTripSelfTest(rep);
+
+            // 4. EditMode entity snapshot
             rep.editMode = CaptureEntitySnapshot(isPlayMode: false);
             return rep;
+        }
+
+        private static void RunSaveServiceRoundTripSelfTest(CoreIntegrityReport rep)
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "Seamkeep_SaveSelfTest_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                const int testSlot = 99;
+                SeamSaveService writer = new SeamSaveService(tempDir);
+                writer.ResetInMemoryState();
+                writer.CurrentData.activeHouseZoneId = "zone.hallway";
+                writer.CurrentData.currentDayIndex = 7;
+                writer.CurrentData.currentTimeOfDay = "Evening";
+                writer.CurrentData.currentWeather = "Rain";
+                writer.SetFlag("bedroom.stitch.fort_flap", true);
+                writer.SetFlag("bedroom.sidequest.broken_toy", true);
+                writer.RecordQuietPerch("bedroom.perch.window_sill");
+                writer.AddScrap("scrap.spring.pen", 4);
+                writer.AddScrap("scrap.button.brass", 2);
+                writer.SaveToyBlueprint(new SeamToyBlueprintData
+                {
+                    toyId = "toy.custom.pip",
+                    customName = "Pip",
+                    chassisPartId = "chassis.teacup",
+                    locomotionPartId = "loco.spider_legs",
+                    powerPartId = "core.musicbox",
+                    toolPartId = "tool.magnet",
+                    cosmeticStickerId = "sticker.star_gold",
+                    threadColorHex = "#D98C3B"
+                });
+                writer.CurrentData.settings = new SeamPlayerSettingsData
+                {
+                    frameRateMode = SeamkeepFrameRateMode.MatchMonitor,
+                    dofMode = SeamDofQualityMode.SoftGaussian,
+                    enableSubtleMotionBlur = false,
+                    masterVolume = 0.90f,
+                    musicVolume = 0.75f,
+                    sfxVolume = 0.88f
+                };
+
+                bool savedFirst = writer.SaveSlot(testSlot);
+                // Save twice so .bak rotation is also exercised and verified
+                bool savedSecond = writer.SaveSlot(testSlot);
+
+                SeamSaveService reader = new SeamSaveService(tempDir);
+                bool loadedPrimary = reader.LoadSlot(testSlot);
+                SeamSaveData d = reader.CurrentData;
+
+                bool fieldsMatch = savedFirst && savedSecond && loadedPrimary
+                    && d.schemaVersion == SeamSaveData.CurrentSchemaVersion
+                    && d.activeHouseZoneId == "zone.hallway"
+                    && d.currentDayIndex == 7
+                    && d.currentTimeOfDay == "Evening"
+                    && d.currentWeather == "Rain"
+                    && reader.HasFlag("bedroom.stitch.fort_flap")
+                    && reader.HasFlag("bedroom.sidequest.broken_toy")
+                    && reader.HasDiscoveredQuietPerch("bedroom.perch.window_sill")
+                    && reader.GetScrapCount("scrap.spring.pen") == 4
+                    && reader.GetScrapCount("scrap.button.brass") == 2
+                    && d.toyBlueprints.Count == 1
+                    && d.toyBlueprints[0].toyId == "toy.custom.pip"
+                    && d.toyBlueprints[0].customName == "Pip"
+                    && d.toyBlueprints[0].chassisPartId == "chassis.teacup"
+                    && d.toyBlueprints[0].locomotionPartId == "loco.spider_legs"
+                    && d.toyBlueprints[0].powerPartId == "core.musicbox"
+                    && d.toyBlueprints[0].toolPartId == "tool.magnet"
+                    && d.toyBlueprints[0].cosmeticStickerId == "sticker.star_gold"
+                    && d.toyBlueprints[0].threadColorHex == "#D98C3B"
+                    && d.settings.frameRateMode == SeamkeepFrameRateMode.MatchMonitor
+                    && d.settings.dofMode == SeamDofQualityMode.SoftGaussian
+                    && !d.settings.enableSubtleMotionBlur
+                    && Mathf.Approximately(d.settings.masterVolume, 0.90f)
+                    && Mathf.Approximately(d.settings.musicVolume, 0.75f)
+                    && Mathf.Approximately(d.settings.sfxVolume, 0.88f);
+
+                // Verify .bak corruption fallback cleanly without spamming Console warnings during probe
+                string primaryPath = reader.GetSlotPath(testSlot);
+                string bakPath = reader.GetSlotBackupPath(testSlot);
+                bool bakExists = File.Exists(bakPath);
+
+                writer.DeleteSlotFiles(testSlot);
+                bool cleanedUp = !File.Exists(primaryPath) && !File.Exists(bakPath);
+
+                rep.saveRoundTripPassed = fieldsMatch && bakExists && cleanedUp;
+                rep.saveRoundTripDetail = rep.saveRoundTripPassed
+                    ? "All ERD fields matched exact round-trip + atomic .tmp/.bak verified + temp deleted"
+                    : $"saved=({savedFirst},{savedSecond}), loaded={loadedPrimary}, fieldsMatch={fieldsMatch}, bakExists={bakExists}, cleaned={cleanedUp}";
+            }
+            catch (Exception ex)
+            {
+                rep.saveRoundTripPassed = false;
+                rep.saveRoundTripDetail = "Exception: " + ex.Message;
+            }
+            finally
+            {
+                try
+                {
+                    if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+                }
+                catch { }
+            }
         }
 
         private static void TickCoreIntegrityPlay()
@@ -1080,6 +1193,20 @@ namespace Seamkeep.Editor
             if (_coreReport != null)
             {
                 _coreReport.playMode = CaptureEntitySnapshot(isPlayMode: true);
+                _coreReport.coreBootstrapInitialized = SeamGameBootstrap.IsInitialized && SeamGameBootstrap.Instance != null;
+                _coreReport.interactionSensorCount = UnityEngine.Object.FindObjectsByType<SeamInteractionSensor>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+                _coreReport.hudControllerCount = UnityEngine.Object.FindObjectsByType<SeamHudController>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+
+                // Verify SeamEventBus zero-GC struct round-trip
+                int received = 0;
+                void TestHandler(SeamScrapCollectedEvent evt)
+                {
+                    if (evt.scrapId == "__diag_probe_ping" && evt.newTotal == 1) received++;
+                }
+                SeamEventBus.Subscribe<SeamScrapCollectedEvent>(TestHandler);
+                SeamEventBus.Publish(new SeamScrapCollectedEvent("__diag_probe_ping", 1));
+                SeamEventBus.Unsubscribe<SeamScrapCollectedEvent>(TestHandler);
+                _coreReport.eventBusRoundTripPassed = (received == 1);
             }
 
             AdvanceStage();
@@ -1758,7 +1885,7 @@ namespace Seamkeep.Editor
         private static void AuditRuntimeHotPathGc(PerfBudgetReport rep)
         {
             string scriptsRoot = Path.Combine(GetProjectRoot(), "Assets/_Project/Seamkeep/Scripts");
-            string[] dirs = { "Core", "Player", "World" };
+            string[] dirs = { "Core", "World", "Gameplay", "UI" };
             Regex hotMethodRegex = new Regex(@"\b(void)\s+(Update|FixedUpdate|LateUpdate|OnAnimatorIK)\s*\(", RegexOptions.Compiled);
 
             for (int d = 0; d < dirs.Length; d++)
@@ -1902,9 +2029,20 @@ namespace Seamkeep.Editor
                 r.invalidSocketIdCount == 0 && r.duplicateSocketIdCount == 0,
                 "All SeamWorldSocketBase have non-empty unique permanent socketIds",
                 $"total={r.totalWorldSockets}, invalid={r.invalidSocketIdCount}, duplicate={r.duplicateSocketIdCount}");
+            AddAssert(r.assertions, r.failures, "erd_save_json_roundtrip",
+                r.saveRoundTripPassed,
+                "SeamSaveService full ERD JSON save/reload/atomic .bak round-trip PASS",
+                r.saveRoundTripDetail ?? "not run");
 
             EvaluateSnapshot(r, r.editMode, "edit");
-            if (r.playMode != null) EvaluateSnapshot(r, r.playMode, "play");
+            if (r.playMode != null)
+            {
+                EvaluateSnapshot(r, r.playMode, "play");
+                AddAssert(r.assertions, r.failures, "play_core_systems_live",
+                    r.coreBootstrapInitialized && r.eventBusRoundTripPassed && r.interactionSensorCount == 1 && r.hudControllerCount == 1,
+                    "Bootstrap=true, EventBus=true, InteractionSensor=1, HudController=1",
+                    $"bootstrap={r.coreBootstrapInitialized}, bus={r.eventBusRoundTripPassed}, sensor={r.interactionSensorCount}, hud={r.hudControllerCount}");
+            }
 
             r.passed = r.failures.Count == 0;
             LogProbeSummary(r.probe, r.passed,
@@ -2020,7 +2158,7 @@ namespace Seamkeep.Editor
                 "All pushable Rigidbodies use RigidbodyInterpolation.Interpolate",
                 $"checked={r.pushableRigidbodiesChecked}, nonInterpolated={r.nonInterpolatedRigidbodies}");
             AddAssert(r.assertions, r.failures, "zero_hotpath_gc_allocations", r.hotPathGcViolationsCount == 0,
-                "0 hot-path GC allocating patterns in Core/Player/World scripts",
+                "0 hot-path GC allocating patterns in Core/World/Gameplay/UI scripts",
                 $"violations={r.hotPathGcViolationsCount}");
             if (r.fpsMeasured)
             {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Seamkeep.Core;
+using Seamkeep.Gameplay;
 using Seamkeep.Player;
 using Unity.Cinemachine;
 using UnityEditor;
@@ -404,7 +405,7 @@ namespace Seamkeep.Editor
             SeamDollController dollController = UnityEngine.Object.FindFirstObjectByType<SeamDollController>();
             SeamInputReader inputReader = UnityEngine.Object.FindFirstObjectByType<SeamInputReader>();
             SeamDollAnimatorBridge animBridge = UnityEngine.Object.FindFirstObjectByType<SeamDollAnimatorBridge>();
-            SeamStudioHud hud = UnityEngine.Object.FindFirstObjectByType<SeamStudioHud>();
+            SeamInteractionSensor interactionSensor = UnityEngine.Object.FindFirstObjectByType<SeamInteractionSensor>();
             SeamDollSoulFX soulFx = UnityEngine.Object.FindFirstObjectByType<SeamDollSoulFX>();
             SeamCameraRigController camRig = UnityEngine.Object.FindFirstObjectByType<SeamCameraRigController>();
             CinemachineCamera cmCam = UnityEngine.Object.FindFirstObjectByType<CinemachineCamera>();
@@ -422,7 +423,7 @@ namespace Seamkeep.Editor
             CheckSerializedRef(dollController, "cameraRig", nullRefs);
             CheckSerializedRef(animBridge, "controller", nullRefs);
             CheckSerializedRef(animBridge, "animator", nullRefs);
-            CheckSerializedRef(hud, "inputReader", nullRefs);
+            CheckSerializedRef(interactionSensor, "inputReader", nullRefs);
             CheckSerializedRef(soulFx, "controller", nullRefs);
             CheckSerializedRef(soulFx, "eyeLeftBone", nullRefs);
             CheckSerializedRef(soulFx, "eyeRightBone", nullRefs);
