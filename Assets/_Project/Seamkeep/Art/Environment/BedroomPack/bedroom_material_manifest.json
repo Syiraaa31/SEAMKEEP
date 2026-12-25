@@ -1,0 +1,1922 @@
+{
+  "packName": "CosmicKidsBedroom",
+  "source": "BlenderKit",
+  "assetBaseId": "82749d70-8cdd-4be0-b79f-6d999a1ec6bf",
+  "author": "nova 3d blender",
+  "license": "BlenderKit Royalty Free License (Free Asset)",
+  "objectCount": 81,
+  "totalTriangles": 166252,
+  "maxTexturePx": 1024,
+  "materials": {
+    "MAT_Curtain_BlueOmbre": {
+      "cleanName": "MAT_Curtain_BlueOmbre",
+      "baseMap": "T_Curtain_BlueOmbre_D.png",
+      "normalMap": "T_Fabric_MicroWeave_N.png",
+      "tiling": [
+        1.0,
+        1.0
+      ],
+      "baseColorSrgb": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "roughness": 0.88,
+      "bumpScale": 0.2,
+      "isPlushCloth": true,
+      "surfaceKind": "Cloth"
+    },
+    "MAT_Prop_Material_015": {
+      "cleanName": "MAT_Prop_Material_015",
+      "baseColorSrgb": [
+        0.8627,
+        0.7725,
+        0.5608
+      ],
+      "metallic": 0.0,
+      "roughness": 0.5
+    },
+    "MAT_Prop_cabinet": {
+      "cleanName": "MAT_Prop_cabinet",
+      "baseColorSrgb": [
+        1.0,
+        0.9743,
+        0.9148
+      ],
+      "metallic": 0.0,
+      "roughness": 0.395
+    },
+    "MAT_Wardrobe_RocketDoodle": {
+      "cleanName": "MAT_Wardrobe_RocketDoodle",
+      "baseMap": "T_Wardrobe_RocketDoodle_D.png",
+      "tiling": [
+        1.0,
+        1.0
+      ],
+      "baseColorSrgb": [
+        0.98,
+        0.97,
+        0.94
+      ],
+      "metallic": 0.0,
+      "roughness": 0.42
+    },
+    "MAT_Bed_DuvetSpaceBlue": {
+      "cleanName": "MAT_Bed_DuvetSpaceBlue",
+      "baseMap": "T_Fabric_SpaceBlue_D.png",
+      "normalMap": "T_Fabric_Wrinkle_N.png",
+      "tiling": [
+        3.5,
+        3.5
+      ],
+      "baseColorSrgb": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "roughness": 0.88,
+      "bumpScale": 0.35,
+      "isPlushCloth": true,
+      "surfaceKind": "Cloth"
+    },
+    "MAT_Glow_CeilingSpot": {
+      "cleanName": "MAT_Glow_CeilingSpot",
+      "baseColorSrgb": [
+        1.0,
+        0.97,
+        0.9
+      ],
+      "metallic": 0.0,
+      "roughness": 0.25,
+      "emissionColor": [
+        1.0,
+        0.93,
+        0.8
+      ],
+      "emissionIntensity": 1.45
+    },
+    "MAT_Prop_metal_cartain": {
+      "cleanName": "MAT_Prop_metal_cartain",
+      "baseColorSrgb": [
+        0.5836,
+        0.5836,
+        0.5836
+      ],
+      "metallic": 1.0,
+      "roughness": 0.25
+    },
+    "MAT_WallArt_SpaceIcons": {
+      "cleanName": "MAT_WallArt_SpaceIcons",
+      "baseMap": "T_Wall_SpaceIconsArt_D.png",
+      "tiling": [
+        1.0,
+        1.0
+      ],
+      "baseColorSrgb": [
+        1.0,
+        0.96,
+        0.88
+      ],
+      "metallic": 0.0,
+      "roughness": 0.45,
+      "emissionColor": [
+        1.0,
+        0.85,
+        0.58
+      ],
+      "emissionIntensity": 0.45
+    },
+    "MAT_Prop_DuckYellow": {
+      "cleanName": "MAT_Prop_DuckYellow",
+      "baseColorSrgb": [
+        0.92,
+        0.63,
+        0.14
+      ],
+      "metallic": 0.0,
+      "roughness": 0.34
+    },
+    "MAT_Prop_nv3d_bunny_chair_color_01": {
+      "cleanName": "MAT_Prop_nv3d_bunny_chair_color_01",
+      "baseColorSrgb": [
+        0.7804,
+        0.8549,
+        0.9216
+      ],
+      "metallic": 0.0,
+      "roughness": 0.5
+    },
+    "MAT_Wall_WarmIvory": {
+      "cleanName": "MAT_Wall_WarmIvory",
+      "baseColorSrgb": [
+        0.95,
+        0.92,
+        0.87
+      ],
+      "metallic": 0.0,
+      "roughness": 0.88
+    },
+    "MAT_Plush_BunnyBlue": {
+      "cleanName": "MAT_Plush_BunnyBlue",
+      "baseColorSrgb": [
+        0.49,
+        0.69,
+        0.81
+      ],
+      "metallic": 0.0,
+      "roughness": 0.92,
+      "isPlushCloth": true,
+      "surfaceKind": "Cloth"
+    },
+    "MAT_Prop_Material_013": {
+      "cleanName": "MAT_Prop_Material_013",
+      "baseColorSrgb": [
+        0.7843,
+        0.8745,
+        0.898
+      ],
+      "metallic": 0.0,
+      "roughness": 0.5
+    },
+    "MAT_Wall_SlateBluePlaster": {
+      "cleanName": "MAT_Wall_SlateBluePlaster",
+      "baseColorSrgb": [
+        0.38,
+        0.51,
+        0.62
+      ],
+      "metallic": 0.0,
+      "roughness": 0.82,
+      "surfaceKind": "Wood"
+    },
+    "MAT_Window_WhitePVC": {
+      "cleanName": "MAT_Window_WhitePVC",
+      "baseColorSrgb": [
+        0.95,
+        0.94,
+        0.91
+      ],
+      "metallic": 0.0,
+      "roughness": 0.32
+    },
+    "MAT_BookPages_Cream": {
+      "cleanName": "MAT_BookPages_Cream",
+      "baseColorSrgb": [
+        0.96,
+        0.93,
+        0.86
+      ],
+      "metallic": 0.0,
+      "roughness": 0.88,
+      "surfaceKind": "Paper"
+    },
+    "MAT_Plush_BunnyTrim": {
+      "cleanName": "MAT_Plush_BunnyTrim",
+      "baseColorSrgb": [
+        0.72,
+        0.8,
+        0.9
+      ],
+      "metallic": 0.0,
+      "roughness": 0.9,
+      "isPlushCloth": true,
+      "surfaceKind": "Cloth"
+    },
+    "MAT_WallArt_Astronaut": {
+      "cleanName": "MAT_WallArt_Astronaut",
+      "baseMap": "T_Wall_AstronautArt_D.png",
+      "tiling": [
+        1.0,
+        1.0
+      ],
+      "baseColorSrgb": [
+        1.0,
+        0.96,
+        0.88
+      ],
+      "metallic": 0.0,
+      "roughness": 0.45,
+      "emissionColor": [
+        1.0,
+        0.85,
+        0.58
+      ],
+      "emissionIntensity": 0.45
+    },
+    "MAT_Prop_Material_016": {
+      "cleanName": "MAT_Prop_Material_016",
+      "baseColorSrgb": [
+        0.8784,
+        0.8431,
+        0.9176
+      ],
+      "metallic": 0.0,
+      "roughness": 0.5
+    },
+    "MAT_Prop_mug_metal": {
+      "cleanName": "MAT_Prop_mug_metal",
+      "baseColorSrgb": [
+        0.7471,
+        0.7471,
+        0.7471
+      ],
+      "metallic": 1.0,
+      "roughness": 0.1
+    },
+    "MAT_Prop_COLOR_2": {
+      "cleanName": "MAT_Prop_COLOR_2",
+      "baseColorSrgb": [
+        0.9063,
+        0.3957,
+        0.1344
+      ],
+      "metallic": 0.0,
+      "roughness": 0.5
+    },
+    "MAT_Rug_StripedCenter": {
+      "cleanName": "MAT_Rug_StripedCenter",
+      "baseMap": "T_Rug_BlueStripes_D.png",
+      "normalMap": "T_Fabric_MicroWeave_N.png",
+      "tiling": [
+        0.9,
+        0.9
+      ],
+      "baseColorSrgb": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "roughness": 0.9,
+      "bumpScale": 0.35,
+      "isPlushCloth": true,
+      "surfaceKind": "Rug"
+    },
+    "MAT_Glow_WainscotStrip": {
+      "cleanName": "MAT_Glow_WainscotStrip",
+      "baseColorSrgb": [
+        1.0,
+        0.88,
+        0.62
+      ],
+      "metallic": 0.0,
+      "roughness": 0.3,
+      "emissionColor": [
+        1.0,
+        0.76,
+        0.36
+      ],
+      "emissionIntensity": 1.85
+    },
+    "MAT_Furniture_BeechWood": {
+      "cleanName": "MAT_Furniture_BeechWood",
+      "baseMap": "T_Wood_Beech_D.png",
+      "normalMap": "T_Wood_Beech_N.png",
+      "tiling": [
+        1.3,
+        1.3
+      ],
+      "baseColorSrgb": [
+        0.97,
+        0.91,
+        0.82
+      ],
+      "metallic": 0.0,
+      "roughness": 0.4,
+      "bumpScale": 0.25,
+      "surfaceKind": "Wood"
+    },
+    "MAT_Bed_DuvetSpaceCream": {
+      "cleanName": "MAT_Bed_DuvetSpaceCream",
+      "baseMap": "T_Fabric_SpaceCream_D.png",
+      "normalMap": "T_Fabric_Wrinkle_N.png",
+      "tiling": [
+        3.5,
+        3.5
+      ],
+      "baseColorSrgb": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "roughness": 0.86,
+      "bumpScale": 0.35,
+      "isPlushCloth": true,
+      "surfaceKind": "Cloth"
+    },
+    "MAT_Prop_metal_light": {
+      "cleanName": "MAT_Prop_metal_light",
+      "baseColorSrgb": [
+        0.8588,
+        0.8588,
+        0.8588
+      ],
+      "metallic": 1.0,
+      "roughness": 0.5
+    },
+    "MAT_Glow_WallWarmGold": {
+      "cleanName": "MAT_Glow_WallWarmGold",
+      "baseColorSrgb": [
+        1.0,
+        0.9,
+        0.68
+      ],
+      "metallic": 0.0,
+      "roughness": 0.3,
+      "emissionColor": [
+        1.0,
+        0.78,
+        0.4
+      ],
+      "emissionIntensity": 1.65
+    },
+    "MAT_Pillow_StarMustard": {
+      "cleanName": "MAT_Pillow_StarMustard",
+      "normalMap": "T_Fabric_MicroWeave_N.png",
+      "baseColorSrgb": [
+        0.91,
+        0.58,
+        0.22
+      ],
+      "metallic": 0.0,
+      "roughness": 0.9,
+      "bumpScale": 0.25,
+      "isPlushCloth": true,
+      "surfaceKind": "Cloth"
+    },
+    "MAT_Prop_COLOR_1": {
+      "cleanName": "MAT_Prop_COLOR_1",
+      "baseColorSrgb": [
+        0.6584,
+        0.0643,
+        0.0847
+      ],
+      "metallic": 0.0,
+      "roughness": 0.5
+    },
+    "MAT_Cabinet_DenimBlue": {
+      "cleanName": "MAT_Cabinet_DenimBlue",
+      "baseColorSrgb": [
+        0.39,
+        0.52,
+        0.62
+      ],
+      "metallic": 0.0,
+      "roughness": 0.38
+    },
+    "MAT_Floor_WarmOak": {
+      "cleanName": "MAT_Floor_WarmOak",
+      "baseMap": "T_Wood_Beech_D.png",
+      "normalMap": "T_Wood_Beech_N.png",
+      "tiling": [
+        0.3,
+        0.3
+      ],
+      "baseColorSrgb": [
+        0.98,
+        0.9,
+        0.78
+      ],
+      "metallic": 0.0,
+      "roughness": 0.42,
+      "bumpScale": 0.3,
+      "surfaceKind": "Wood"
+    },
+    "MAT_Prop_Material_014": {
+      "cleanName": "MAT_Prop_Material_014",
+      "baseColorSrgb": [
+        0.8392,
+        0.9216,
+        0.6275
+      ],
+      "metallic": 0.0,
+      "roughness": 0.5
+    },
+    "MAT_Cabinet_WarmCream": {
+      "cleanName": "MAT_Cabinet_WarmCream",
+      "baseColorSrgb": [
+        0.8,
+        0.77,
+        0.73
+      ],
+      "metallic": 0.0,
+      "roughness": 0.38
+    },
+    "MAT_Pillow_SpaceBlue": {
+      "cleanName": "MAT_Pillow_SpaceBlue",
+      "baseMap": "T_Fabric_SpaceBlue_D.png",
+      "normalMap": "T_Fabric_Wrinkle_N.png",
+      "tiling": [
+        2.0,
+        2.0
+      ],
+      "baseColorSrgb": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "roughness": 0.88,
+      "bumpScale": 0.35,
+      "isPlushCloth": true,
+      "surfaceKind": "Cloth"
+    },
+    "MAT_Pillow_SpaceDots": {
+      "cleanName": "MAT_Pillow_SpaceDots",
+      "baseMap": "T_Fabric_SpaceDots_D.png",
+      "normalMap": "T_Fabric_Wrinkle_N.png",
+      "tiling": [
+        2.0,
+        2.0
+      ],
+      "baseColorSrgb": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "roughness": 0.86,
+      "bumpScale": 0.3,
+      "isPlushCloth": true,
+      "surfaceKind": "Cloth"
+    },
+    "MAT_Prop_Material_017": {
+      "cleanName": "MAT_Prop_Material_017",
+      "baseColorSrgb": [
+        0.851,
+        0.8275,
+        0.7725
+      ],
+      "metallic": 0.0,
+      "roughness": 0.5
+    },
+    "MAT_Prop_COLOR_3": {
+      "cleanName": "MAT_Prop_COLOR_3",
+      "baseColorSrgb": [
+        0.9063,
+        0.3574,
+        0.4951
+      ],
+      "metallic": 0.0,
+      "roughness": 0.5
+    },
+    "MAT_Prop_chair_black": {
+      "cleanName": "MAT_Prop_chair_black",
+      "baseColorSrgb": [
+        0.1092,
+        0.1092,
+        0.1092
+      ],
+      "metallic": 0.0,
+      "roughness": 0.336
+    },
+    "MAT_Prop_nv3d_bunny_chair": {
+      "cleanName": "MAT_Prop_nv3d_bunny_chair",
+      "baseColorSrgb": [
+        0.3882,
+        0.5255,
+        0.6039
+      ],
+      "metallic": 0.0,
+      "roughness": 0.4
+    },
+    "MAT_Bed_MattressSheet": {
+      "cleanName": "MAT_Bed_MattressSheet",
+      "baseMap": "T_Fabric_SpaceCream_D.png",
+      "normalMap": "T_Fabric_MicroWeave_N.png",
+      "tiling": [
+        9.0,
+        9.0
+      ],
+      "baseColorSrgb": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "roughness": 0.86,
+      "bumpScale": 0.25,
+      "isPlushCloth": true,
+      "surfaceKind": "Cloth"
+    },
+    "MAT_Prop_Material_012": {
+      "cleanName": "MAT_Prop_Material_012",
+      "baseColorSrgb": [
+        0.022,
+        0.022,
+        0.022
+      ],
+      "metallic": 0.0,
+      "roughness": 0.636
+    },
+    "MAT_Prop_Markers": {
+      "cleanName": "MAT_Prop_Markers",
+      "baseMap": "T_Markers_Base_D.png",
+      "tiling": [
+        1.0,
+        1.0
+      ],
+      "baseColorSrgb": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "roughness": 0.36
+    },
+    "MAT_Window_DarkGasket": {
+      "cleanName": "MAT_Window_DarkGasket",
+      "baseColorSrgb": [
+        0.16,
+        0.17,
+        0.19
+      ],
+      "metallic": 0.0,
+      "roughness": 0.45
+    },
+    "MAT_Window_Glass": {
+      "cleanName": "MAT_Window_Glass",
+      "baseColorSrgb": [
+        0.9,
+        0.95,
+        0.99
+      ],
+      "metallic": 0.0,
+      "roughness": 0.06,
+      "isGlass": true
+    }
+  },
+  "objects": {
+    "Bed_DrawerFronts": {
+      "tris": 216,
+      "minBlenderM": [
+        -0.184,
+        0.607,
+        0.028
+      ],
+      "maxBlenderM": [
+        1.767,
+        0.627,
+        0.305
+      ],
+      "materials": [
+        "MAT_Cabinet_DenimBlue",
+        "MAT_Cabinet_WarmCream"
+      ]
+    },
+    "Bed_Duvet": {
+      "tris": 23999,
+      "minBlenderM": [
+        -0.521,
+        0.435,
+        0.221
+      ],
+      "maxBlenderM": [
+        1.268,
+        1.944,
+        0.64
+      ],
+      "materials": [
+        "MAT_Bed_DuvetSpaceBlue",
+        "MAT_Bed_DuvetSpaceCream"
+      ]
+    },
+    "Bed_FrameMain": {
+      "tris": 564,
+      "minBlenderM": [
+        -0.187,
+        0.6,
+        0.0
+      ],
+      "maxBlenderM": [
+        1.8,
+        1.8,
+        0.35
+      ],
+      "materials": [
+        "MAT_Furniture_BeechWood"
+      ]
+    },
+    "Bed_FrameSideCabinet": {
+      "tris": 940,
+      "minBlenderM": [
+        -0.7,
+        0.6,
+        0.0
+      ],
+      "maxBlenderM": [
+        -0.188,
+        1.8,
+        0.35
+      ],
+      "materials": [
+        "MAT_Furniture_BeechWood"
+      ]
+    },
+    "Bed_Mattress": {
+      "tris": 11999,
+      "minBlenderM": [
+        -0.361,
+        0.578,
+        0.328
+      ],
+      "maxBlenderM": [
+        1.824,
+        1.806,
+        0.588
+      ],
+      "materials": [
+        "MAT_Bed_MattressSheet"
+      ]
+    },
+    "Bed_Pillow_01": {
+      "tris": 5500,
+      "minBlenderM": [
+        1.481,
+        0.795,
+        0.562
+      ],
+      "maxBlenderM": [
+        1.796,
+        1.602,
+        0.938
+      ],
+      "materials": [
+        "MAT_Pillow_SpaceBlue"
+      ]
+    },
+    "Bed_Pillow_02": {
+      "tris": 5500,
+      "minBlenderM": [
+        1.221,
+        0.806,
+        0.562
+      ],
+      "maxBlenderM": [
+        1.519,
+        1.506,
+        0.937
+      ],
+      "materials": [
+        "MAT_Pillow_SpaceDots"
+      ]
+    },
+    "Bed_Pillow_03": {
+      "tris": 3000,
+      "minBlenderM": [
+        1.6,
+        0.792,
+        0.559
+      ],
+      "maxBlenderM": [
+        1.685,
+        1.605,
+        0.941
+      ],
+      "materials": [
+        "MAT_Pillow_SpaceBlue"
+      ]
+    },
+    "Bench_DrawerFronts": {
+      "tris": 216,
+      "minBlenderM": [
+        1.139,
+        -1.735,
+        0.03
+      ],
+      "maxBlenderM": [
+        1.159,
+        -0.627,
+        0.379
+      ],
+      "materials": [
+        "MAT_Cabinet_DenimBlue",
+        "MAT_Cabinet_WarmCream"
+      ]
+    },
+    "Bench_KidsDesk": {
+      "tris": 1368,
+      "minBlenderM": [
+        1.139,
+        -1.796,
+        0.001
+      ],
+      "maxBlenderM": [
+        1.8,
+        -0.566,
+        0.41
+      ],
+      "materials": [
+        "MAT_Furniture_BeechWood"
+      ]
+    },
+    "Ceiling_Main": {
+      "tris": 12,
+      "minBlenderM": [
+        -2.0,
+        -2.0,
+        2.8
+      ],
+      "maxBlenderM": [
+        2.1,
+        2.0,
+        2.85
+      ],
+      "materials": [
+        "MAT_Wall_WarmIvory"
+      ]
+    },
+    "Ceiling_RecessedLights": {
+      "tris": 3998,
+      "minBlenderM": [
+        -0.262,
+        -1.692,
+        2.774
+      ],
+      "maxBlenderM": [
+        1.518,
+        1.125,
+        2.8
+      ],
+      "materials": [
+        "MAT_Glow_CeilingSpot",
+        "MAT_Prop_metal_light"
+      ]
+    },
+    "Curtain_Rod": {
+      "tris": 192,
+      "minBlenderM": [
+        1.85,
+        -1.37,
+        2.685
+      ],
+      "maxBlenderM": [
+        1.88,
+        1.114,
+        2.715
+      ],
+      "materials": [
+        "MAT_Prop_metal_cartain"
+      ]
+    },
+    "Curtain_Window": {
+      "tris": 15999,
+      "minBlenderM": [
+        1.74,
+        0.138,
+        1.007
+      ],
+      "maxBlenderM": [
+        1.997,
+        1.113,
+        2.768
+      ],
+      "materials": [
+        "MAT_Curtain_BlueOmbre"
+      ]
+    },
+    "Decor_WallAstronautArt": {
+      "tris": 429,
+      "minBlenderM": [
+        -0.041,
+        1.788,
+        1.401
+      ],
+      "maxBlenderM": [
+        0.963,
+        1.788,
+        2.495
+      ],
+      "materials": [
+        "MAT_WallArt_Astronaut"
+      ]
+    },
+    "Decor_WallAstronautGlow": {
+      "tris": 1720,
+      "minBlenderM": [
+        -0.041,
+        1.79,
+        1.401
+      ],
+      "maxBlenderM": [
+        0.963,
+        1.8,
+        2.495
+      ],
+      "materials": [
+        "MAT_Glow_WallWarmGold"
+      ]
+    },
+    "Decor_WallPlanetArt": {
+      "tris": 81,
+      "minBlenderM": [
+        -0.503,
+        1.788,
+        1.567
+      ],
+      "maxBlenderM": [
+        -0.032,
+        1.788,
+        1.854
+      ],
+      "materials": [
+        "MAT_WallArt_SpaceIcons"
+      ]
+    },
+    "Decor_WallPlanetGlow": {
+      "tris": 328,
+      "minBlenderM": [
+        -0.503,
+        1.79,
+        1.567
+      ],
+      "maxBlenderM": [
+        -0.032,
+        1.8,
+        1.854
+      ],
+      "materials": [
+        "MAT_Glow_WallWarmGold"
+      ]
+    },
+    "Decor_WallRocketArt": {
+      "tris": 163,
+      "minBlenderM": [
+        1.255,
+        1.788,
+        1.984
+      ],
+      "maxBlenderM": [
+        1.56,
+        1.788,
+        2.316
+      ],
+      "materials": [
+        "MAT_WallArt_SpaceIcons"
+      ]
+    },
+    "Decor_WallRocketGlow": {
+      "tris": 656,
+      "minBlenderM": [
+        1.255,
+        1.79,
+        1.984
+      ],
+      "maxBlenderM": [
+        1.56,
+        1.8,
+        2.316
+      ],
+      "materials": [
+        "MAT_Glow_WallWarmGold"
+      ]
+    },
+    "Decor_WallStar_01": {
+      "tris": 236,
+      "minBlenderM": [
+        -0.576,
+        1.795,
+        2.419
+      ],
+      "maxBlenderM": [
+        -0.446,
+        1.8,
+        2.543
+      ],
+      "materials": [
+        "MAT_Glow_WallWarmGold"
+      ]
+    },
+    "Decor_WallStar_02": {
+      "tris": 236,
+      "minBlenderM": [
+        -0.672,
+        1.795,
+        1.805
+      ],
+      "maxBlenderM": [
+        -0.606,
+        1.798,
+        1.873
+      ],
+      "materials": [
+        "MAT_Glow_WallWarmGold"
+      ]
+    },
+    "Decor_WallStar_03": {
+      "tris": 236,
+      "minBlenderM": [
+        0.066,
+        1.795,
+        1.708
+      ],
+      "maxBlenderM": [
+        0.122,
+        1.797,
+        1.762
+      ],
+      "materials": [
+        "MAT_Glow_WallWarmGold"
+      ]
+    },
+    "Decor_WallStar_04": {
+      "tris": 236,
+      "minBlenderM": [
+        1.08,
+        1.795,
+        1.582
+      ],
+      "maxBlenderM": [
+        1.136,
+        1.797,
+        1.638
+      ],
+      "materials": [
+        "MAT_Glow_WallWarmGold"
+      ]
+    },
+    "Decor_WallStar_05": {
+      "tris": 236,
+      "minBlenderM": [
+        1.532,
+        1.795,
+        1.9
+      ],
+      "maxBlenderM": [
+        1.588,
+        1.797,
+        1.953
+      ],
+      "materials": [
+        "MAT_Glow_WallWarmGold"
+      ]
+    },
+    "Decor_WallStar_06": {
+      "tris": 236,
+      "minBlenderM": [
+        1.023,
+        1.795,
+        2.197
+      ],
+      "maxBlenderM": [
+        1.079,
+        1.797,
+        2.252
+      ],
+      "materials": [
+        "MAT_Glow_WallWarmGold"
+      ]
+    },
+    "Decor_WallStar_07": {
+      "tris": 236,
+      "minBlenderM": [
+        1.103,
+        1.795,
+        2.469
+      ],
+      "maxBlenderM": [
+        1.257,
+        1.801,
+        2.617
+      ],
+      "materials": [
+        "MAT_Glow_WallWarmGold"
+      ]
+    },
+    "Decor_WallStar_08": {
+      "tris": 236,
+      "minBlenderM": [
+        0.07,
+        1.795,
+        2.5
+      ],
+      "maxBlenderM": [
+        0.124,
+        1.797,
+        2.556
+      ],
+      "materials": [
+        "MAT_Glow_WallWarmGold"
+      ]
+    },
+    "Floor_OakPlanks": {
+      "tris": 7776,
+      "minBlenderM": [
+        -2.0,
+        -2.0,
+        -0.018
+      ],
+      "maxBlenderM": [
+        2.0,
+        2.0,
+        0.0
+      ],
+      "materials": [
+        "MAT_Floor_WarmOak"
+      ]
+    },
+    "Pillow_Floor_01": {
+      "tris": 6500,
+      "minBlenderM": [
+        0.922,
+        -0.01,
+        0.011
+      ],
+      "maxBlenderM": [
+        1.551,
+        0.604,
+        0.226
+      ],
+      "materials": [
+        "MAT_Pillow_SpaceBlue"
+      ]
+    },
+    "Pillow_Floor_02": {
+      "tris": 6500,
+      "minBlenderM": [
+        0.744,
+        -0.257,
+        0.01
+      ],
+      "maxBlenderM": [
+        1.324,
+        0.353,
+        0.269
+      ],
+      "materials": [
+        "MAT_Pillow_SpaceDots"
+      ]
+    },
+    "Pillow_FloorStar": {
+      "tris": 8000,
+      "minBlenderM": [
+        0.423,
+        -0.907,
+        0.076
+      ],
+      "maxBlenderM": [
+        0.816,
+        -0.495,
+        0.19
+      ],
+      "materials": [
+        "MAT_Pillow_StarMustard"
+      ]
+    },
+    "Plush_BlueBunny_Body": {
+      "tris": 9000,
+      "minBlenderM": [
+        -0.667,
+        0.099,
+        0.002
+      ],
+      "maxBlenderM": [
+        -0.227,
+        0.469,
+        0.535
+      ],
+      "materials": [
+        "MAT_Plush_BunnyBlue"
+      ]
+    },
+    "Plush_BlueBunny_EyeL": {
+      "tris": 224,
+      "minBlenderM": [
+        -0.524,
+        0.235,
+        0.438
+      ],
+      "maxBlenderM": [
+        -0.495,
+        0.264,
+        0.467
+      ],
+      "materials": [
+        "MAT_Plush_BunnyTrim",
+        "MAT_Prop_Material_012"
+      ]
+    },
+    "Plush_BlueBunny_EyeR": {
+      "tris": 224,
+      "minBlenderM": [
+        -0.416,
+        0.251,
+        0.438
+      ],
+      "maxBlenderM": [
+        -0.388,
+        0.28,
+        0.467
+      ],
+      "materials": [
+        "MAT_Plush_BunnyTrim",
+        "MAT_Prop_Material_012"
+      ]
+    },
+    "Plush_BlueBunny_Nose": {
+      "tris": 100,
+      "minBlenderM": [
+        -0.458,
+        0.194,
+        0.376
+      ],
+      "maxBlenderM": [
+        -0.426,
+        0.213,
+        0.413
+      ],
+      "materials": [
+        "MAT_Plush_BunnyTrim",
+        "MAT_Prop_Material_012"
+      ]
+    },
+    "Plush_BlueBunny_Snout": {
+      "tris": 1300,
+      "minBlenderM": [
+        -0.524,
+        0.2,
+        0.328
+      ],
+      "maxBlenderM": [
+        -0.383,
+        0.285,
+        0.463
+      ],
+      "materials": [
+        "MAT_Plush_BunnyTrim",
+        "MAT_Prop_Material_012"
+      ]
+    },
+    "Plush_BlueBunny_Trim": {
+      "tris": 3500,
+      "minBlenderM": [
+        -0.66,
+        0.08,
+        0.002
+      ],
+      "maxBlenderM": [
+        -0.225,
+        0.443,
+        0.52
+      ],
+      "materials": [
+        "MAT_Plush_BunnyTrim"
+      ]
+    },
+    "Prop_BookCover_01": {
+      "tris": 108,
+      "minBlenderM": [
+        -1.184,
+        -0.517,
+        2.417
+      ],
+      "maxBlenderM": [
+        -1.154,
+        -0.367,
+        2.637
+      ],
+      "materials": [
+        "MAT_Prop_Material_013"
+      ]
+    },
+    "Prop_BookCover_02": {
+      "tris": 108,
+      "minBlenderM": [
+        -1.153,
+        -0.517,
+        2.417
+      ],
+      "maxBlenderM": [
+        -1.133,
+        -0.367,
+        2.653
+      ],
+      "materials": [
+        "MAT_Prop_Material_017"
+      ]
+    },
+    "Prop_BookCover_03": {
+      "tris": 108,
+      "minBlenderM": [
+        -1.133,
+        -0.517,
+        2.417
+      ],
+      "maxBlenderM": [
+        -1.113,
+        -0.367,
+        2.647
+      ],
+      "materials": [
+        "MAT_Prop_Material_014"
+      ]
+    },
+    "Prop_BookCover_04": {
+      "tris": 108,
+      "minBlenderM": [
+        -1.112,
+        -0.517,
+        2.417
+      ],
+      "maxBlenderM": [
+        -1.086,
+        -0.367,
+        2.62
+      ],
+      "materials": [
+        "MAT_Prop_Material_015"
+      ]
+    },
+    "Prop_BookCover_05": {
+      "tris": 108,
+      "minBlenderM": [
+        -0.82,
+        -0.517,
+        2.417
+      ],
+      "maxBlenderM": [
+        -0.79,
+        -0.367,
+        2.637
+      ],
+      "materials": [
+        "MAT_Prop_Material_015"
+      ]
+    },
+    "Prop_BookCover_06": {
+      "tris": 108,
+      "minBlenderM": [
+        -0.79,
+        -0.517,
+        2.417
+      ],
+      "maxBlenderM": [
+        -0.769,
+        -0.367,
+        2.653
+      ],
+      "materials": [
+        "MAT_Prop_Material_017"
+      ]
+    },
+    "Prop_BookCover_07": {
+      "tris": 108,
+      "minBlenderM": [
+        -0.769,
+        -0.517,
+        2.417
+      ],
+      "maxBlenderM": [
+        -0.749,
+        -0.367,
+        2.647
+      ],
+      "materials": [
+        "MAT_Prop_Material_016"
+      ]
+    },
+    "Prop_BookCover_08": {
+      "tris": 108,
+      "minBlenderM": [
+        -0.749,
+        -0.517,
+        2.417
+      ],
+      "maxBlenderM": [
+        -0.722,
+        -0.367,
+        2.62
+      ],
+      "materials": [
+        "MAT_Prop_Material_017"
+      ]
+    },
+    "Prop_BookCover_09": {
+      "tris": 108,
+      "minBlenderM": [
+        -0.857,
+        -0.517,
+        2.417
+      ],
+      "maxBlenderM": [
+        -0.819,
+        -0.367,
+        2.654
+      ],
+      "materials": [
+        "MAT_Prop_Material_013"
+      ]
+    },
+    "Prop_BookCover_10": {
+      "tris": 108,
+      "minBlenderM": [
+        -1.087,
+        -0.517,
+        2.416
+      ],
+      "maxBlenderM": [
+        -1.047,
+        -0.367,
+        2.647
+      ],
+      "materials": [
+        "MAT_Prop_Material_016"
+      ]
+    },
+    "Prop_BookPages_01": {
+      "tris": 26,
+      "minBlenderM": [
+        -1.184,
+        -0.517,
+        2.418
+      ],
+      "maxBlenderM": [
+        -1.154,
+        -0.369,
+        2.636
+      ],
+      "materials": [
+        "MAT_BookPages_Cream"
+      ]
+    },
+    "Prop_BookPages_02": {
+      "tris": 26,
+      "minBlenderM": [
+        -1.153,
+        -0.517,
+        2.418
+      ],
+      "maxBlenderM": [
+        -1.133,
+        -0.369,
+        2.652
+      ],
+      "materials": [
+        "MAT_BookPages_Cream"
+      ]
+    },
+    "Prop_BookPages_03": {
+      "tris": 26,
+      "minBlenderM": [
+        -1.133,
+        -0.517,
+        2.418
+      ],
+      "maxBlenderM": [
+        -1.113,
+        -0.369,
+        2.646
+      ],
+      "materials": [
+        "MAT_BookPages_Cream"
+      ]
+    },
+    "Prop_BookPages_04": {
+      "tris": 26,
+      "minBlenderM": [
+        -1.112,
+        -0.517,
+        2.418
+      ],
+      "maxBlenderM": [
+        -1.086,
+        -0.369,
+        2.619
+      ],
+      "materials": [
+        "MAT_BookPages_Cream"
+      ]
+    },
+    "Prop_BookPages_05": {
+      "tris": 26,
+      "minBlenderM": [
+        -0.82,
+        -0.517,
+        2.418
+      ],
+      "maxBlenderM": [
+        -0.79,
+        -0.369,
+        2.636
+      ],
+      "materials": [
+        "MAT_BookPages_Cream"
+      ]
+    },
+    "Prop_BookPages_06": {
+      "tris": 26,
+      "minBlenderM": [
+        -0.79,
+        -0.517,
+        2.418
+      ],
+      "maxBlenderM": [
+        -0.769,
+        -0.369,
+        2.652
+      ],
+      "materials": [
+        "MAT_BookPages_Cream"
+      ]
+    },
+    "Prop_BookPages_07": {
+      "tris": 26,
+      "minBlenderM": [
+        -0.769,
+        -0.517,
+        2.418
+      ],
+      "maxBlenderM": [
+        -0.749,
+        -0.369,
+        2.646
+      ],
+      "materials": [
+        "MAT_BookPages_Cream"
+      ]
+    },
+    "Prop_BookPages_08": {
+      "tris": 26,
+      "minBlenderM": [
+        -0.749,
+        -0.517,
+        2.418
+      ],
+      "maxBlenderM": [
+        -0.722,
+        -0.369,
+        2.619
+      ],
+      "materials": [
+        "MAT_BookPages_Cream"
+      ]
+    },
+    "Prop_BookPages_09": {
+      "tris": 26,
+      "minBlenderM": [
+        -0.857,
+        -0.517,
+        2.418
+      ],
+      "maxBlenderM": [
+        -0.819,
+        -0.369,
+        2.653
+      ],
+      "materials": [
+        "MAT_BookPages_Cream"
+      ]
+    },
+    "Prop_BookPages_10": {
+      "tris": 26,
+      "minBlenderM": [
+        -1.087,
+        -0.517,
+        2.417
+      ],
+      "maxBlenderM": [
+        -1.047,
+        -0.369,
+        2.646
+      ],
+      "materials": [
+        "MAT_BookPages_Cream"
+      ]
+    },
+    "Prop_CraftScissors": {
+      "tris": 3500,
+      "minBlenderM": [
+        -0.83,
+        -0.529,
+        0.88
+      ],
+      "maxBlenderM": [
+        -0.72,
+        -0.414,
+        1.062
+      ],
+      "materials": [
+        "MAT_Prop_COLOR_3",
+        "MAT_Prop_mug_metal",
+        "MAT_Prop_COLOR_2",
+        "MAT_Prop_COLOR_1"
+      ]
+    },
+    "Prop_DuckLamp": {
+      "tris": 5500,
+      "minBlenderM": [
+        -1.053,
+        -0.529,
+        0.878
+      ],
+      "maxBlenderM": [
+        -0.845,
+        -0.321,
+        1.158
+      ],
+      "materials": [
+        "MAT_Prop_DuckYellow",
+        "MAT_Prop_COLOR_2",
+        "MAT_Prop_chair_black"
+      ]
+    },
+    "Prop_MarkerCup": {
+      "tris": 5326,
+      "minBlenderM": [
+        -1.171,
+        -0.52,
+        0.879
+      ],
+      "maxBlenderM": [
+        -0.745,
+        -0.305,
+        1.014
+      ],
+      "materials": [
+        "MAT_Prop_Markers",
+        "MAT_Prop_cabinet"
+      ]
+    },
+    "Prop_ShelfLetterA": {
+      "tris": 1624,
+      "minBlenderM": [
+        -1.0,
+        -0.476,
+        2.418
+      ],
+      "maxBlenderM": [
+        -0.877,
+        -0.428,
+        2.567
+      ],
+      "materials": [
+        "MAT_Cabinet_DenimBlue",
+        "MAT_Cabinet_WarmCream"
+      ]
+    },
+    "Rug_StripedCenter": {
+      "tris": 76,
+      "minBlenderM": [
+        -0.495,
+        -1.419,
+        0.002
+      ],
+      "maxBlenderM": [
+        1.616,
+        0.206,
+        0.015
+      ],
+      "materials": [
+        "MAT_Rug_StripedCenter"
+      ]
+    },
+    "Shelf_BoxBlue": {
+      "tris": 1276,
+      "minBlenderM": [
+        -1.171,
+        -0.544,
+        1.391
+      ],
+      "maxBlenderM": [
+        -0.951,
+        -0.306,
+        1.61
+      ],
+      "materials": [
+        "MAT_Cabinet_DenimBlue",
+        "MAT_Cabinet_WarmCream",
+        "MAT_Cabinet_DenimBlue"
+      ]
+    },
+    "Shelf_BoxYellow": {
+      "tris": 1276,
+      "minBlenderM": [
+        -0.946,
+        -0.544,
+        1.391
+      ],
+      "maxBlenderM": [
+        -0.726,
+        -0.306,
+        1.61
+      ],
+      "materials": [
+        "MAT_Prop_DuckYellow",
+        "MAT_Cabinet_WarmCream",
+        "MAT_Cabinet_DenimBlue"
+      ]
+    },
+    "Shelf_OpenTower": {
+      "tris": 4136,
+      "minBlenderM": [
+        -1.2,
+        -0.55,
+        0.0
+      ],
+      "maxBlenderM": [
+        -0.7,
+        -0.3,
+        2.8
+      ],
+      "materials": [
+        "MAT_Furniture_BeechWood",
+        "MAT_Cabinet_WarmCream",
+        "MAT_Cabinet_DenimBlue"
+      ]
+    },
+    "Shelf_RecessedLights": {
+      "tris": 2400,
+      "minBlenderM": [
+        -0.976,
+        -0.44,
+        1.35
+      ],
+      "maxBlenderM": [
+        -0.918,
+        -0.383,
+        2.787
+      ],
+      "materials": [
+        "MAT_Glow_CeilingSpot",
+        "MAT_Prop_metal_light"
+      ]
+    },
+    "Stool_RoundBlue": {
+      "tris": 2384,
+      "minBlenderM": [
+        -1.149,
+        -1.753,
+        0.001
+      ],
+      "maxBlenderM": [
+        -0.645,
+        -1.25,
+        0.424
+      ],
+      "materials": [
+        "MAT_Prop_nv3d_bunny_chair",
+        "MAT_Prop_nv3d_bunny_chair_color_01"
+      ]
+    },
+    "Wall_EnclosureSouthWest": {
+      "tris": 44,
+      "minBlenderM": [
+        -3.115,
+        -2.0,
+        -0.017
+      ],
+      "maxBlenderM": [
+        2.1,
+        2.0,
+        2.8
+      ],
+      "materials": [
+        "MAT_Wall_WarmIvory"
+      ]
+    },
+    "Wall_MainNorthEast": {
+      "tris": 524,
+      "minBlenderM": [
+        -2.0,
+        -2.0,
+        -0.018
+      ],
+      "maxBlenderM": [
+        2.1,
+        2.0,
+        2.8
+      ],
+      "materials": [
+        "MAT_Wall_SlateBluePlaster"
+      ]
+    },
+    "Wall_WainscotBlue": {
+      "tris": 5900,
+      "minBlenderM": [
+        -0.7,
+        1.78,
+        0.35
+      ],
+      "maxBlenderM": [
+        1.8,
+        1.79,
+        1.25
+      ],
+      "materials": [
+        "MAT_Wall_SlateBluePlaster"
+      ]
+    },
+    "Wall_WainscotLedStrip": {
+      "tris": 12,
+      "minBlenderM": [
+        -0.7,
+        1.79,
+        1.246
+      ],
+      "maxBlenderM": [
+        1.8,
+        1.8,
+        1.248
+      ],
+      "materials": [
+        "MAT_Glow_WainscotStrip"
+      ]
+    },
+    "Wardrobe_BasePlinth": {
+      "tris": 448,
+      "minBlenderM": [
+        -1.2,
+        0.9,
+        0.0
+      ],
+      "maxBlenderM": [
+        -0.7,
+        1.8,
+        0.35
+      ],
+      "materials": [
+        "MAT_Wall_WarmIvory"
+      ]
+    },
+    "Wardrobe_InnerDoor": {
+      "tris": 12,
+      "minBlenderM": [
+        -1.2,
+        0.931,
+        0.38
+      ],
+      "maxBlenderM": [
+        -1.001,
+        1.769,
+        2.369
+      ],
+      "materials": [
+        "MAT_Wall_WarmIvory"
+      ]
+    },
+    "Wardrobe_LeftSection": {
+      "tris": 2472,
+      "minBlenderM": [
+        -1.999,
+        -0.55,
+        0.0
+      ],
+      "maxBlenderM": [
+        -1.2,
+        -0.1,
+        2.8
+      ],
+      "materials": [
+        "MAT_Furniture_BeechWood",
+        "MAT_Cabinet_WarmCream",
+        "MAT_Cabinet_DenimBlue",
+        "MAT_Wardrobe_RocketDoodle"
+      ]
+    },
+    "Wardrobe_RocketPanel": {
+      "tris": 2472,
+      "minBlenderM": [
+        -1.2,
+        -0.3,
+        0.0
+      ],
+      "maxBlenderM": [
+        -0.69,
+        0.9,
+        2.8
+      ],
+      "materials": [
+        "MAT_Furniture_BeechWood",
+        "MAT_Wardrobe_RocketDoodle",
+        "MAT_Cabinet_DenimBlue",
+        "MAT_Cabinet_WarmCream"
+      ]
+    },
+    "Wardrobe_SideNiche": {
+      "tris": 104,
+      "minBlenderM": [
+        -1.2,
+        0.9,
+        0.35
+      ],
+      "maxBlenderM": [
+        -0.7,
+        1.8,
+        2.4
+      ],
+      "materials": [
+        "MAT_Furniture_BeechWood",
+        "MAT_Cabinet_DenimBlue"
+      ]
+    },
+    "Wardrobe_UpperBridge": {
+      "tris": 824,
+      "minBlenderM": [
+        -1.2,
+        0.9,
+        2.4
+      ],
+      "maxBlenderM": [
+        -0.69,
+        1.8,
+        2.8
+      ],
+      "materials": [
+        "MAT_Furniture_BeechWood",
+        "MAT_Cabinet_WarmCream"
+      ]
+    },
+    "Window_Frame": {
+      "tris": 2656,
+      "minBlenderM": [
+        2.01,
+        -1.372,
+        1.0
+      ],
+      "maxBlenderM": [
+        2.1,
+        1.128,
+        2.8
+      ],
+      "materials": [
+        "MAT_Window_WhitePVC",
+        "MAT_Window_DarkGasket"
+      ]
+    },
+    "Window_Glass": {
+      "tris": 2,
+      "minBlenderM": [
+        2.085,
+        -1.332,
+        1.04
+      ],
+      "maxBlenderM": [
+        2.085,
+        1.088,
+        2.76
+      ],
+      "materials": [
+        "MAT_Window_Glass"
+      ]
+    },
+    "Window_Sill": {
+      "tris": 52,
+      "minBlenderM": [
+        1.79,
+        -1.37,
+        0.95
+      ],
+      "maxBlenderM": [
+        2.1,
+        1.128,
+        1.0
+      ],
+      "materials": [
+        "MAT_Furniture_BeechWood"
+      ]
+    }
+  }
+}

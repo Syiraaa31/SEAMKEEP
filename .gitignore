@@ -49,6 +49,7 @@ Thumbs.db
 # Python bytecode & local CC0 download cache
 __pycache__/
 *.pyc
+Tools/RawDownloads/
 Tools/Blender/Seamkeep/_cc0_glb_cache/
 Tools/Blender/Seamkeep/BedroomV4/CC0_Raw/
 _Temp_CC0_Cache/

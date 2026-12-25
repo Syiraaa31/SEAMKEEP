@@ -1509,6 +1509,99 @@ namespace Seamkeep.Editor
         }
 
         // =====================================================================
+        // Shared Authoritative Player + Cinemachine + LookDev Helper (Phase 4R-2+)
+        // =====================================================================
+        internal static GameObject SpawnAuthoritativePlayerRig(
+            Vector3 spawnPos,
+            Quaternion spawnRot,
+            Transform mainCameraTransform,
+            Volume globalVolume,
+            out SeamDynamicDofFocus dynamicDof,
+            out SeamCameraRigController camRig)
+        {
+            dynamicDof = null;
+            camRig = null;
+
+            InputActionAsset inputActions = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputActionsPath);
+            InputActionReference lookActionRef = FindInputActionReference(InputActionsPath, "Player", "Look");
+            GameObject dollModelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(DollFbxPath);
+            Avatar dollAvatar = SeamkeepHumanoidAnimBinder.LoadAvatarFromAsset(DollFbxPath);
+            RuntimeAnimatorController dollControllerAsset = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(AnimatorControllerPath);
+            SeamMovementConfig movementConfig = AssetDatabase.LoadAssetAtPath<SeamMovementConfig>(MovementConfigPath);
+
+            if (dollModelAsset == null || dollAvatar == null || dollControllerAsset == null || movementConfig == null)
+            {
+                Debug.LogError("[Seamkeep LookDev] Missing authoritative doll/config assets for SpawnAuthoritativePlayerRig.");
+                return null;
+            }
+
+            GameObject playerRoot = BuildPlayerSeamDoll(
+                dollModelAsset,
+                dollAvatar,
+                dollControllerAsset,
+                movementConfig,
+                inputActions,
+                mainCameraTransform,
+                out Transform cameraTarget,
+                out SeamInputReader inputReader,
+                out SeamDollController dollController);
+
+            playerRoot.transform.SetPositionAndRotation(
+                new Vector3(spawnPos.x, spawnPos.y + movementConfig.SkinWidth, spawnPos.z),
+                spawnRot);
+
+            UnityEngine.Camera mainCam = mainCameraTransform != null ? mainCameraTransform.GetComponent<UnityEngine.Camera>() : null;
+            if (mainCam != null)
+            {
+                dynamicDof = mainCam.GetComponent<SeamDynamicDofFocus>() ?? mainCam.gameObject.AddComponent<SeamDynamicDofFocus>();
+                dynamicDof.ConfigureReferences(mainCam, playerRoot.transform, globalVolume);
+                dynamicDof.SetQualityMode(SeamDofQualityMode.SoftGaussian);
+                EditorUtility.SetDirty(dynamicDof);
+            }
+
+            CinemachineInputAxisController axisCtrl = BuildCinemachineRig(
+                cameraTarget,
+                lookActionRef,
+                movementConfig,
+                inputReader,
+                dollController,
+                out camRig);
+            WireCameraController(inputReader, axisCtrl, dollController, camRig);
+            return playerRoot;
+        }
+
+        internal static UnityEngine.Camera SpawnAuthoritativeMainCamera(Vector3 pos, Vector3 lookAt)
+        {
+            UnityEngine.Camera cam = BuildMainCamera();
+            cam.transform.position = pos;
+            cam.transform.LookAt(lookAt, Vector3.up);
+            return cam;
+        }
+
+        internal static Volume SpawnAuthoritativeGlobalPostVolume()
+        {
+            VolumeProfile profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(LookDevProfilePath);
+            return BuildGlobalPostVolume(profile);
+        }
+
+        internal static void SpawnAuthoritativeDustMotes(Vector3 worldPos, Vector3 boxScale)
+        {
+            Material matDustMote = AssetDatabase.LoadAssetAtPath<Material>(DustMoteMaterialPath);
+            BuildSunlitDustMotes(matDustMote);
+            GameObject go = GameObject.Find("VFX_SunlitDustMotes");
+            if (go != null)
+            {
+                go.transform.position = worldPos;
+                ParticleSystem ps = go.GetComponent<ParticleSystem>();
+                if (ps != null)
+                {
+                    ParticleSystem.ShapeModule shape = ps.shape;
+                    shape.scale = boxScale;
+                }
+            }
+        }
+
+        // =====================================================================
         // Player_SeamDoll & Cinemachine 3 Rig Wiring (Identical to Gym Baseline)
         // =====================================================================
         private static GameObject BuildPlayerSeamDoll(
