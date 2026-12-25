@@ -84,6 +84,12 @@ Before concluding or pausing at `[STOP-GATE]` on **any** gameplay, animation, ph
 3. **`seamkeep_perf_budget_audit`:** Verifies active triangle budget (`<= 350k` tris), texture max-size cap (`<= 1024px`), shadow-casting light cap (`<= 1` dir + `<= 2` local), `SeamkeepFrameRateConfig` `MatchMonitor` Hz-sync & `RigidbodyInterpolation.Interpolate`, `0 B/frame` hot-path GC static & Gen0 runtime verification, and live PlayMode `>= 60 FPS` RTX 2050 floor.
 4. **Console, Visual & Roadmap Sync Gate:** Confirm `read_console` = `0 errors / 0 warnings`, inspect every captured PlayMode PNG via `read_file` (autonomously fixing any visual flaw up to 3 attempts before committing), and keep `Docs/SEAMKEEP_ROADMAP_TRACKER.md` & `Docs/SEAMKEEP_MASTER_BIBLE.md` 100% synchronized.
 
+### 4.1 Zero-Blindspot Physical & Visual QA Laws (Permanent — Phase 4R-2.7+)
+- **Neighbor Clearance Law:** Whenever ANY mesh is moved, scaled, or opened in Blender/Unity (e.g., sliding a drawer out), you MUST verify zero bounding-box/mesh overlap with neighboring props (`>= 0.35 UU` clearance) and zero pinched cloth/bedding.
+- **Flat Walkable Cavity Law:** Any interior hideout/walkable tray MUST have a single flat, continuous walkable floor collider (ZERO phantom interior steps/lips that leave feet hanging) AND a solid sealed underside/ceiling (ZERO hollow air gaps beneath floating duvets/mattresses).
+- **Single-Sided Cloth Shadow Law:** Thin wind-displaced cloth (`Curtain_Window`) MUST NEVER produce jagged self-shadow acne stripes (`Cast Shadows = Off`, `Receive Shadows = Off`, non-`BatchingStatic`) and MUST clear supporting ledges/sills (`>= 0.15 UU` vertical margin).
+- **Close-Up Proof Law:** Never declare visual PASS from wide room shots alone — always inspect close-up contact renders at the exact edited joints/feet/cloth!
+
 ---
 
 ## 5. Legacy Purge Record (Completed in Phase 4R-2.5)

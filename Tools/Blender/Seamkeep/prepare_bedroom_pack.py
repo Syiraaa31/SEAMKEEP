@@ -399,11 +399,10 @@ def build_ajar_drawer_hideout() -> None:
     tray_len = 0.92
     y0, y1 = panel_back, panel_back + tray_len
     slab_top = 0.0264
-    _add_box(tbm, x0 + 0.01, x1 - 0.01, y0, y1, slab_top, slab_top + 0.02)                    # bottom board
+    _add_box(tbm, x0 + 0.01, x1 - 0.01, y0, y1, slab_top, slab_top + 0.02)                    # flat continuous bottom board (zero inner steps!)
     _add_box(tbm, x0 + 0.01, x0 + 0.06, y0, y1, slab_top, RIM_Z)                              # side rail L
     _add_box(tbm, x1 - 0.06, x1 - 0.01, y0, y1, slab_top, RIM_Z)                              # side rail R
     _add_box(tbm, x0 + 0.01, x1 - 0.01, y1 - 0.04, y1, slab_top, RIM_Z)                       # back rail
-    _add_box(tbm, x0 + 0.06, x1 - 0.06, y0 + 0.30, y0 + 0.34, slab_top + 0.02, slab_top + 0.05)  # inner bevel runner
     tbm.to_mesh(tray_mesh)
     tbm.free()
     if wood_mat is not None:
@@ -411,7 +410,63 @@ def build_ajar_drawer_hideout() -> None:
     tray = bpy.data.objects.new("Bed_Drawer_AjarTray", tray_mesh)
     for coll in fronts.users_collection:
         coll.objects.link(tray)
-    print(f"[Hideout] Bed_Drawer_Ajar slid {SLIDE:.2f} m (38%) ; rim={RIM_Z:.3f} m ; tray y=[{y0:.2f},{y1:.2f}] x=[{x0:.2f},{x1:.2f}]")
+
+    # 4. Solid honey-oak underside bed-frame ceiling/soffit + front valance beam + left cubby divider
+    #    sealing the gap beneath Bed_Mattress / Bed_Duvet right above the open drawer cavity!
+    soffit_mesh = bpy.data.meshes.new("Bed_Hideout_CeilingSoffit_Mesh")
+    sbm = bmesh.new()
+    _add_box(sbm, -0.18, 1.79, 0.60, 1.79, 0.312, 0.348)      # full solid underside ceiling slab under mattress
+    _add_box(sbm, 0.78, 1.79, 0.595, 0.645, 0.302, 0.350)     # front top valance beam sealing drawer opening
+    _add_box(sbm, 0.775, 0.795, 0.61, 1.78, slab_top, 0.348)  # solid inner left wall separating closed drawer
+    sbm.to_mesh(soffit_mesh)
+    sbm.free()
+    if wood_mat is not None:
+        soffit_mesh.materials.append(wood_mat)
+    soffit = bpy.data.objects.new("Bed_Hideout_CeilingSoffit", soffit_mesh)
+    for coll in fronts.users_collection:
+        coll.objects.link(soffit)
+    print(f"[Hideout] Bed_Drawer_Ajar slid {SLIDE:.2f} m (38%) ; flat tray y=[{y0:.2f},{y1:.2f}] x=[{x0:.2f},{x1:.2f}] + solid honey-oak Bed_Hideout_CeilingSoffit")
+
+
+def fix_drawer_neighbor_clearances() -> None:
+    """Phase 4R-2.7 Neighbor Clearance Law:
+    - Move Pillow_Floor_01 & Pillow_Floor_02 cleanly clear (>= 0.08 m = 0.80 UU) of Bed_Drawer_Ajar*
+    - Smoothly tuck Bed_Duvet overhang corner right above the open ajar drawer so zero cloth pinches."""
+    p1 = bpy.data.objects.get("Pillow_Floor_01")
+    if p1 is not None:
+        p1.location.y -= 0.50
+        bpy.context.view_layer.update()
+        print(f"[Clearance] Moved Pillow_Floor_01 clear of ajar drawer -> {world_bounds(p1)}")
+
+    p2 = bpy.data.objects.get("Pillow_Floor_02")
+    if p2 is not None:
+        p2.location.x -= 0.82
+        p2.location.y += 0.18
+        bpy.context.view_layer.update()
+        print(f"[Clearance] Moved Pillow_Floor_02 clear of ajar drawer & center rug -> {world_bounds(p2)}")
+
+    duvet = bpy.data.objects.get("Bed_Duvet")
+    if duvet is not None:
+        mw = duvet.matrix_world
+        inv_mw = mw.inverted()
+        tucked = 0
+        for v in duvet.data.vertices:
+            wp = mw @ v.co
+            if wp.x > 0.66 and wp.y < 0.66 and wp.z < 0.375:
+                tx = max(0.0, min(1.0, (wp.x - 0.66) / 0.14))
+                tx = tx * tx * (3.0 - 2.0 * tx)
+                ty = max(0.0, min(1.0, (0.66 - wp.y) / 0.14))
+                ty = ty * ty * (3.0 - 2.0 * ty)
+                w = tx * ty
+                if w > 1e-4:
+                    target_z = max(wp.z, 0.365)
+                    target_y = max(wp.y, 0.575)
+                    wp.z = wp.z + (target_z - wp.z) * w
+                    wp.y = wp.y + (target_y - wp.y) * w
+                    v.co = inv_mw @ wp
+                    tucked += 1
+        duvet.data.update()
+        print(f"[Clearance] Tucked {tucked} Bed_Duvet overhang verts cleanly above ajar drawer.")
 
 
 def ground_floor_props_exactly() -> None:
@@ -439,6 +494,23 @@ def triangulate_curtain() -> None:
     curtain = bpy.data.objects.get("Curtain_Window")
     if curtain is None:
         return
+    # Lift bottom hem cleanly above Window_Sill top (+0.032 m = +0.32 UU at 10x) while keeping top pinned on Curtain_Rod!
+    sill = bpy.data.objects.get("Window_Sill")
+    sill_top_z = world_bounds(sill)[1].z if sill is not None else 1.000
+    target_min_z = sill_top_z + 0.032
+    cmn, cmx = world_bounds(curtain)
+    if cmn.z < target_min_z and (cmx.z - cmn.z) > 0.20:
+        scale_z = (cmx.z - target_min_z) / (cmx.z - cmn.z)
+        mw = curtain.matrix_world
+        inv_mw = mw.inverted()
+        for v in curtain.data.vertices:
+            wp = mw @ v.co
+            wp.z = cmx.z - (cmx.z - wp.z) * scale_z
+            v.co = inv_mw @ wp
+        curtain.data.update()
+        new_mn, new_mx = world_bounds(curtain)
+        print(f"[Curtain] Lifted hem above Window_Sill ({sill_top_z:.3f} m): bottom {cmn.z:.3f} -> {new_mn.z:.3f} m (clearance={(new_mn.z - sill_top_z)*10:.2f} UU)")
+
     bm = bmesh.new()
     bm.from_mesh(curtain.data)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
@@ -668,7 +740,14 @@ def cleanup_scene_objects() -> None:
             after = eval_tri_count(obj)
             print(f"[Optimize] Decimated {name}: {cur:,} -> {after:,} tris (ratio={ratio:.3f})")
 
-    # 13. Ensure Curtain_Window has vertical V matching Z so the ombre gradient runs bottom->top cleanly!
+    # 13. Phase 4R-2.5 / 4R-2.7 surgical room fixes: ajar-drawer hideout + flat floor + ceiling soffit,
+    #     pillow & duvet neighbor clearance, grounded floor props, lifted & triangulated curtain
+    build_ajar_drawer_hideout()
+    fix_drawer_neighbor_clearances()
+    ground_floor_props_exactly()
+    triangulate_curtain()
+
+    # 13b. Ensure Curtain_Window has vertical V matching Z AFTER hem lift so ombre & wind pin stay exact!
     curtain = bpy.data.objects.get("Curtain_Window")
     if curtain is not None:
         cmn, cmx = world_bounds(curtain)
@@ -684,11 +763,6 @@ def cleanup_scene_objects() -> None:
                 vv = (v.z - cmn.z) / dz
                 uv_layer.data[li].uv = (u, vv)
         print("[UV] Mapped Curtain_Window UV vertically for artist ombre gradient.")
-
-    # 13b. Phase 4R-2.5 surgical room fixes: ajar-drawer MARKAS RAHASIA hideout, grounded floor props, clean curtain tris
-    build_ajar_drawer_hideout()
-    ground_floor_props_exactly()
-    triangulate_curtain()
 
     # 14. Ensure every mesh has a UVMap (fixes Window_Frame which had no UVs) and clean normals
     bpy.ops.object.select_all(action="DESELECT")

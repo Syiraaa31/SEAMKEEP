@@ -61,7 +61,7 @@ Shader "Seamkeep/SoftCurtainWind"
         ENDHLSL
 
         // =====================================================================
-        // Pass 1: UniversalForward (warm backlit linen PBR + translucency)
+        // Pass 1: UniversalForward (smooth backlit linen — ZERO self-shadow acne!)
         // =====================================================================
         Pass
         {
@@ -76,13 +76,9 @@ Shader "Seamkeep/SoftCurtainWind"
             #pragma vertex CurtainVert
             #pragma fragment CurtainFrag
 
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
-            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile _ _FORWARD_PLUS
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
@@ -132,116 +128,35 @@ Shader "Seamkeep/SoftCurtainWind"
 
                 half3 n = NormalizeNormalPerPixel(input.normalWS);
                 n = IS_FRONT_VFACE(isFront, n, -n);
+                half3 viewDir = GetWorldSpaceNormalizeViewDir(input.positionWS);
 
                 half4 baseSample = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 half3 albedo = baseSample.rgb * _BaseColor.rgb;
 
-                InputData inputData = (InputData)0;
-                inputData.positionWS = input.positionWS;
-                inputData.normalWS = n;
-                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
-                inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
-                inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);
-                inputData.vertexLighting = half3(0, 0, 0);
-                inputData.bakedGI = SampleSH(n);
-                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
-                inputData.shadowMask = half4(1, 1, 1, 1);
+                // Soft double-sided wrap-lit linen + warm backlit sun glow (zero shadow-map self-shadow acne!)
+                Light mainLight = GetMainLight();
+                half ndotl = dot(n, mainLight.direction);
+                half wrapDiffuse = saturate((ndotl + 0.45h) / 1.45h);
+                half backDiffuse = saturate((-ndotl + 0.35h) / 1.35h);
 
-                SurfaceData surfaceData = (SurfaceData)0;
-                surfaceData.albedo = albedo;
-                surfaceData.metallic = 0.0h;
-                surfaceData.specular = half3(0, 0, 0);
-                surfaceData.smoothness = _Smoothness;
-                surfaceData.occlusion = 1.0h;
-                surfaceData.alpha = 1.0h;
-                surfaceData.normalTS = half3(0, 0, 1);
+                half3 ambientGI = SampleSH(n);
+                half3 directLit = albedo * mainLight.color * (wrapDiffuse * 0.78h + backDiffuse * 0.28h);
+                half3 litColor = albedo * ambientGI + directLit;
 
-                half4 color = UniversalFragmentPBR(inputData, surfaceData);
+                // Warm backlit linen translucency: sunlight glowing through the curtain folds toward the camera.
+                half trans = pow(saturate(dot(viewDir, -mainLight.direction)), 2.2h);
+                half3 glow = albedo * _TranslucencyTint.rgb * mainLight.color * ((trans * 0.65h + backDiffuse * 0.25h) * _TranslucencyStrength);
+                litColor += glow;
 
-                // Warm backlit linen translucency: sunlight glowing through the curtain toward the camera.
-                Light mainLight = GetMainLight(inputData.shadowCoord);
-                half trans = pow(saturate(dot(inputData.viewDirectionWS, -mainLight.direction)), 3.0h);
-                half3 glow = albedo * _TranslucencyTint.rgb * mainLight.color
-                    * (mainLight.shadowAttenuation * trans * _TranslucencyStrength);
-                color.rgb += glow;
-
-                color.rgb = MixFog(color.rgb, inputData.fogCoord);
-                color.a = 1.0h;
-                return color;
+                half fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);
+                litColor = MixFog(litColor, fogCoord);
+                return half4(litColor, 1.0h);
             }
             ENDHLSL
         }
 
         // =====================================================================
-        // Pass 2: ShadowCaster (wind-displaced so shadows sway with the cloth)
-        // =====================================================================
-        Pass
-        {
-            Name "ShadowCaster"
-            Tags { "LightMode" = "ShadowCaster" }
-
-            ZWrite On
-            ZTest LEqual
-            ColorMask 0
-            Cull Off
-
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex ShadowVert
-            #pragma fragment ShadowFrag
-            #pragma multi_compile_instancing
-            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
-
-            float3 _LightDirection;
-            float3 _LightPosition;
-
-            struct ShadowAttributes
-            {
-                float4 positionOS : POSITION;
-                float3 normalOS   : NORMAL;
-                float2 texcoord   : TEXCOORD0;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
-            };
-
-            struct ShadowVaryings
-            {
-                float4 positionCS : SV_POSITION;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
-            };
-
-            ShadowVaryings ShadowVert(ShadowAttributes input)
-            {
-                ShadowVaryings output = (ShadowVaryings)0;
-                UNITY_SETUP_INSTANCE_ID(input);
-                UNITY_TRANSFER_INSTANCE_ID(input, output);
-
-                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                positionWS += CurtainWindOffsetWS(positionWS, input.texcoord);
-                float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
-
-                #if _CASTING_PUNCTUAL_LIGHT_SHADOW
-                    float3 lightDirectionWS = normalize(_LightPosition - positionWS);
-                #else
-                    float3 lightDirectionWS = _LightDirection;
-                #endif
-
-                float4 positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, lightDirectionWS));
-                output.positionCS = ApplyShadowClamping(positionCS);
-                return output;
-            }
-
-            half4 ShadowFrag(ShadowVaryings input) : SV_TARGET
-            {
-                UNITY_SETUP_INSTANCE_ID(input);
-                return 0;
-            }
-            ENDHLSL
-        }
-
-        // =====================================================================
-        // Pass 3: DepthOnly
+        // Pass 2: DepthOnly (No ShadowCaster — thin backlit linen never self-shadows!)
         // =====================================================================
         Pass
         {

@@ -42,6 +42,7 @@ namespace Seamkeep.Editor
         private const string CaptureBedroomRendersMenuPath = "Tools/Seamkeep/Environment/Capture Phase 4R-2 Bedroom Renders (PlayMode)";
         private const string CaptureBedroomSocketsMenuPath = "Tools/Seamkeep/Environment/Capture Phase 4R-2 Sockets Scene View (EditMode)";
         private const string CapturePhase4R25ShotsMenuPath = "Tools/Seamkeep/Environment/Capture Phase 4R-2.5 Two Quick Shots (PlayMode)";
+        private const string CapturePhase4R27CloseupsMenuPath = "Tools/Seamkeep/Environment/Capture Phase 4R-2.7 Three Close-Ups (PlayMode)";
 
         private const string AdaptedPacksBaseFolder = "Assets/_Project/Seamkeep/Art/Materials/AdaptedPacks";
         private const string PrefabsSocketsFolder = "Assets/_Project/Seamkeep/Prefabs/Sockets";
@@ -50,7 +51,9 @@ namespace Seamkeep.Editor
         private const string UrpLitShaderName = "Universal Render Pipeline/Lit";
 
         private const string PrefPhase4R25CapturePending = "Seamkeep_4R25_QuickCapturePending";
+        private const string PrefPhase4R27CapturePending = "Seamkeep_4R27_CloseupsPending";
         private static bool _quick4R25Mode;
+        private static bool _closeups4R27Mode;
 
         public const string BedroomScenePath = "Assets/_Project/Seamkeep/Scenes/Seamkeep_Bedroom.unity";
         private const string BedroomPackFolder = "Assets/_Project/Seamkeep/Art/Environment/BedroomPack";
@@ -420,10 +423,9 @@ namespace Seamkeep.Editor
                 }
 
                 // Mark opaque architectural & rigid furniture static for Baked Mixed GI + Reflection Probes;
-                // thin multi-fold cloth (Curtain_Window, Bed_Duvet, Pillows) uses dense LightProbes to avoid cloth lightmap pinholes
-                // while still casting crisp real-time directional sun shadows; glass never casts shadows!
-                bool isThinClothMesh = rend.name.StartsWith("Curtain_", StringComparison.OrdinalIgnoreCase)
-                    || rend.name.StartsWith("Plush_", StringComparison.OrdinalIgnoreCase);
+                // thin wind-displaced cloth (Curtain_Window) NEVER casts or receives self-shadows (Zero-Blindspot Cloth Shadow Law)
+                // and NEVER uses BatchingStatic; plush uses dense LightProbes while casting soft shadows; glass never casts shadows!
+                bool isPlushMesh = rend.name.StartsWith("Plush_", StringComparison.OrdinalIgnoreCase);
 
                 if (isWindowGlassObj)
                 {
@@ -431,7 +433,13 @@ namespace Seamkeep.Editor
                     rend.receiveShadows = false;
                     GameObjectUtility.SetStaticEditorFlags(rend.gameObject, 0);
                 }
-                else if (isThinClothMesh)
+                else if (isCurtainObj)
+                {
+                    rend.shadowCastingMode = ShadowCastingMode.Off;
+                    rend.receiveShadows = false;
+                    GameObjectUtility.SetStaticEditorFlags(rend.gameObject, StaticEditorFlags.ReflectionProbeStatic);
+                }
+                else if (isPlushMesh)
                 {
                     rend.shadowCastingMode = ShadowCastingMode.On;
                     rend.receiveShadows = true;
@@ -843,6 +851,7 @@ namespace Seamkeep.Editor
                     || string.Equals(n, "Window_Frame", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(n, "Curtain_Window", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(n, "Bed_Drawer_AjarTray", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(n, "Bed_Hideout_CeilingSoffit", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(n, "Bed_Duvet", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(n, "Bed_Mattress", StringComparison.OrdinalIgnoreCase)
                     || n.StartsWith("Bed_Pillow", StringComparison.OrdinalIgnoreCase)
@@ -865,7 +874,7 @@ namespace Seamkeep.Editor
                         res.surfaceTagsAttached++;
                     }
                     else if (n.StartsWith("Stool_") || n.StartsWith("Shelf_") || n.StartsWith("Wardrobe_")
-                        || n.StartsWith("Bed_Drawer_"))
+                        || n.StartsWith("Bed_Drawer_") || n.StartsWith("Bed_Hideout"))
                     {
                         AttachSurfaceTag(mf.gameObject, SeamSurfaceKind.Wood);
                         res.surfaceTagsAttached++;
@@ -889,7 +898,7 @@ namespace Seamkeep.Editor
                         res.surfaceTagsAttached++;
                     }
                     else if (n.StartsWith("Bench_") || n.StartsWith("Window_Sill") || n.StartsWith("Bed_Frame")
-                        || n.StartsWith("Wardrobe_") || n.StartsWith("Shelf_"))
+                        || n.StartsWith("Bed_Hideout") || n.StartsWith("Wardrobe_") || n.StartsWith("Shelf_"))
                     {
                         AttachSurfaceTag(mf.gameObject, SeamSurfaceKind.Wood);
                         res.surfaceTagsAttached++;
@@ -1397,6 +1406,24 @@ namespace Seamkeep.Editor
             else EditorApplication.isPlaying = true;
         }
 
+        [MenuItem(CapturePhase4R27CloseupsMenuPath, false, 25)]
+        public static void StartPhase4R27CloseupsCapture()
+        {
+            if (EditorSceneManager.GetActiveScene().path != BedroomScenePath)
+            {
+                if (!File.Exists(Path.Combine(GetProjectRoot(), BedroomScenePath)))
+                {
+                    Debug.LogError($"[Seamkeep PackAdapter] Scene '{BedroomScenePath}' not found.");
+                    return;
+                }
+                EditorSceneManager.OpenScene(BedroomScenePath, OpenSceneMode.Single);
+            }
+
+            EditorPrefs.SetBool(PrefPhase4R27CapturePending, true);
+            if (EditorApplication.isPlaying) BeginPhase4R27CloseupsCapture();
+            else EditorApplication.isPlaying = true;
+        }
+
         [MenuItem(CaptureBedroomSocketsMenuPath, false, 23)]
         public static void CapturePhase4R2SocketsSceneView()
         {
@@ -1543,7 +1570,12 @@ namespace Seamkeep.Editor
         {
             if (state == PlayModeStateChange.EnteredPlayMode)
             {
-                if (EditorPrefs.GetBool(PrefPhase4R25CapturePending, false))
+                if (EditorPrefs.GetBool(PrefPhase4R27CapturePending, false))
+                {
+                    EditorPrefs.DeleteKey(PrefPhase4R27CapturePending);
+                    BeginPhase4R27CloseupsCapture();
+                }
+                else if (EditorPrefs.GetBool(PrefPhase4R25CapturePending, false))
                 {
                     EditorPrefs.DeleteKey(PrefPhase4R25CapturePending);
                     BeginPhase4R25QuickCapture();
@@ -1558,8 +1590,23 @@ namespace Seamkeep.Editor
             {
                 _bedCaptureActive = false;
                 _quick4R25Mode = false;
+                _closeups4R27Mode = false;
                 EditorApplication.update -= TickBedroomCapture;
             }
+        }
+
+        private static void BeginPhase4R27CloseupsCapture()
+        {
+            _closeups4R27Mode = true;
+            _quick4R25Mode = false;
+            _bedCaptureActive = true;
+            _bedCaptureTimer = 0f;
+            _bedCaptureStep = 0;
+            _bedCaptureWaitFrames = 0;
+            string qaDir = Path.Combine(GetProjectRoot(), "QA_Reports");
+            Directory.CreateDirectory(qaDir);
+            Application.runInBackground = true;
+            EditorApplication.update += TickBedroomCapture;
         }
 
         private static void BeginPhase4R25QuickCapture()
@@ -1596,6 +1643,12 @@ namespace Seamkeep.Editor
         {
             if (!_bedCaptureActive || !EditorApplication.isPlaying) return;
             _bedCaptureTimer += Mathf.Min(Time.deltaTime, 0.05f);
+
+            if (_closeups4R27Mode)
+            {
+                TickPhase4R27CloseupsCapture();
+                return;
+            }
 
             // Step 0: Wait 0.45s so Idle animation & dust motes settle, then capture Overview + Material/Window Light
             //         and move doll near bedroom.quiet.fort_corner to prove live Diegetic HUD trigger!
@@ -1798,6 +1851,121 @@ namespace Seamkeep.Editor
 
                     Debug.Log("[Seamkeep PackAdapter] Captured phase4r2_room_overview.png & phase4r2_material_window_light.png.");
                 }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(camGo);
+            }
+        }
+
+        private static void TickPhase4R27CloseupsCapture()
+        {
+            // Step 0: Wait 0.35s, then place Player_SeamDoll squarely inside Bed_Drawer_AjarTray and let IK settle
+            if (_bedCaptureStep == 0 && _bedCaptureTimer >= 0.35f)
+            {
+                GameObject packRoot = GameObject.Find("ENV_BedroomPack_Unified");
+                SeamDollController doll = UnityEngine.Object.FindFirstObjectByType<SeamDollController>();
+                if (packRoot != null && doll != null)
+                {
+                    Dictionary<string, Bounds> b = CollectMeshWorldBounds(packRoot);
+                    if (b.TryGetValue("Bed_Drawer_AjarTray", out Bounds trayB))
+                    {
+                        Bounds rugB = GetBoundsOrDefault(b, "Rug_StripedCenter", new Bounds(Vector3.zero, Vector3.one));
+                        Vector3 faceOut = HorizontalDir(trayB.center, rugB.center);
+                        float floorY = trayB.min.y + 0.22f;
+                        if (Physics.Raycast(new Vector3(trayB.center.x, trayB.max.y + 0.6f, trayB.center.z), Vector3.down, out RaycastHit hit, 3.0f, ~0, QueryTriggerInteraction.Ignore))
+                        {
+                            floorY = hit.point.y;
+                        }
+                        // Position doll right inside the flat ajar drawer tray facing outward toward the room!
+                        Vector3 insidePos = new Vector3(trayB.center.x, floorY + 0.02f, trayB.center.z) - faceOut * 0.45f;
+                        doll.TeleportTo(insidePos, Quaternion.LookRotation(faceOut, Vector3.up));
+                        Physics.SyncTransforms();
+                    }
+                }
+                _bedCaptureStep = 1;
+                _bedCaptureWaitFrames = 0;
+                return;
+            }
+
+            if (_bedCaptureStep == 1)
+            {
+                _bedCaptureWaitFrames++;
+                if (_bedCaptureWaitFrames >= 12)
+                {
+                    CapturePhase4R27ThreeCloseups();
+                    _bedCaptureActive = false;
+                    _closeups4R27Mode = false;
+                    EditorApplication.update -= TickBedroomCapture;
+                    EditorApplication.isPlaying = false;
+                }
+            }
+        }
+
+        private static void CapturePhase4R27ThreeCloseups()
+        {
+            GameObject packRoot = GameObject.Find("ENV_BedroomPack_Unified");
+            if (packRoot == null) return;
+
+            Dictionary<string, Bounds> b = CollectMeshWorldBounds(packRoot);
+            Bounds rugB = GetBoundsOrDefault(b, "Rug_StripedCenter", new Bounds(Vector3.zero, new Vector3(18f, 0.1f, 14f)));
+            Bounds curtainB = GetBoundsOrDefault(b, "Curtain_Window", new Bounds(new Vector3(14f, 18f, 6f), new Vector3(2.5f, 17f, 9f)));
+            Bounds sillB = GetBoundsOrDefault(b, "Window_Sill", new Bounds(new Vector3(14f, 10f, 0f), new Vector3(3f, 0.5f, 24f)));
+            Bounds drawerB = GetBoundsOrDefault(b, "Bed_Drawer_Ajar", new Bounds(new Vector3(5f, 1f, 4f), new Vector3(9f, 1.5f, 0.6f)));
+            Bounds trayB = GetBoundsOrDefault(b, "Bed_Drawer_AjarTray", new Bounds(new Vector3(5f, 1f, 8f), new Vector3(9f, 1.5f, 9f)));
+            Bounds pillow1B = GetBoundsOrDefault(b, "Pillow_Floor_01", new Bounds(new Vector3(5f, 1f, 0f), new Vector3(6f, 2f, 6f)));
+
+            Vector3 fromWin = HorizontalDir(sillB.center, rugB.center);
+            Vector3 fromDrawerOut = HorizontalDir(trayB.center, rugB.center);
+            Vector3 drawerSide = Vector3.Cross(Vector3.up, fromDrawerOut).normalized;
+
+            SeamDynamicDofFocus dynamicDof = UnityEngine.Object.FindFirstObjectByType<SeamDynamicDofFocus>();
+            SeamDollController doll = UnityEngine.Object.FindFirstObjectByType<SeamDollController>();
+
+            GameObject camGo = new GameObject("__Seamkeep_4R27_CloseupsCam");
+            camGo.hideFlags = HideFlags.DontSave;
+            UnityEngine.Camera capCam = camGo.AddComponent<UnityEngine.Camera>();
+            capCam.enabled = false;
+            capCam.cameraType = CameraType.Game;
+            capCam.clearFlags = CameraClearFlags.Skybox;
+            capCam.cullingMask = ~0;
+            capCam.nearClipPlane = 0.05f;
+            capCam.farClipPlane = 200f;
+            capCam.allowHDR = true;
+            capCam.allowMSAA = false;
+
+            UniversalAdditionalCameraData camData = capCam.GetUniversalAdditionalCameraData();
+            if (camData != null)
+            {
+                camData.renderShadows = true;
+                camData.renderPostProcessing = true;
+                camData.volumeLayerMask = ~0;
+                camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                camData.antialiasingQuality = AntialiasingQuality.High;
+            }
+
+            try
+            {
+                string qaDir = Path.Combine(GetProjectRoot(), "QA_Reports");
+                Directory.CreateDirectory(qaDir);
+
+                // Close-Up 1: Blue curtain folds & wooden window sill (proving ZERO jagged shadow acne & clean hem clearance!)
+                Vector3 c1Look = new Vector3(curtainB.center.x, sillB.max.y + 2.2f, curtainB.center.z);
+                Vector3 c1Pos = c1Look + fromWin * 7.8f + Vector3.up * 0.9f + Vector3.Cross(Vector3.up, fromWin) * 2.2f;
+                RenderCameraToPng(capCam, c1Pos, c1Look, 44f, 1600, 900, Path.Combine(qaDir, "phase4r27_curtain_sill.png"), dynamicDof);
+
+                // Close-Up 2: Ajar drawer corner, floor pillows & duvet edge (proving ZERO pillow intersection & clean duvet!)
+                Vector3 c2Look = Vector3.Lerp(drawerB.center, pillow1B.center, 0.35f) + Vector3.up * 1.1f;
+                Vector3 c2Pos = drawerB.center + fromDrawerOut * 8.2f + drawerSide * 4.8f + Vector3.up * 4.2f;
+                RenderCameraToPng(capCam, c2Pos, c2Look, 46f, 1600, 900, Path.Combine(qaDir, "phase4r27_drawer_pillow.png"), dynamicDof);
+
+                // Close-Up 3: Doll standing inside "MARKAS RAHASIA" ajar drawer tray (proving flat floor, flush boots & solid wooden ceiling!)
+                Vector3 dollPos = doll != null ? doll.transform.position : trayB.center;
+                Vector3 c3Look = new Vector3(dollPos.x, dollPos.y + 1.05f, dollPos.z);
+                Vector3 c3Pos = dollPos + fromDrawerOut * 4.6f + drawerSide * 1.4f + Vector3.up * 1.45f;
+                RenderCameraToPng(capCam, c3Pos, c3Look, 48f, 1600, 900, Path.Combine(qaDir, "phase4r27_drawer_inside.png"), dynamicDof);
+
+                Debug.Log("[Seamkeep PackAdapter] Captured Phase 4R-2.7 3 Close-Up Proofs: phase4r27_curtain_sill.png, phase4r27_drawer_pillow.png, phase4r27_drawer_inside.png.");
             }
             finally
             {

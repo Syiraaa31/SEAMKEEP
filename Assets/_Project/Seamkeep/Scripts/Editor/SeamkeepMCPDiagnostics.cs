@@ -15,6 +15,7 @@ using Seamkeep.World;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace Seamkeep.Editor
@@ -135,6 +136,10 @@ namespace Seamkeep.Editor
         private const int MaxDirectionalShadowLights = 1;
         private const int MaxLocalShadowLights = 2;
         private const float MinTargetFps = 60.0f;
+        private const float DrawerNeighborMinClearanceUu = 0.35f;
+        private const float CurtainSillMinClearanceUu = 0.15f;
+        private const float FootContactMaxGapUu = 0.08f;
+        private const float DollFootSoleOffsetUu = 0.055f;
 
         // =====================================================================
         // Serializable JSON Report Models
@@ -186,10 +191,19 @@ namespace Seamkeep.Editor
             public bool eventBusRoundTripPassed;
             public int interactionSensorCount;
             public int hudControllerCount;
+            public bool propOverlapChecked;
+            public int propOverlapViolations;
+            public float drawerMinNeighborClearanceUu = 99f;
+            public bool curtainAuditChecked;
+            public bool curtainBatchingStatic;
+            public bool curtainSelfShadowing;
+            public float curtainSillClearanceUu = 99f;
             public EntitySnapshot editMode;
             public EntitySnapshot playMode;
             public List<string> materialIssues = new List<string>();
             public List<string> socketIssues = new List<string>();
+            public List<string> propOverlapIssues = new List<string>();
+            public List<string> curtainIssues = new List<string>();
             public List<string> runtimeConsoleErrors = new List<string>();
             public List<string> runtimeConsoleWarnings = new List<string>();
             public List<DiagAssertion> assertions = new List<DiagAssertion>();
@@ -254,6 +268,10 @@ namespace Seamkeep.Editor
             public int cameraAnglesChecked;
             public int cameraOccludedAngles;
             public int cameraNearPlaneClips;
+            public bool footContactTested;
+            public float rugFootMaxGapUu;
+            public bool drawerFootTested;
+            public float drawerFootMaxGapUu;
             public List<CameraAngleSample> cameraSamples = new List<CameraAngleSample>();
             public List<DiagAssertion> assertions = new List<DiagAssertion>();
             public List<string> failures = new List<string>();
@@ -625,6 +643,7 @@ namespace Seamkeep.Editor
             Loco_Walk,
             Loco_Run,
             Loco_CrouchWalk,
+            Loco_FootContact,
             Loco_Push,
             Loco_CrouchCeiling,
             Loco_Ledge140,
@@ -723,6 +742,8 @@ namespace Seamkeep.Editor
         private static int _fpsFrames;
         private static int _gen0StartCount;
         private static bool _fpsSamplingStarted;
+        private static int _footContactSubstep;
+        private static GameObject _drawerTrayObj;
 
         private static readonly float[] OrbitAngles = { 0f, 90f, 180f, 270f };
         private static readonly RaycastHit[] DiagRayBuffer = new RaycastHit[8];
@@ -812,6 +833,7 @@ namespace Seamkeep.Editor
                 _stageQueue.Enqueue(Stage.Loco_Walk);
                 _stageQueue.Enqueue(Stage.Loco_Run);
                 _stageQueue.Enqueue(Stage.Loco_CrouchWalk);
+                _stageQueue.Enqueue(Stage.Loco_FootContact);
 
                 if (_pushBox != null)
                 {
@@ -907,6 +929,9 @@ namespace Seamkeep.Editor
                 case Stage.Loco_CrouchWalk:
                     TickCrouchWalk();
                     break;
+                case Stage.Loco_FootContact:
+                    TickFootContact();
+                    break;
                 case Stage.Loco_Push:
                     TickPush();
                     break;
@@ -955,6 +980,12 @@ namespace Seamkeep.Editor
                 case Stage.Loco_CrouchWalk:
                     SetupOpenRunway(facingYaw: 90f);
                     _slipTracker.Reset();
+                    break;
+                case Stage.Loco_FootContact:
+                    SetupOpenRunway(facingYaw: 90f);
+                    if (_input != null) _input.SetVirtualInput(default);
+                    _footContactSubstep = 0;
+                    _drawerTrayObj = GameObject.Find("Bed_Drawer_AjarTray");
                     break;
                 case Stage.Loco_Push:
                     SetupPushScenario();
@@ -1081,9 +1112,104 @@ namespace Seamkeep.Editor
             // 3. Automated in-memory + disk SeamSaveService JSON round-trip & .bak recovery test
             RunSaveServiceRoundTripSelfTest(rep);
 
+            // 3b. Phase 4R-2.7 Zero-Blindspot Audits: Prop Overlap & Curtain Wind/Sill Clearance
+            RunPropOverlapAudit(rep);
+            RunCurtainClearanceAudit(rep);
+
             // 4. EditMode entity snapshot
             rep.editMode = CaptureEntitySnapshot(isPlayMode: false);
             return rep;
+        }
+
+        private static void RunPropOverlapAudit(CoreIntegrityReport rep)
+        {
+            List<Bounds> drawerBounds = new List<Bounds>();
+            List<(string name, Bounds b)> neighborBounds = new List<(string, Bounds)>();
+
+            Renderer[] allRends = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < allRends.Length; i++)
+            {
+                Renderer r = allRends[i];
+                if (r == null || !r.enabled) continue;
+                string n = r.name;
+                if (n.StartsWith("Bed_Drawer_Ajar", StringComparison.OrdinalIgnoreCase))
+                {
+                    drawerBounds.Add(r.bounds);
+                }
+                else if (n.StartsWith("Pillow_Floor", StringComparison.OrdinalIgnoreCase))
+                {
+                    neighborBounds.Add((n, r.bounds));
+                }
+                else if (n.StartsWith("Plush_BlueBunny", StringComparison.OrdinalIgnoreCase)
+                    || (r.transform.parent != null && string.Equals(r.transform.parent.name, "Bulu_LivingPlush", StringComparison.OrdinalIgnoreCase)))
+                {
+                    neighborBounds.Add((n, r.bounds));
+                }
+            }
+
+            if (drawerBounds.Count == 0) return;
+
+            rep.propOverlapChecked = true;
+            float minClearance = 99f;
+            for (int d = 0; d < drawerBounds.Count; d++)
+            {
+                Bounds db = drawerBounds[d];
+                for (int n = 0; n < neighborBounds.Count; n++)
+                {
+                    Bounds nb = neighborBounds[n].b;
+                    float dist = ComputeBoundsDistance(db, nb);
+                    if (dist < minClearance) minClearance = dist;
+                    if (db.Intersects(nb) || dist < DrawerNeighborMinClearanceUu)
+                    {
+                        rep.propOverlapViolations++;
+                        rep.propOverlapIssues.Add($"Bed_Drawer_Ajar* vs {neighborBounds[n].name}: clearance={dist:F3} UU (min {DrawerNeighborMinClearanceUu:F2} UU)");
+                    }
+                }
+            }
+
+            rep.drawerMinNeighborClearanceUu = minClearance;
+        }
+
+        private static void RunCurtainClearanceAudit(CoreIntegrityReport rep)
+        {
+            GameObject curtainGo = GameObject.Find("Curtain_Window");
+            if (curtainGo == null) return;
+            Renderer curtainRend = curtainGo.GetComponent<Renderer>();
+            if (curtainRend == null || !curtainRend.enabled) return;
+
+            rep.curtainAuditChecked = true;
+            StaticEditorFlags flags = GameObjectUtility.GetStaticEditorFlags(curtainGo);
+            rep.curtainBatchingStatic = (flags & StaticEditorFlags.BatchingStatic) != 0;
+            if (rep.curtainBatchingStatic)
+            {
+                rep.curtainIssues.Add("Curtain_Window is marked BatchingStatic (breaks wind shader vertex displacement).");
+            }
+
+            rep.curtainSelfShadowing = curtainRend.shadowCastingMode != ShadowCastingMode.Off || curtainRend.receiveShadows;
+            if (rep.curtainSelfShadowing)
+            {
+                rep.curtainIssues.Add($"Curtain_Window self-shadows (shadowCastingMode={curtainRend.shadowCastingMode}, receiveShadows={curtainRend.receiveShadows}).");
+            }
+
+            GameObject sillGo = GameObject.Find("Window_Sill");
+            Renderer sillRend = sillGo != null ? sillGo.GetComponent<Renderer>() : null;
+            if (sillRend != null)
+            {
+                float clearance = curtainRend.bounds.min.y - sillRend.bounds.max.y;
+                rep.curtainSillClearanceUu = clearance;
+                if (clearance < CurtainSillMinClearanceUu)
+                {
+                    rep.curtainIssues.Add($"Curtain_Window bottom ({curtainRend.bounds.min.y:F3}) clips/crowds Window_Sill top ({sillRend.bounds.max.y:F3}): clearance={clearance:F3} UU < {CurtainSillMinClearanceUu:F2} UU.");
+                }
+            }
+        }
+
+        private static float ComputeBoundsDistance(Bounds a, Bounds b)
+        {
+            float dx = Mathf.Max(0f, Mathf.Max(a.min.x - b.max.x, b.min.x - a.max.x));
+            float dy = Mathf.Max(0f, Mathf.Max(a.min.y - b.max.y, b.min.y - a.max.y));
+            float dz = Mathf.Max(0f, Mathf.Max(a.min.z - b.max.z, b.min.z - a.max.z));
+            return Mathf.Sqrt(dx * dx + dy * dy + dz * dz);
         }
 
         private static void RunSaveServiceRoundTripSelfTest(CoreIntegrityReport rep)
@@ -1559,6 +1685,98 @@ namespace Seamkeep.Editor
                 _locoReport.crouchWalkMaxSlipUu = _slipTracker.MaxSlipUu;
                 AdvanceStage();
             }
+        }
+
+        private static void TickFootContact()
+        {
+            if (_doll == null || _input == null) { AdvanceStage(); return; }
+            _input.SetVirtualInput(default);
+            _locoReport.footContactTested = true;
+
+            if (_footContactSubstep == 0)
+            {
+                if (_stageTime >= 0.25f)
+                {
+                    float gap = MeasureMaxFootGroundGapUu();
+                    if (gap > _locoReport.rugFootMaxGapUu) _locoReport.rugFootMaxGapUu = gap;
+                }
+
+                if (_stageTime >= 0.45f)
+                {
+                    if (_drawerTrayObj != null)
+                    {
+                        Renderer trayRend = _drawerTrayObj.GetComponent<Renderer>();
+                        if (trayRend != null)
+                        {
+                            Bounds tb = trayRend.bounds;
+                            // Probe center of walkable drawer tray interior floor via raycast
+                            Vector3 probeTop = new Vector3(tb.center.x, tb.max.y + 0.5f, tb.center.z);
+                            float floorY = tb.min.y + 0.22f;
+                            if (TryRaycastSupportY(probeTop, 3.0f, out float hitY))
+                            {
+                                floorY = hitY;
+                            }
+                            _doll.TeleportTo(new Vector3(tb.center.x, floorY + 0.03f, tb.center.z), Quaternion.identity);
+                            Physics.SyncTransforms();
+                            _locoReport.drawerFootTested = true;
+                            _footContactSubstep = 1;
+                            _stageTime = 0f;
+                            return;
+                        }
+                    }
+
+                    AdvanceStage();
+                }
+            }
+            else
+            {
+                if (_stageTime >= 0.30f)
+                {
+                    float gap = MeasureMaxFootGroundGapUu();
+                    if (gap > _locoReport.drawerFootMaxGapUu) _locoReport.drawerFootMaxGapUu = gap;
+                }
+
+                if (_stageTime >= 0.55f)
+                {
+                    AdvanceStage();
+                }
+            }
+        }
+
+        private static float MeasureMaxFootGroundGapUu()
+        {
+            float maxGap = 0f;
+            if (_leftFoot != null && TryRaycastSupportY(_leftFoot.position + Vector3.up * 0.25f, 1.5f, out float ly))
+            {
+                float gap = Mathf.Abs((_leftFoot.position.y - DollFootSoleOffsetUu) - ly);
+                if (gap > maxGap) maxGap = gap;
+            }
+            if (_rightFoot != null && TryRaycastSupportY(_rightFoot.position + Vector3.up * 0.25f, 1.5f, out float ry))
+            {
+                float gap = Mathf.Abs((_rightFoot.position.y - DollFootSoleOffsetUu) - ry);
+                if (gap > maxGap) maxGap = gap;
+            }
+            return maxGap;
+        }
+
+        private static bool TryRaycastSupportY(Vector3 origin, float maxDist, out float hitY)
+        {
+            hitY = 0f;
+            int count = Physics.RaycastNonAlloc(origin, Vector3.down, DiagRayBuffer, maxDist, ~0, QueryTriggerInteraction.Ignore);
+            float bestDist = float.MaxValue;
+            bool found = false;
+            for (int i = 0; i < count; i++)
+            {
+                Collider col = DiagRayBuffer[i].collider;
+                if (col == null || (_doll != null && col.transform.IsChildOf(_doll.transform))) continue;
+                if (DiagRayBuffer[i].distance < bestDist)
+                {
+                    bestDist = DiagRayBuffer[i].distance;
+                    hitY = DiagRayBuffer[i].point.y;
+                    found = true;
+                }
+            }
+            return found;
         }
 
         private static void TickPush()
@@ -2121,6 +2339,22 @@ namespace Seamkeep.Editor
                 "SeamSaveService full ERD JSON save/reload/atomic .bak round-trip PASS",
                 r.saveRoundTripDetail ?? "not run");
 
+            if (r.propOverlapChecked)
+            {
+                AddAssert(r.assertions, r.failures, "drawer_neighbor_prop_clearance",
+                    r.propOverlapViolations == 0 && r.drawerMinNeighborClearanceUu >= DrawerNeighborMinClearanceUu,
+                    $"0 overlaps & clearance >= {DrawerNeighborMinClearanceUu:F2} UU (Bed_Drawer_Ajar* vs Pillow_Floor*/Bulu)",
+                    $"violations={r.propOverlapViolations}, minClearance={r.drawerMinNeighborClearanceUu:F3} UU");
+            }
+
+            if (r.curtainAuditChecked)
+            {
+                AddAssert(r.assertions, r.failures, "curtain_wind_shadow_sill_clearance",
+                    !r.curtainBatchingStatic && !r.curtainSelfShadowing && r.curtainSillClearanceUu >= CurtainSillMinClearanceUu,
+                    $"Curtain non-BatchingStatic, Cast/Receive Shadows Off, sill clearance >= {CurtainSillMinClearanceUu:F2} UU",
+                    $"batchStatic={r.curtainBatchingStatic}, selfShadow={r.curtainSelfShadowing}, sillClearance={r.curtainSillClearanceUu:F3} UU");
+            }
+
             EvaluateSnapshot(r, r.editMode, "edit");
             if (r.playMode != null)
             {
@@ -2167,6 +2401,17 @@ namespace Seamkeep.Editor
                 $"CrouchWalk slip <= {WalkPushSlipLimitUu:F3} UU", $"{r.crouchWalkMaxSlipUu:F4} UU");
             AddAssert(r.assertions, r.failures, "animator_ik_active", r.animatorIkCalls > 0,
                 "OnAnimatorIK fired (> 0 calls)", $"{r.animatorIkCalls} calls");
+
+            if (r.footContactTested)
+            {
+                AddAssert(r.assertions, r.failures, "walkable_rug_foot_contact", r.rugFootMaxGapUu <= FootContactMaxGapUu,
+                    $"Flat rug foot sole gap <= {FootContactMaxGapUu:F2} UU", $"{r.rugFootMaxGapUu:F4} UU");
+                if (r.drawerFootTested)
+                {
+                    AddAssert(r.assertions, r.failures, "walkable_drawer_foot_contact", r.drawerFootMaxGapUu <= FootContactMaxGapUu,
+                        $"Ajar drawer tray foot sole gap <= {FootContactMaxGapUu:F2} UU", $"{r.drawerFootMaxGapUu:F4} UU");
+                }
+            }
 
             if (r.pushTested)
             {
